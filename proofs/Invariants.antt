@@ -1,11 +1,24 @@
 from RattleGenerated.Prelude use ThisTarget, ◌≡◌, length
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 
-from Rattle.statistics.crate.given use all_finite-given
-from Rattle.statistics.specs use all_finite as finite_list
+from Rattle.statistics.crate.given use all_finite-given, resample_mean-given, resample_means-given
+from Rattle.statistics.specs use all_finite as finite_list, drawn, empty, resample_means as means
+from std.List use []
 
 abbrev pub all_finite : all_finite-given {𝓁, _}
 all_finite = record {
     loop-value-measure = λ now. length now.value-iterator;
     loop-value = λ now. finite_list now.value-iterator ≡ finite_list now.values.now;
+}
+
+abbrev pub resample_mean : resample_mean-given {𝓁, _}
+resample_mean = record {
+    loop-index-measure = λ now. length now.index-iterator;
+    loop-index = λ now. drawn now.values.now now.index-iterator now.sample ≡ drawn now.values.now now.indices.now empty;
+}
+
+abbrev pub resample_means : resample_means-given {𝓁, _}
+resample_means = record {
+    loop-row-measure = λ now. length now.row-iterator;
+    loop-row = λ now. means now.values.now now.row-iterator now.means ≡ means now.values.now now.rows.now [];
 }

@@ -18,8 +18,12 @@ pub enum Error {
     CountOverflow,
     /// The calculation produced a non-finite result.
     Overflow,
-    /// A probability has a zero denominator or exceeds one.
+    /// A probability has a zero denominator or lies outside the allowed range.
     InvalidProbability,
+    /// A resample must have one draw for each observation and at least one draw.
+    InvalidResampleSize,
+    /// A zero-based draw is outside the original sample.
+    InvalidResampleIndex,
 }
 
 /// A fixed-size summary. All floating-point fields use the same power-of-two
@@ -473,6 +477,39 @@ fn sort_sample(values: &mut [f64])
     values.sort_unstable_by(|a, b| a.total_cmp(b));
 }
 
+// A draw can repeat a value. Fold each row in its supplied order.
+fn resample_mean(values: &[f64], indices: &[usize]) -> Result<f64, Error>
+    ensures { result ≡ specs.resample_mean values.now indices.now }
+{
+    if indices.len() != values.len() { return Err(Error::InvalidResampleSize); }
+    let mut sample = Moments::new();
+    for index in indices {
+        if *index >= values.len() { return Err(Error::InvalidResampleIndex); }
+        sample = match sample.push(values[*index]) {
+            Ok(next) => next,
+            Err(e) => return Err(e),
+        };
+    }
+    match sample.mean() {
+        Ok(Some(value)) => Ok(value),
+        Ok(None) => Err(Error::InvalidResampleSize),
+        Err(e) => Err(e),
+    }
+}
+
+fn resample_means(values: &[f64], rows: &[&[usize]]) -> Result<Vec<f64>, Error>
+    ensures { result ≡ specs.resample_means values.now rows.now [] }
+{
+    let mut means = Vec::with_capacity(rows.len());
+    for row in rows {
+        match resample_mean(values, *row) {
+            Ok(value) => means.push(value),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(means)
+}
+
 impl Quantiles {
     /// Validate and sort a copy once. A NaN or infinity rejects the entire sample.
     pub fn new(values: &[f64]) -> Result<Self, Error>
@@ -482,6 +519,39 @@ impl Quantiles {
         let mut sorted = values.to_vec();
         sort_sample(&mut sorted);
         Ok(Self { sorted })
+    }
+
+    /// Bootstrap distribution of the mean, with replacement. Check all values
+    /// first, then each nonempty row's length and zero-based indices in order.
+    /// No rows give an empty distribution.
+    pub fn bootstrap_means(values: &[f64], rows: &[&[usize]]) -> Result<Self, Error>
+        ensures { specs.Bootstrap values.now rows.now result }
+    {
+        if !all_finite(values) { return Err(Error::NonFinite); }
+        let mut sorted = match resample_means(values, rows) {
+            Ok(means) => means,
+            Err(e) => return Err(e),
+        };
+        sort_sample(&mut sorted);
+        Ok(Self { sorted })
+    }
+
+    /// Equal-tailed interval between quantiles p and 1 - p, with
+    /// p = tail / denominator in [0, 1/2]. Use (1, 40) for a nominal 95% interval.
+    pub fn central_interval(&self, tail: usize, denominator: usize) -> Result<Option<(f64, f64)>, Error>
+        ensures { result ≡ specs.central_interval self.now.sorted tail denominator }
+    {
+        if denominator == 0 || tail > denominator / 2 { return Err(Error::InvalidProbability); }
+        let lower = match self.quantile(tail, denominator) {
+            Ok(Some(x)) => x,
+            Ok(None) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        match self.quantile(denominator - tail, denominator) {
+            Ok(Some(x)) => Ok(Some((lower, x))),
+            Ok(None) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// Hyndman–Fan type 7 at numerator / denominator. The zero-based position

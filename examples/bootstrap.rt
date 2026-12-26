@@ -1,0 +1,25 @@
+//! Enumerate all 27 ordered resamples of three delivery times.
+use statistics::Quantiles;
+
+fn main() {
+    let minutes = [12.0, 27.0, 57.0];
+    let n = minutes.len();
+    let mut triples = Vec::new();
+    for first in 0..n {
+        for second in 0..n {
+            for third in 0..n {
+                triples.push([first, second, third]);
+            }
+        }
+    }
+    let mut rows: Vec<&[usize]> = Vec::new();
+    for triple in &triples {
+        rows.push(triple);
+    }
+
+    let means = Quantiles::bootstrap_means(&minutes, &rows).unwrap();
+    let (low, high) = means.central_interval(1, 40).unwrap().unwrap();
+    assert_eq!((low, high), (15.25, 50.5));
+    assert_eq!(means.central_interval(1, 20), Ok(Some((17.0, 47.0))));
+    println!("Mean delivery time, 95% bootstrap interval = {} to {} minutes", low, high);
+}

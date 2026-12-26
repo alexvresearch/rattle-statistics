@@ -9,7 +9,8 @@ from RattleIeee.Convert use of_int
 from RattleIeee.Float use Float, binary64, canonicalize
 from native.Bool use eqb, leb, ltb
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
-from std.List use Perm
+from std.List use Perm, ◌++◌
+from RattleOwnership.References use RefValue
 from Rattle.core.specs.Numbers.F64.Methods use midpoint, total_cmp
 from Rattle.core.specs.Traits.Cmp use IsSorted
 from native.List use get_elem?
@@ -318,3 +319,55 @@ quantile values p q =
             (cond (eqb last 0 || eqb p q) (Ok (Some (at values last)))
                 (cond (eqb rem 0) (Ok (Some (at values index)))
                     (interpolate (at values index) (at values (index + 1)) rem q))))
+
+-- One left fold in draw order. Missing indices stop the fold immediately.
+abbrev pub drawn : List Float → List ℕ → Moments → Result Float Error
+drawn _ [] m = elim (mean m) [
+    Err e ↦ Err e
+  | Ok value ↦ elim value [ None ↦ Err Error.InvalidResampleSize | Some x ↦ Ok x ]
+  ]
+drawn values (i ∷ rest) m = cond (leb (length values) i) (Err Error.InvalidResampleIndex)
+    (elim (pushed m (at values i)) [
+        Err e ↦ Err e
+      | Ok next ↦ drawn values rest next
+    ])
+
+abbrev pub resample_mean : List Float → List ℕ → Result Float Error
+resample_mean values row = cond (eqb (length row) (length values))
+    (drawn values row empty) (Err Error.InvalidResampleSize)
+
+-- Each row contributes one value, including duplicates. The first failed
+-- row wins, even if a later row has the wrong length.
+abbrev pub resample_means :
+    List Float → List (RefValue (List ℕ)) → List Float → Result (List Float) Error
+resample_means _ [] done = Ok done
+resample_means values (row ∷ rest) done = elim (resample_mean values row.now) [
+    Err e ↦ Err e
+  | Ok x ↦ resample_means values rest (done ++ [ x ])
+  ]
+
+abbrev pub Bootstrap : List Float → List (RefValue (List ℕ)) → Result Quantiles Error → Type 0
+Bootstrap values rows out = elim (all_finite values) [
+    false ↦ out ≡ Err Error.NonFinite
+  | true ↦ elim (resample_means values rows []) [
+        Err e ↦ out ≡ Err e
+      | Ok means ↦ elim out [
+            Err _ ↦ ⊥
+          | Ok sample ↦ Reordered means sample.sorted × Ordered sample.sorted
+        ]
+    ]
+  ]
+
+-- Evaluate the two type 7 quantiles from lower to upper.
+abbrev pub central_interval : List Float → ℕ → ℕ → Result (Option (Float × Float)) Error
+central_interval values p q = cond (eqb q 0 || ltb (q / 2) p) (Err Error.InvalidProbability)
+    (elim (quantile values p q) [
+        Err e ↦ Err e
+      | Ok x ↦ elim x [
+            None ↦ Ok None
+          | Some low ↦ elim (quantile values (q - p) q) [
+                Err e ↦ Err e
+              | Ok y ↦ elim y [ None ↦ Ok None | Some high ↦ Ok (Some (low, high)) ]
+            ]
+        ]
+    ])

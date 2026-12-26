@@ -44,6 +44,7 @@ case "${1-example}" in
         ./run examples/paired.rt
         ./run examples/regression.rt
         ./run examples/quantiles.rt
+        ./run examples/bootstrap.rt
         exec ./run prove
         ;;
     *.rt) compile "$1" ;;

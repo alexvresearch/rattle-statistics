@@ -1,13 +1,15 @@
 <p align="center"><img src="assets/moments.svg" width="90" alt=""></p>
 <h1 align="center">Statistics for Rattle</h1>
 
-<p align="center"><a href="examples/groups.rt">Grouped example</a> · <a href="examples/paired.rt">Paired example</a> · <a href="examples/regression.rt">Regression example</a> · <a href="examples/quantiles.rt">Quantiles example</a> · <a href="#combine-sensor-batches-in-dataframe">DataFrame</a> · <a href="src/lib.rt">API</a> · <a href="specs/Lib.antt">Contracts</a> · <a href="tests/main.rt">Tests</a> · <a href="LICENSE">Apache 2.0</a></p>
+<p align="center"><a href="examples/groups.rt">Grouped example</a> · <a href="examples/paired.rt">Paired example</a> · <a href="examples/regression.rt">Regression example</a> · <a href="examples/quantiles.rt">Quantiles example</a> · <a href="examples/bootstrap.rt">Bootstrap example</a> · <a href="#combine-sensor-batches-in-dataframe">DataFrame</a> · <a href="src/lib.rt">API</a> · <a href="specs/Lib.antt">Contracts</a> · <a href="tests/main.rt">Tests</a> · <a href="LICENSE">Apache 2.0</a></p>
 
 Keep a running mean, variance and standard deviation for each group, then merge
 the summaries to describe the whole sample. For matched readings, track
 covariance and Pearson correlation or fit a least-squares line. These running
 summaries occupy fixed space. For medians and percentiles, keep a sorted
-copy of the sample with `Quantiles` and reuse it for each request.
+copy of the sample with `Quantiles` and reuse it for each request. With
+resampling indices you can also estimate a percentile bootstrap confidence
+interval for the mean.
 
 ## Try it
 
@@ -98,6 +100,48 @@ weighted values to avoid overflowing the difference. Each weight uses its
 own integer distance divided by the denominator after conversion to
 binary64. Weights can round and opposite signs can cause cancellation.
 A non-finite answer returns `Error::Overflow`.
+
+## Percentile bootstrap for the mean
+
+On main, run `./run examples/bootstrap.rt` to [estimate uncertainty in the
+mean delivery time](examples/bootstrap.rt). The example enumerates all 27
+ordered resamples of three deliveries. The mean is 32 minutes and the
+nominal 95% percentile interval runs from 15.25 to 50.5 minutes.
+
+For a smaller calculation, take two observations and enumerate the four
+possible pairs of draws with replacement.
+
+```rust
+use statistics::Quantiles;
+
+fn main() {
+    let minutes = [18.0, 10.0];
+    let rows: [&[usize]; 4] = [&[0, 0], &[1, 0], &[1, 1], &[0, 1]];
+    let means = Quantiles::bootstrap_means(&minutes, &rows).unwrap();
+    assert_eq!(means.central_interval(1, 4), Ok(Some((13.0, 15.0))));
+}
+```
+
+Both mixed pairs contribute a mean of 14. The sorted means are 10, 14,
+14 and 18. Taking a quarter off each tail gives a central 50% interval.
+For larger samples, supply rows of independent uniform draws with replacement
+from your own random source. The library makes no random draws. The
+confidence level is nominal and coverage can be poor for small samples.
+
+- `bootstrap_means` checks the entire original sample for non-finite values
+  first, including observations absent from every row. It then processes
+  rows in order. Each row must be nonempty and match the sample length
+  (`Error::InvalidResampleSize`). Each zero-based index must be within the
+  sample (`Error::InvalidResampleIndex`). The first error stops the calculation.
+- Each row uses `Moments` in draw order and inherits its numerical guarantees
+  and errors. For n observations and b rows, the calculation takes
+  O(n + bn + b log b) time and O(b) extra space.
+- `central_interval(tail, denominator)` queries any `Quantiles` at p and
+  1 − p, where p is `tail / denominator`. Use `(1, 40)` for 95% or
+  `(1, 20)` for 90%. Zero gives the full range and one half gives the
+  median twice. A zero denominator or a tail above one half returns
+  `Error::InvalidProbability`. No rows give an empty distribution, so
+  valid queries return `Ok(None)`.
 
 ## Working with pairs
 
@@ -203,7 +247,7 @@ predictions. Rounding, cancellation and underflow can still affect the
 result, especially far from the observed range.
 
 Run `./run test` for numerical and boundary checks. Run `./run prove` for
-the `//:statistics` AnTT contracts, or `./run check` for both and the four
+the `//:statistics` AnTT contracts, or `./run check` for both and the five
 standalone examples. The contracts specify the ordered binary64 calculations
 and error branches.
 They give no real-arithmetic error bound. The runner uses a pinned x86-64

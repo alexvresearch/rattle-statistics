@@ -358,7 +358,75 @@ fn quantile_extremes() {
     println!("ok extreme midpoints, opposite signs and full-width ranks");
 }
 
+fn bootstrap() {
+    // The four equally likely ordered resamples have means 10, 14, 14 and 18.
+    let observations = [18.0, 10.0];
+    let draws: [&[usize]; 4] = [&[0, 0], &[1, 0], &[1, 1], &[0, 1]];
+    let means = Quantiles::bootstrap_means(&observations, &draws).unwrap();
+    assert_eq!(means.central_interval(1, 4), Ok(Some((13.0, 15.0))));
+    assert_eq!(means.median(), Ok(Some(14.0)));
+    println!("ok exact bootstrap distribution and central percentile interval");
+}
+
+fn bootstrap_boundaries() {
+    let empty = Quantiles::bootstrap_means(&[], &[]).unwrap();
+    assert_eq!(empty.central_interval(1, 40), Ok(None));
+    assert_eq!(empty.central_interval(0, 0), Err(Error::InvalidProbability));
+    assert_eq!(empty.central_interval(2, 3), Err(Error::InvalidProbability));
+    let values = [90.0, 10.0];
+    let none = Quantiles::bootstrap_means(&values, &[]).unwrap();
+    assert_eq!(none.central_interval(0, 1), Ok(None));
+
+    let rows: [&[usize]; 4] = [&[0, 0], &[0, 1], &[1, 0], &[1, 1]];
+    let means = Quantiles::bootstrap_means(&values, &rows).unwrap();
+    assert_eq!(means.central_interval(1, 40), Ok(Some((13.0, 87.0))));
+    assert_eq!(means.central_interval(0, 1), Ok(Some((10.0, 90.0))));
+    assert_eq!(means.central_interval(1, 2), Ok(Some((50.0, 50.0))));
+    let q = usize::MAX;
+    assert_eq!(means.central_interval(q / 2 + 1, q), Err(Error::InvalidProbability));
+    assert_eq!(means.central_interval(q, q), Err(Error::InvalidProbability));
+    assert_eq!(means.central_interval(q / 3, q), Ok(Some((50.0, 50.0))));
+    println!("ok empty distributions, tail probabilities and full-width denominators");
+}
+
+fn bootstrap_errors() {
+    let values = [4.0, 7.0];
+    let short: &[usize] = &[2];
+    let bad: &[usize] = &[0, 2];
+    let good: &[usize] = &[1, 1];
+    let zero: &[usize] = &[];
+    assert!(matches!(Quantiles::bootstrap_means(&[], &[zero]), Err(Error::InvalidResampleSize)));
+    assert!(matches!(Quantiles::bootstrap_means(&values, &[zero]), Err(Error::InvalidResampleSize)));
+    assert!(matches!(Quantiles::bootstrap_means(&values, &[&[1, 1, 0]]), Err(Error::InvalidResampleSize)));
+    assert!(matches!(Quantiles::bootstrap_means(&values, &[good, short, bad]), Err(Error::InvalidResampleSize)));
+    assert!(matches!(Quantiles::bootstrap_means(&values, &[good, bad, short]), Err(Error::InvalidResampleIndex)));
+    assert!(matches!(Quantiles::bootstrap_means(&values, &[&[usize::MAX, 0]]), Err(Error::InvalidResampleIndex)));
+    for x in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        let inputs = [x, 7.0];
+        assert!(matches!(Quantiles::bootstrap_means(&inputs, &[]), Err(Error::NonFinite)));
+        assert!(matches!(Quantiles::bootstrap_means(&inputs, &[good]), Err(Error::NonFinite)));
+        assert!(matches!(Quantiles::bootstrap_means(&inputs, &[short, bad]), Err(Error::NonFinite)));
+    }
+    println!("ok whole sample validation, row widths and first invalid draw");
+}
+
+fn bootstrap_extremes() {
+    let values = [1.0e16, 1.0, -1.0e16];
+    let row: &[usize] = &[0, 1, 2];
+    let one = Quantiles::bootstrap_means(&values, &[row]).unwrap();
+    let third = 1.0 / 3.0;
+    assert_eq!(one.central_interval(1, 40), Ok(Some((third, third))));
+    let rows: [&[usize]; 3] = [&[1, 1], &[0, 1], &[0, 0]];
+    let wide = Quantiles::bootstrap_means(&[f64::MAX, -f64::MAX], &rows).unwrap();
+    assert_eq!(wide.central_interval(1, 4), Ok(Some((-f64::MAX / 2.0, f64::MAX / 2.0))));
+    println!("ok resampled means with cancellation and extreme scales");
+}
+
 fn main() {
+    bootstrap();
+    bootstrap_boundaries();
+    bootstrap_errors();
+    bootstrap_extremes();
     quantiles();
     quantile_boundaries();
     quantile_extremes();
