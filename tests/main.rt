@@ -184,6 +184,89 @@ fn paired_extremes() {
     println!("ok nearby pairs, independent scales, overflow and correlation bounds");
 }
 
+type Batch = (Moments, PairedMoments);
+
+fn merge_batches(a: Batch, b: Batch) -> Batch {
+    (a.0.merge(b.0).unwrap(), a.1.merge(b.1).unwrap())
+}
+
+fn merge_orders(x0: f64, sx: f64, y0: f64, sy: f64, a: f64, b: f64) {
+    let empty = (Moments::new(), PairedMoments::new());
+    let mut streamed = empty;
+    let mut batches = [empty; 128];
+    // Walk every (i, j) in a 257 by 127 grid once. The last batch has 127 rows.
+    for k in 0usize..32639 {
+        let i = (k / 127) as f64;
+        let j = (k % 127) as f64;
+        let x = x0 + sx * (i + j);
+        let y = y0 + sy * (a * i + b * j);
+        streamed = (streamed.0.push(x).unwrap(), streamed.1.push(x, y).unwrap());
+        let (group, pairs) = batches[k / 256];
+        batches[k / 256] = (group.push(x).unwrap(), pairs.push(x, y).unwrap());
+    }
+
+    let mut forward = empty;
+    let mut reverse = empty;
+    for k in 0usize..128 {
+        forward = merge_batches(forward, batches[k]);
+        reverse = merge_batches(reverse, batches[127 - k]);
+    }
+    let mut width = 128usize;
+    while width > 1 {
+        width = width / 2;
+        for k in 0..width {
+            batches[k] = merge_batches(batches[2 * k], batches[2 * k + 1]);
+        }
+    }
+
+    // Independent discrete uniforms have zero covariance and variance
+    // (length^2 - 1) / 12. Here E[i] = 128, E[j] = 63.
+    let vi = 5504.0f64;
+    let vj = 1344.0f64;
+    let mx = x0 + 191.0 * sx;
+    let my = y0 + (128.0 * a + 63.0 * b) * sy;
+    let vx = (vi + vj) * sx * sx;
+    let vy = (a * a * vi + b * b * vj) * sy * sy;
+    let cov = (a * vi + b * vj) * sx * sy;
+    let units = (vx * vy).sqrt();
+    let correction = 32639.0 / 32638.0;
+    for (group, pairs) in [streamed, forward, reverse, batches[0]] {
+        assert_eq!(pairs.count(), 32639);
+        for (m, mean, variance) in [(group, mx, vx), (pairs.x(), mx, vx), (pairs.y(), my, vy)] {
+            assert_eq!(m.count(), 32639);
+            assert_eq!(m.mean(), Ok(Some(mean)));
+            close(m.variance(0).unwrap().unwrap(), variance);
+            close(m.variance(1).unwrap().unwrap(), variance * correction);
+            close(m.std_dev(1).unwrap().unwrap(), (variance * correction).sqrt());
+        }
+        let pop = pairs.covariance(0).unwrap().unwrap();
+        let sample = pairs.covariance(1).unwrap().unwrap();
+        let r = pairs.correlation().unwrap().unwrap();
+        if cov == 0.0 {
+            // Use correlation units because zero has no relative tolerance.
+            assert!(pop.abs() <= 1.0e-14 * units);
+            assert!(sample.abs() <= 1.0e-14 * units * correction);
+            assert!(r.abs() <= 1.0e-14);
+        } else {
+            close(pop, cov);
+            close(sample, cov * correction);
+            close(r, cov / units);
+        }
+    }
+}
+
+fn long_series() {
+    merge_orders(0.0, 1.0, 0.0, 1.0, -2.0, 3.0);
+    // One representable step at 2^53 and -2^52 respectively.
+    merge_orders(9007199254740992.0, 2.0, -4503599627370496.0, 1.0, -2.0, 3.0);
+    // Opposite scale factors of 2^480 and 2^-480 leave covariance unchanged.
+    let large = f64::from_bits(0x5df0_0000_0000_0000);
+    merge_orders(0.0, large, 0.0, 1.0 / large, -2.0, 3.0);
+    // Within a row x and y grow together, but 21 * Var(i) = 86 * Var(j).
+    merge_orders(0.0, 1.0, 0.0, 1.0, -21.0, 86.0);
+    println!("ok long series streamed and merged forward, backward and in a balanced tree");
+}
+
 fn regression() {
     let empty = PairedMoments::new();
     let first = empty.push(1.0, 8.0).unwrap().push(2.0, 4.0).unwrap();
@@ -618,6 +701,7 @@ fn main() {
     paired();
     paired_boundaries();
     paired_extremes();
+    long_series();
     empty_sample();
     combine();
     extremes();

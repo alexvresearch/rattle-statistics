@@ -335,6 +335,25 @@ and error branches.
 They give no real-arithmetic error bound. The runner uses a pinned x86-64
 Linux image by default.
 
-## Next steps
+## Comparing merge orders on long series
 
-Compare grouped and paired results across merge orders on long series.
+Run `./run test` to reproduce the [long series checks](tests/main.rt) on main.
+They feed 32,639 readings to `Moments` and `PairedMoments` one at a time and
+in 128 batches. The first 127 batches have 256 readings each and the last
+has 127. The tests merge batches in forward order, in reverse order and by
+repeatedly merging adjacent pairs into a balanced tree.
+
+The reference uses every combination of integers i from 0 to 256 and j
+from 0 to 126. Their population variances are 5,504 and 1,344 and their
+covariance is zero. For x = i + j and y = 3j − 2i, the means are 191 and
+−67 and the population covariance is 3 × 1,344 − 2 × 5,504 = −6,976.
+The tests also shift the readings near 2⁵³ and −2⁵², scale the axes by
+2⁴⁸⁰ and 2⁻⁴⁸⁰, and use y = 86j − 21i to make the covariance zero.
+
+Each order must recover the exact counts and means for these inputs.
+The relative tolerance for nonzero variances, standard deviations,
+covariances and correlations is 10⁻¹⁴. For zero correlation the absolute
+tolerance is 10⁻¹⁴. For zero covariance multiply that tolerance by the
+product of the reference standard deviations. These thresholds apply
+only to these series. Fix the batch boundaries and merge order when
+you need reproducible rounding.
