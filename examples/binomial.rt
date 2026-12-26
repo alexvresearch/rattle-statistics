@@ -3,6 +3,12 @@ use statistics::Binomial;
 
 fn main() {
     let guessing = Binomial::new(12, 0.5).unwrap();
+    // A random guesser scores at most nine in at least 95% of tastings.
+    // The first score beyond that cutoff is ten.
+    let cutoff = guessing.quantile(0.95).unwrap();
+    assert_eq!(cutoff, 9);
+    assert!(guessing.at_least(cutoff).unwrap() > 0.05);
+    assert!(guessing.at_least(cutoff + 1).unwrap() <= 0.05);
     let exactly = guessing.pmf(10).unwrap();
     let at_least = guessing.at_least(10).unwrap();
     // Of the 4096 equally likely sequences, 66 give ten correct, 12 give
@@ -10,6 +16,7 @@ fn main() {
     assert!((exactly - 66.0 / 4096.0).abs() < 1.0e-15);
     assert!((at_least - 79.0 / 4096.0).abs() < 1.0e-15);
     assert!((guessing.cdf(2).unwrap() - at_least).abs() < 1.0e-15);
+    println!("Minimum score for a one-sided 5% test = {}", cutoff + 1);
     println!("Chance of exactly 10 correct = {}", exactly);
     println!("One-sided p-value for 10 or more = {}", at_least);
 }

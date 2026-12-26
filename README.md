@@ -10,7 +10,7 @@ summaries occupy fixed space. For medians and percentiles, keep a sorted
 copy of the sample with `Quantiles` and reuse it for each request. With
 resampling indices you can also estimate a percentile bootstrap confidence
 interval for the mean. For independent trials with a common success probability,
-use `Binomial` to compute probabilities for exact counts and either tail.
+use `Binomial` to compute count probabilities, tails and discrete cutoffs.
 Use `SignTest` to check whether one member of a matched pair tends to be larger.
 
 ## Try it
@@ -158,13 +158,16 @@ use statistics::Binomial;
 
 fn main() {
     let guessing = Binomial::new(12, 0.5).unwrap();
+    let cutoff = guessing.quantile(0.95).unwrap();
+    assert_eq!(cutoff, 9);
     let p_value = guessing.at_least(10).unwrap();
     assert!((p_value - 79.0 / 4096.0).abs() < 1.0e-15);
 }
 ```
 
 There are 66 sequences with 10 correct, 12 with 11 and one with 12.
-Together they give a p-value of about 0.0193.
+Together they give a p-value of about 0.0193. At least 95% of random
+guessers score nine or fewer. Ten is the first score beyond that cutoff.
 
 - `Binomial::new(n, p)` accepts a `usize` trial count and a finite `f64`
   probability in [0, 1]. It checks for NaN and infinities (`Error::NonFinite`),
@@ -173,13 +176,25 @@ Together they give a p-value of about 0.0193.
 - `pmf(k)` gives the probability of exactly k successes, `cdf(k)` gives at most
   k and `at_least(k)` gives at least k. Both tails include k. For `k > n`,
   they return 0, 1 and 0 respectively. Zero trials always give zero successes.
-- Each query returns `Result<f64, Error>` and uses constant space. For a fair
+- Each probability query returns `Result<f64, Error>` and uses constant space. For a fair
   coin, exactly zero or exactly n successes has probability 2⁻ⁿ. These
   endpoint queries encode the power of two directly. Other queries sum
   weights outward from a mode in at most n steps. The trial limit bounds
   this work and keeps all counts and n + 1 exactly representable in binary64.
   The upper tail is summed directly, so it can remain positive when the
   lower cumulative probability has rounded to one.
+- `quantile(q)` returns a `Result<usize, Error>` for the lowest count whose
+  cumulative probability reaches `q`. It checks `q` like the constructor checks
+  `p`. Zero always gives zero. One gives n unless p is zero, when it gives zero.
+  For a fair coin, the median is n divided by two rounded down. Through 53 fair
+  trials, counting sequences as integers preserves exact ties.
+- Other cutoffs use a constant-space binary search with at most 32 tail queries.
+  For `q <= 0.5` it advances past k when `cdf(k) < q`. Above one half, it
+  advances when `at_least(k + 1) > 1 - q`. For an odd number of fair trials,
+  the split at the median uses exactly one half. For a subnormal target the
+  comparison uses scaled weights before division, retaining the direct power
+  of two at the fair lower endpoint. The contract specifies these ordered
+  computations. Near a jump, rounding can change the returned count.
 
 The mode starts at weight 2⁵¹². Each side stops at the edge of the support
 or before adding a weight below the smallest positive normal binary64 value.

@@ -412,25 +412,92 @@ inverse_power_of_two n =
         (cond (leb n 1074) (from_bits (1 * 2 ^ (1074 - n) % 2 ^ 64)) (whole 0))
 
 -- Include the pivot once. The right half uses the same recurrence on failures.
-abbrev pub binomial_sum : Binomial → ℕ → ℕ → Bool → Result Float Error
-binomial_sum law lo hi mirror =
+abbrev pub binomial_weights : Binomial → ℕ → ℕ → Float × Float
+binomial_weights law lo end =
     let n = law.trials in
-    let endpoint = eqb lo hi && (eqb lo 0 || eqb lo n) && eq law.p (from_bits 0x3fe0000000000000) in
-    let end = cond (ltb n hi) n hi in
     let m = pivot law in
     let flipped : Binomial = record { trials = n; p = law.q; q = law.p; } in
     let (lower, left) = left_weights law m lo end in
     let (upper, right) = left_weights flipped (n - m) (n - end) (n - lo) in
     let middle = cond (leb lo m && leb m end) peak (whole 0) in
-    let selected = plus (plus lower upper) middle in
+    (plus (plus lower upper) middle, plus (plus left right) peak)
+
+abbrev pub binomial_sum : Binomial → ℕ → ℕ → Bool → Result Float Error
+binomial_sum law lo hi mirror =
+    let n = law.trials in
+    let endpoint = eqb lo hi && (eqb lo 0 || eqb lo n) && eq law.p (from_bits 0x3fe0000000000000) in
+    let end = cond (ltb n hi) n hi in
+    let (selected, total) = binomial_weights law lo end in
     let numerator = cond mirror (plus selected selected) selected in
     cond (ltb n lo) (Ok (whole 0))
         (cond (leb n hi && eqb lo 0) (Ok (whole 1))
             (cond endpoint (Ok (inverse_power_of_two (cond mirror (n - 1) n)))
-                (checked (over numerator (plus (plus left right) peak)))))
+                (checked (over numerator total))))
 
 abbrev pub binomial_range : Binomial → ℕ → ℕ → Result Float Error
 binomial_range law lo hi = binomial_sum law lo hi false
+
+abbrev subnormal_below : Binomial → Float → ℕ → Result Bool Error
+subnormal_below law q k =
+    let (selected, total) = binomial_weights law 0 k in
+    cond (eqb k 0 && eq law.p (from_bits 0x3fe0000000000000))
+        (Ok (lt (inverse_power_of_two law.trials) q))
+        (cond (is_finite selected && is_finite total)
+            (Ok (lt selected (times (canonicalize q) total))) (Err Error.Overflow))
+
+-- Move right only for a strict shortfall. Above one half, compare the
+-- directly summed mass beyond k with the mass left above the target.
+abbrev pub below_cutoff : Binomial → Float → ℕ → Result Bool Error
+below_cutoff law q k =
+    let half = from_bits 0x3fe0000000000000 in
+    let middle = eq law.p half && eqb (law.trials % 2) 1 && eqb k (law.trials / 2) in
+    cond middle (Ok (lt half q)) (cond (lt half q)
+        (elim (binomial_range law (k + 1) law.trials) [
+            Err e ↦ Err e | Ok tail ↦ Ok (lt (minus (whole 1) q) tail)
+        ])
+        (cond (lt q (from_bits 0x10000000000000)) (subnormal_below law q k)
+            (elim (binomial_range law 0 k) [
+                Err e ↦ Err e | Ok tail ↦ Ok (lt tail q)
+            ])))
+
+-- The interval contracts at every comparison. Its initial width bounds
+-- the number of steps even without a monotonicity assumption on rounding.
+abbrev pub cutoff : (ℕ → Result Bool Error) → ℕ → ℕ → ℕ → Result ℕ Error
+cutoff below (suc steps) lo hi =
+    let mid = lo + (hi - lo) / 2 in
+    cond (eqb lo hi) (Ok lo)
+        (elim (below mid) [
+            Err e ↦ Err e
+          | Ok right ↦ cond right (cutoff below steps (mid + 1) hi) (cutoff below steps lo mid)
+        ])
+cutoff _ zero lo _ = Ok lo
+
+-- Count sequences before scaling so ties survive every fair jump up to n = 53.
+abbrev pub fair_steps : ℕ → Float → ℕ → ℕ → ℕ → Result ℕ Error
+fair_steps n _ zero _ _ = Ok n
+fair_steps n q (suc rest) ways total =
+    let k = n - (suc rest) in
+    let product = ways * (suc rest) in
+    let next = product / (k + 1) in
+    let sum = total + next in
+    cond (lt (times (whole total) (canonicalize (inverse_power_of_two n))) (canonicalize q))
+        (cond (ltb product (2 ^ 64))
+            (cond (ltb sum (2 ^ 64)) (fair_steps n q rest next sum) (Err Error.CountOverflow))
+            (Err Error.CountOverflow))
+        (Ok k)
+
+abbrev pub binomial_quantile : Binomial → Float → Result ℕ Error
+binomial_quantile law q =
+    let half = from_bits 0x3fe0000000000000 in
+    let search = cutoff (below_cutoff law q) law.trials 0 law.trials in
+    let fair = cond (eq q half) (Ok (law.trials / 2))
+        (cond (leb law.trials 53) (fair_steps law.trials q law.trials 1 1) search) in
+    cond (is_finite (canonicalize q))
+        (cond (lt q (whole 0) || lt (whole 1) q) (Err Error.InvalidProbability)
+            (cond (eq q (whole 0) || eq law.p (whole 0)) (Ok 0)
+                (cond (eq q (whole 1) || eq law.p (whole 1)) (Ok law.trials)
+                    (cond (eq law.p half) fair search))))
+        (Err Error.NonFinite)
 
 abbrev pub empty_signs : SignTest
 empty_signs = record { wins = 0; losses = 0; ties = 0; }

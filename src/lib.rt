@@ -650,6 +650,23 @@ impl Binomial {
         self.range(k, self.trials, false)
     }
 
+    /// Lower count cutoff for a cumulative probability in [0, 1].
+    /// Zero returns zero, one returns the largest possible count.
+    /// Rounding in either tail can affect a cutoff near a jump.
+    pub fn quantile(&self, q: f64) -> Result<usize, Error>
+        ensures { result ≡ specs.binomial_quantile self.now q }
+    {
+        if !finite(MaybeNan::new(q)) { return Err(Error::NonFinite); }
+        if q < 0.0 || 1.0 < q { return Err(Error::InvalidProbability); }
+        if q == 0.0 || self.p == MaybeNan::new(0.0) { return Ok(0); }
+        if q == 1.0 || self.p == MaybeNan::new(1.0) { return Ok(self.trials); }
+        if self.p == MaybeNan::new(0.5) {
+            if q == 0.5 { return Ok(self.trials / 2); }
+            if self.trials <= 53 { return fair_cutoff(self.trials, q); }
+        }
+        cutoff(*self, q)
+    }
+
     // Give the mode unit weight in a large power-of-two scale. All other
     // weights are relative to it, so the scale cancels on division.
     fn range(&self, lo: usize, hi: usize, mirror: bool) -> Result<f64, Error>
@@ -664,18 +681,97 @@ impl Binomial {
             return Ok(inverse_power_of_two(if mirror { n - 1 } else { n }));
         }
         let end = if hi > n { n } else { hi };
+        let (selected, total) = self.weights(lo, end);
+        // For two disjoint symmetric tails, reflect the selected weights
+        // before division. A single tail can round to zero on its own.
+        let numerator = if mirror { selected + selected } else { selected };
+        checked(numerator / total)
+    }
+
+    fn weights(&self, lo: usize, end: usize) -> (Float, Float)
+        requires { lo ≤ self.now.trials × end ≤ self.now.trials }
+        ensures { result ≡ specs.binomial_weights self.now lo end }
+    {
+        let n = self.trials;
         let m = pivot(*self);
         let (lower, left) = left_weights(*self, m, lo, end);
         // Count failures to walk the other half with the same recurrence.
         let flipped = Self { trials: n, p: self.q, q: self.p };
         let (upper, right) = left_weights(flipped, n - m, n - end, n - lo);
         let middle = if lo <= m && m <= end { peak() } else { MaybeNan::new(0.0) };
-        // For two disjoint symmetric tails, reflect the selected weights
-        // before division. A single tail can round to zero on its own.
-        let selected = (lower + upper) + middle;
-        let numerator = if mirror { selected + selected } else { selected };
-        checked(numerator / ((left + right) + peak()))
+        ((lower + upper) + middle, (left + right) + peak())
     }
+}
+
+// Through 53 fair trials, even the full count 2^n converts exactly.
+// Count C(n,k) sequences at each k, starting with the single all-miss case.
+fn fair_cutoff(n: usize, q: f64) -> Result<usize, Error>
+    ensures { result ≡ specs.fair_steps n q n 1 1 }
+{
+    let unit = MaybeNan::new(inverse_power_of_two(n));
+    let mut remaining = n;
+    let mut ways = 1usize;
+    let mut total = 1usize;
+    while remaining > 0 {
+        let k = n - remaining;
+        if !(rounded(total) * unit < MaybeNan::new(q)) { return Ok(k); }
+        let Some(product) = ways.checked_mul(remaining) else { return Err(Error::CountOverflow); };
+        ways = product / (k + 1);
+        let Some(sum) = total.checked_add(ways) else { return Err(Error::CountOverflow); };
+        total = sum;
+        remaining -= 1;
+    }
+    Ok(n)
+}
+
+// Above the median compare the strict upper tail to the remaining mass.
+// Equality in either comparison keeps k as a possible cutoff.
+fn below_cutoff(law: Binomial, q: f64, k: usize) -> Result<bool, Error>
+    requires { k < law.trials }
+    ensures { result ≡ specs.below_cutoff law q k }
+{
+    // For odd fair trials the two sides of this jump are exact reflections.
+    if law.p == MaybeNan::new(0.5) && law.trials % 2 == 1 && k == law.trials / 2 {
+        return Ok(0.5 < q);
+    }
+    if 0.5 < q {
+        return match law.at_least(k + 1) {
+            Ok(tail) => Ok(1.0 - q < tail),
+            Err(e) => Err(e),
+        };
+    }
+    // A subnormal CDF can round up to q. Keep the common scale instead.
+    if q < f64::MIN_POSITIVE {
+        if k == 0 && law.p == MaybeNan::new(0.5) {
+            return Ok(inverse_power_of_two(law.trials) < q);
+        }
+        let (selected, total) = law.weights(0, k);
+        if !finite(selected) || !finite(total) { return Err(Error::Overflow); }
+        return Ok(selected < MaybeNan::new(q) * total);
+    }
+    match law.cdf(k) {
+        Ok(tail) => Ok(tail < q),
+        Err(e) => Err(e),
+    }
+}
+
+fn cutoff(law: Binomial, q: f64) -> Result<usize, Error>
+    ensures { result ≡ specs.cutoff (specs.below_cutoff law q) law.trials 0 law.trials }
+{
+    let mut lo = 0usize;
+    let mut hi = law.trials;
+    let mut remaining = law.trials;
+    while remaining > 0 {
+        if lo == hi { break; }
+        let mid = lo + (hi - lo) / 2;
+        match below_cutoff(law, q, mid) {
+            Ok(true) => lo = mid + 1,
+            Ok(false) => hi = mid,
+            Err(e) => return Err(e),
+        }
+        remaining -= 1;
+    }
+    Ok(lo)
 }
 
 // Encode 2^-n in the biased exponent for normals and a single fraction

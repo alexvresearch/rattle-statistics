@@ -524,6 +524,52 @@ fn binomial_tails() {
     println!("ok inclusive binomial tails and unequal odds");
 }
 
+fn binomial_cutoffs() {
+    let coin = Binomial::new(4, 0.5).unwrap();
+    // Exactly one of sixteen sequences has no heads, and one has all four.
+    assert_eq!(coin.quantile(1.0 / 16.0), Ok(0));
+    assert_eq!(coin.quantile(0.06250000000000001), Ok(1));
+    assert_eq!(coin.quantile(0.5), Ok(2));
+    assert_eq!(coin.quantile(15.0 / 16.0), Ok(3));
+    assert_eq!(coin.quantile(0.9375000000000001), Ok(4));
+    // One sequence with no heads and five with one head.
+    let five = Binomial::new(5, 0.5).unwrap();
+    assert_eq!(five.quantile(6.0 / 32.0), Ok(1));
+    assert_eq!(five.quantile(0.18750000000000003), Ok(2));
+    assert_eq!(Binomial::new(53, 0.5).unwrap().quantile(0.5000000000000001), Ok(27));
+    let odd = Binomial::new(1075, 0.5).unwrap();
+    assert_eq!(odd.quantile(0.49999999999999994), Ok(537));
+    assert_eq!(odd.quantile(0.5), Ok(537));
+    assert_eq!(odd.quantile(0.5000000000000001), Ok(538));
+    let rare = Binomial::new(1, 2.5e-16).unwrap();
+    assert_eq!(rare.quantile(0.9999999999999998), Ok(1));
+    // At the smallest positive level, a smaller CDF can round up to q.
+    let tiny = f64::from_bits(1);
+    assert_eq!(Binomial::new(1074, 0.5).unwrap().quantile(tiny), Ok(0));
+    assert_eq!(odd.quantile(tiny), Ok(1));
+    assert_eq!(Binomial::new(1075, 0.75).unwrap().quantile(tiny), Ok(206));
+    assert_eq!(Binomial::new(1075, 0.9375).unwrap().quantile(tiny), Ok(553));
+    println!("ok lower binomial cutoffs at and just above a jump");
+}
+
+fn binomial_cutoff_inputs() {
+    let never = Binomial::new(6, -0.0).unwrap();
+    for q in [f64::NAN, f64::NEG_INFINITY, f64::INFINITY] {
+        assert_eq!(never.quantile(q), Err(Error::NonFinite));
+    }
+    for q in [-0.01, 1.01] {
+        assert_eq!(never.quantile(q), Err(Error::InvalidProbability));
+    }
+    assert_eq!(never.quantile(1.0), Ok(0));
+    assert_eq!(Binomial::new(0, 0.75).unwrap().quantile(1.0), Ok(0));
+    let certain = Binomial::new(u32::MAX as usize, 1.0).unwrap();
+    assert_eq!(certain.quantile(-0.0), Ok(0));
+    assert_eq!(certain.quantile(f64::from_bits(1)), Ok(u32::MAX as usize));
+    let rare = Binomial::new(2048, 0.5).unwrap();
+    assert_eq!(rare.quantile(1.0), Ok(2048));
+    println!("ok invalid quantile levels, degenerate laws and endpoint cutoffs");
+}
+
 fn binomial_inputs() {
     for p in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert!(matches!(Binomial::new(usize::MAX, p), Err(Error::NonFinite)));
@@ -684,6 +730,8 @@ fn main() {
     sign_test_limits();
     unanimous_signs();
     binomial_inputs();
+    binomial_cutoffs();
+    binomial_cutoff_inputs();
     binomial_extremes();
     binomial_tails();
     binomial_mass();

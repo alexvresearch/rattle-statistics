@@ -1,4 +1,4 @@
-from RattleGenerated.Prelude use ThisTarget
+from RattleGenerated.Prelude use ThisTarget, Result, Err, ◌≡◌
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
 
@@ -9,8 +9,15 @@ from Rattle.core.specs.Traits.Cmp use IsTotalOrder
 from Rattle.statistics.crate.closures use sort_sample-closure-1-FnMut-call_mut-post
 from Rattle.statistics.crate.needs use sort_sample-returns-clause-sorts-goal
 from Rattle.statistics.specs use Ordered
+from Rattle.statistics.specs use cutoff, below_cutoff
+from Rattle.statistics.types use Error
+from std.Bool use Bool
+from Prim.Native.Nat use ◌+◌
 from RattleIeee.Float use binary64
-from std.Path use subst, sym
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.statistics.crate.needs use cutoff-returns-in-Err-goal, cutoff-returns-goal
+from Rattle.statistics.crate.needs use fair_cutoff-returns-then-not-rounded-new-goal,
+    fair_cutoff-returns-else-checked_mul-goal, fair_cutoff-returns-else-checked_add-goal
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from native.Nat use div-lt_iff_lt-mul, mod-lt, mul-le-mul, mul-lt-mul_of_pos_left
 
@@ -28,6 +35,33 @@ index_fits last p q positive below =
     (div-lt_iff_lt-mul nonzero).1 (mul-lt-mul_of_pos_left below positive)
 
 pub ruleset default_tactic = (auto, product_fits, index_fits, mod-lt)
+
+-- Search propagates the first failed comparison, independently of the tail.
+failed_comparison : (below : ℕ → Result Bool Error) (steps lo hi : ℕ) (e : Error)
+    → 0 < steps → lo < hi → below (lo + (hi - lo) / 2) ≡ Err e
+    → Err e ≡ cutoff below steps lo hi
+failed_comparison below steps lo hi e positive apart failed = grind
+
+pub cutoff-returns-in-Err : cutoff-returns-in-Err-goal {𝓁}
+cutoff-returns-in-Err known =
+    let it = known.loop-remaining in
+    failed_comparison (below_cutoff known.args.law known.args.q) it.remaining it.lo it.hi
+        known.in-Err.field-0 known.loop-remaining-test.is omega
+        (ap (below_cutoff known.args.law known.args.q) (sym known.mid.is)
+            ∙ sym known.below_cutoff.ensures.value ∙ known.in-Err.is)
+        ∙ it.invariant.3
+
+pub cutoff-returns : cutoff-returns-goal {𝓁}
+cutoff-returns known = (grind auto) ∙ known.loop-remaining.invariant.3
+
+pub fair_cutoff-returns-then-not-rounded-new : fair_cutoff-returns-then-not-rounded-new-goal {𝓁}
+fair_cutoff-returns-then-not-rounded-new known = (grind auto) ∙ known.loop-remaining.invariant.2
+
+pub fair_cutoff-returns-else-checked_mul : fair_cutoff-returns-else-checked_mul-goal {𝓁}
+fair_cutoff-returns-else-checked_mul known = (grind auto) ∙ known.loop-remaining.invariant.2
+
+pub fair_cutoff-returns-else-checked_add : fair_cutoff-returns-else-checked_add-goal {𝓁}
+fair_cutoff-returns-else-checked_add known = (grind auto) ∙ known.loop-remaining.invariant.2
 
 -- IEEE total order compares the signed ranks of the bit patterns.
 float_order : IsTotalOrder (total_cmp binary64)

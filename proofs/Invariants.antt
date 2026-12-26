@@ -3,7 +3,10 @@ mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Rattle.statistics.crate.given use all_finite-given, resample_mean-given, resample_means-given
 from Rattle.statistics.specs use all_finite as finite_list, drawn, empty, resample_means as means
-from Prim.Native.Nat use ◌≤◌
+from Prim.Native.Nat use ◌≤◌, ◌-◌
+from Rattle.statistics.crate.given use cutoff-given, fair_cutoff-given
+from Rattle.statistics.specs use cutoff as search, below_cutoff, fair_steps, inverse_power_of_two
+from RattleIeee.Float use canonicalize
 from Rattle.statistics.crate.given use left_weights-given
 from Rattle.statistics.specs use remaining, left_weights as weights
 from std.List use []
@@ -24,6 +27,23 @@ abbrev pub resample_means : resample_means-given {𝓁, _}
 resample_means = record {
     loop-row-measure = λ now. length now.row-iterator;
     loop-row = λ now. means now.values.now now.row-iterator now.means ≡ means now.values.now now.rows.now [];
+}
+
+abbrev pub fair_cutoff : fair_cutoff-given {𝓁, _}
+fair_cutoff = record {
+    loop-remaining-measure = λ now. now.remaining;
+    loop-remaining = λ now. now.remaining ≤ now.n ×
+        now.unit ≡ canonicalize (inverse_power_of_two now.n) ×
+        fair_steps now.n now.q now.remaining now.ways now.total ≡ fair_steps now.n now.q now.n 1 1;
+}
+
+abbrev pub cutoff : cutoff-given {𝓁, _}
+cutoff = record {
+    loop-remaining-measure = λ now. now.hi - now.lo;
+    loop-remaining = λ now. now.lo ≤ now.hi × now.hi ≤ now.law.trials ×
+        now.hi - now.lo ≤ now.remaining ×
+        search (below_cutoff now.law now.q) now.remaining now.lo now.hi
+            ≡ search (below_cutoff now.law now.q) now.law.trials 0 now.law.trials;
 }
 
 abbrev pub left_weights : left_weights-given {𝓁, _}
