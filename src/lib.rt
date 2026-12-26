@@ -1,4 +1,4 @@
-//! Mergeable moments for streams of finite, equally weighted observations.
+//! Mergeable moments and sample quantiles for finite, equally weighted observations.
 #![targets("x86_64-linux")]
 #![total]
 
@@ -6,6 +6,7 @@ use std::num::MaybeNan;
 use std::num::casts::FloatCast;
 
 ghost { from std.Path use ◌≡◌ };
+ghost { from Prim.Native.Nat use ◌*◌, ◌/◌, ◌%◌, ◌<◌ };
 
 type Float = MaybeNan<f64>;
 
@@ -17,6 +18,8 @@ pub enum Error {
     CountOverflow,
     /// The calculation produced a non-finite result.
     Overflow,
+    /// A probability has a zero denominator or exceeds one.
+    InvalidProbability,
 }
 
 /// A fixed-size summary. All floating-point fields use the same power-of-two
@@ -446,4 +449,91 @@ impl LinearFit {
         if finite(direct) { return checked(direct); }
         checked(scaled)
     }
+}
+
+/// A sorted copy of a sample, ready for repeated quantile queries.
+#[derive(Debug, Drop)]
+pub struct Quantiles {
+    sorted: Vec<f64>,
+}
+
+fn all_finite(values: &[f64]) -> bool
+    ensures { result ≡ specs.all_finite values.now }
+{
+    for value in values {
+        if !finite(MaybeNan::new(*value)) { return false; }
+    }
+    true
+}
+
+fn sort_sample(values: &mut [f64])
+    ensures permutes { specs.Reordered values.old values.new }
+    ensures sorts { specs.Ordered values.new }
+{
+    values.sort_unstable_by(|a, b| a.total_cmp(b));
+}
+
+impl Quantiles {
+    /// Validate and sort a copy once. A NaN or infinity rejects the entire sample.
+    pub fn new(values: &[f64]) -> Result<Self, Error>
+        ensures { specs.Sample values.now result }
+    {
+        if !all_finite(values) { return Err(Error::NonFinite); }
+        let mut sorted = values.to_vec();
+        sort_sample(&mut sorted);
+        Ok(Self { sorted })
+    }
+
+    /// Hyndman–Fan type 7 at numerator / denominator. The zero-based position
+    /// is (n - 1) times this fraction. Integral positions return the observation.
+    pub fn quantile(&self, numerator: usize, denominator: usize) -> Result<Option<f64>, Error>
+        ensures { result ≡ specs.quantile self.now.sorted numerator denominator }
+    {
+        if denominator == 0 || numerator > denominator { return Err(Error::InvalidProbability); }
+        if self.sorted.is_empty() { return Ok(None); }
+        let last = self.sorted.len() - 1;
+        if last == 0 || numerator == denominator { return Ok(Some(self.sorted[last])); }
+
+        let (index, remainder) = position(last, numerator, denominator);
+        let a = self.sorted[index];
+        if remainder == 0 { return Ok(Some(a)); }
+        interpolate(a, self.sorted[index + 1], remainder, denominator)
+    }
+
+    /// The middle observation or the midpoint of the two middle observations.
+    pub fn median(&self) -> Result<Option<f64>, Error>
+        ensures { result ≡ specs.quantile self.now.sorted 1 2 }
+    {
+        self.quantile(1, 2)
+    }
+}
+
+// The product of two 64-bit values fits in 128 bits.
+fn position(last: usize, p: usize, q: usize) -> (usize, usize)
+    requires { 0 < last × p < q }
+    ensures exact { (result.0 ≡ (last * p) / q) × (result.1 ≡ (last * p) % q) }
+    ensures bounds { result.0 < last × result.1 < q }
+{
+    let product = (last as u128) * (p as u128);
+    ((product / (q as u128)) as usize, (product % (q as u128)) as usize)
+}
+
+// Compute both distances in integers. In particular the smaller weight can
+// remain nonzero even when the larger one rounds to one.
+fn interpolate(a: f64, b: f64, part: usize, total: usize) -> Result<Option<f64>, Error>
+    requires { part < total }
+    ensures { result ≡ specs.interpolate a b part total }
+{
+    let rest = total - part;
+    if a == b { return Ok(Some(a)); }
+    if part == rest { return answer(MaybeNan::new(a.midpoint(b))); }
+    let low = MaybeNan::new(a);
+    let high = MaybeNan::new(b);
+    if a < 0.0 && 0.0 < b {
+        // Opposite extremes may have no finite difference.
+        return answer(low * (rounded(rest) / rounded(total)) + high * (rounded(part) / rounded(total)));
+    }
+    let gap = high - low;
+    if part < rest { return answer(low + gap * (rounded(part) / rounded(total))); }
+    answer(high - gap * (rounded(rest) / rounded(total)))
 }

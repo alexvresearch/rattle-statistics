@@ -1,14 +1,18 @@
-from RattleGenerated.Prelude use Option, Result, Ok, Err, Some, None, pos, ℕ
-from Prim.Native.Nat use bit_and, ◌+◌, ◌-◌, ◌^◌
+from RattleGenerated.Prelude use Option, Result, Ok, Err, Some, None, pos, ℕ, List, [], ◌∷◌, length, ◌≡◌
+from Prim.Native.Nat use bit_and, ◌+◌, ◌-◌, ◌^◌, ◌*◌, ◌/◌, ◌%◌
 from Rattle.core.specs.Numbers.F64 use from_bits, sqrt, to_bits
 pub from Rattle.core.specs.Numbers.F64.Plain use is_finite
-from Rattle.statistics.types use Error, LinearFit, Moments, PairedMoments
+from Rattle.statistics.types use Error, LinearFit, Moments, PairedMoments, Quantiles
 from RattleIeee.Arithmetic use add, div, mul, sub
-from RattleIeee.Compare use lt
+from RattleIeee.Compare use eq, lt
 from RattleIeee.Convert use of_int
 from RattleIeee.Float use Float, binary64, canonicalize
 from native.Bool use eqb, leb, ltb
-from std.Bool use cond
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use Perm
+from Rattle.core.specs.Numbers.F64.Methods use midpoint, total_cmp
+from Rattle.core.specs.Traits.Cmp use IsSorted
+from native.List use get_elem?
 
 abbrev pub whole : ℕ → Float
 whole n = of_int binary64 (pos n)
@@ -261,3 +265,56 @@ predict line x =
                 scaled)
             (checked direct))
         (Err Error.NonFinite)
+
+-- Quantiles retain a permutation of the observations in IEEE total order.
+abbrev pub all_finite : List Float → Bool
+all_finite [] = true
+all_finite (x ∷ xs) = is_finite (canonicalize x) && all_finite xs
+
+abbrev pub Reordered : List Float → List Float → Type 0
+Reordered = Perm
+
+abbrev pub Ordered : List Float → Type 0
+Ordered = IsSorted (total_cmp binary64)
+
+abbrev pub Sample : List Float → Result Quantiles Error → Type 0
+Sample values out = elim (all_finite values) [
+    false ↦ out ≡ Err Error.NonFinite
+  | true ↦ elim out [
+        Ok sample ↦ Reordered values sample.sorted × Ordered sample.sorted
+      | Err _ ↦ ⊥
+    ]
+  ]
+
+-- Round the two integer distances independently. Use a midpoint for equal
+-- distances, a weighted sum across zero and the nearer endpoint otherwise.
+abbrev pub interpolate : Float → Float → ℕ → ℕ → Result (Option Float) Error
+interpolate a b part total =
+    let rest = total - part in
+    let low = canonicalize a in
+    let high = canonicalize b in
+    let u = over (whole rest) (whole total) in
+    let t = over (whole part) (whole total) in
+    let gap = minus high low in
+    cond (eq a b) (Ok (Some a))
+        (cond (eqb part rest) (answer (canonicalize (midpoint binary64 a b)))
+            (cond (lt a (whole 0) && lt (whole 0) b)
+                (answer (plus (times low u) (times high t)))
+                (cond (ltb part rest)
+                    (answer (plus low (times gap t)))
+                    (answer (minus high (times gap u))))))
+
+abbrev at : List Float → ℕ → Float
+at values i = elim (get_elem? values i) [ Some x ↦ x | None ↦ whole 0 ]
+
+-- Type 7, with integer division before converting either weight to binary64.
+abbrev pub quantile : List Float → ℕ → ℕ → Result (Option Float) Error
+quantile values p q =
+    let last = length values - 1 in
+    let index = (last * p) / q in
+    let rem = (last * p) % q in
+    cond (eqb q 0 || ltb q p) (Err Error.InvalidProbability)
+        (cond (eqb (length values) 0) (Ok None)
+            (cond (eqb last 0 || eqb p q) (Ok (Some (at values last)))
+                (cond (eqb rem 0) (Ok (Some (at values index)))
+                    (interpolate (at values index) (at values (index + 1)) rem q))))

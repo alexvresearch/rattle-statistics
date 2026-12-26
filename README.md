@@ -1,12 +1,13 @@
 <p align="center"><img src="assets/moments.svg" width="90" alt=""></p>
 <h1 align="center">Statistics for Rattle</h1>
 
-<p align="center"><a href="examples/groups.rt">Grouped example</a> · <a href="examples/paired.rt">Paired example</a> · <a href="examples/regression.rt">Regression example</a> · <a href="#combine-sensor-batches-in-dataframe">DataFrame</a> · <a href="src/lib.rt">API</a> · <a href="specs/Lib.antt">Contracts</a> · <a href="tests/main.rt">Tests</a> · <a href="LICENSE">Apache 2.0</a></p>
+<p align="center"><a href="examples/groups.rt">Grouped example</a> · <a href="examples/paired.rt">Paired example</a> · <a href="examples/regression.rt">Regression example</a> · <a href="examples/quantiles.rt">Quantiles example</a> · <a href="#combine-sensor-batches-in-dataframe">DataFrame</a> · <a href="src/lib.rt">API</a> · <a href="specs/Lib.antt">Contracts</a> · <a href="tests/main.rt">Tests</a> · <a href="LICENSE">Apache 2.0</a></p>
 
 Keep a running mean, variance and standard deviation for each group, then merge
 the summaries to describe the whole sample. For matched readings, track
-covariance and Pearson correlation or fit a least-squares line. Each summary
-occupies fixed space. You can discard observations as soon as you add them.
+covariance and Pearson correlation or fit a least-squares line. These running
+summaries occupy fixed space. For medians and percentiles, keep a sorted
+copy of the sample with `Quantiles` and reuse it for each request.
 
 ## Try it
 
@@ -44,7 +45,7 @@ local_path_override(module_name = "rattle_statistics", path = "../rattle-statist
 ```
 
 Add `@rattle_statistics//:statistics` to the Rattle target's dependencies and
-import `statistics::Moments` or `statistics::PairedMoments`.
+import `statistics::Moments`, `statistics::PairedMoments` or `statistics::Quantiles`.
 
 ## Working with samples
 
@@ -58,6 +59,45 @@ A non-finite reading returns `Error::NonFinite`. A combined count above
 `usize::MAX` returns `Error::CountOverflow`. A non-finite answer returns
 `Error::Overflow`. You can still ask for a standard deviation when the variance
 overflows because the square root precedes the conversion back to the original units.
+
+## Median and percentiles
+
+On main, run `./run examples/quantiles.rt` to [summarize delivery times](examples/quantiles.rt).
+Sort once and ask for the median and the 90th percentile in minutes.
+
+```rust
+use statistics::Quantiles;
+
+fn main() {
+    let minutes = [24.0, 8.0, 10.0, 12.0, 30.0, 14.0];
+    let shift = Quantiles::new(&minutes).unwrap();
+    assert_eq!(shift.median(), Ok(Some(13.0)));
+    assert_eq!(shift.quantile(9, 10), Ok(Some(27.0)));
+}
+```
+
+`Quantiles::new` copies the observations, rejects any NaN or infinity with
+`Error::NonFinite` and sorts in ascending order with −0 before +0. It keeps
+all duplicates. Construction uses O(n) space and O(n log n) comparisons.
+Each query takes constant time.
+
+`quantile(p, q)` takes a fraction of two `usize` values. A zero denominator
+or `p > q` returns `Error::InvalidProbability`, even for an empty sample.
+Valid requests on an empty sample return `Ok(None)`.
+
+The method uses Hyndman–Fan type 7. In a sorted sample of size n, the
+zero-based position is `(n - 1) * p / q`. An integral position returns that
+observation unchanged, including the minimum at 0 and maximum at 1.
+Between positions it interpolates linearly. Here the 90th percentile lies
+at position 4.5, halfway between 24 and 30. `median()` asks for `1/2`.
+
+The product, quotient and remainder use 128-bit integers. Equal neighbors
+return the lower observation. Halfway cases use `f64::midpoint`. Otherwise
+the calculation starts at the nearer endpoint or, across zero, adds two
+weighted values to avoid overflowing the difference. Each weight uses its
+own integer distance divided by the denominator after conversion to
+binary64. Weights can round and opposite signs can cause cancellation.
+A non-finite answer returns `Error::Overflow`.
 
 ## Working with pairs
 
@@ -163,7 +203,7 @@ predictions. Rounding, cancellation and underflow can still affect the
 result, especially far from the observed range.
 
 Run `./run test` for numerical and boundary checks. Run `./run prove` for
-the `//:statistics` AnTT contracts, or `./run check` for both and the three
+the `//:statistics` AnTT contracts, or `./run check` for both and the four
 standalone examples. The contracts specify the ordered binary64 calculations
 and error branches.
 They give no real-arithmetic error bound. The runner uses a pinned x86-64

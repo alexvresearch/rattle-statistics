@@ -2,4 +2,43 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
 
-pub ruleset default_tactic = (auto)
+from Rattle.core.specs.Lemmas.Traits.Calls use each_call
+from Rattle.core.specs.Lemmas.Traits.Cmp use int_total
+from Rattle.core.specs.Numbers.F64.Methods use rank, total_cmp
+from Rattle.core.specs.Traits.Cmp use IsTotalOrder
+from Rattle.statistics.crate.closures use sort_sample-closure-1-FnMut-call_mut-post
+from Rattle.statistics.crate.needs use sort_sample-returns-clause-sorts-goal
+from Rattle.statistics.specs use Ordered
+from RattleIeee.Float use binary64
+from std.Path use subst, sym
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Nat use div-lt_iff_lt-mul, mod-lt, mul-le-mul, mul-lt-mul_of_pos_left
+
+-- A 64-bit sample index times a 64-bit probability numerator fits in u128.
+pub product_fits : (a b : ℕ) → a < 2 ^ 64 → b < 2 ^ 64 → a * b < 2 ^ 128
+product_fits a b small_a small_b =
+    let left : a ≤ 2 ^ 64 - 1 = omega in
+    let right : b ≤ 2 ^ 64 - 1 = omega in
+    omega only (mul-le-mul left right)
+
+-- Before the upper endpoint the next observation always exists.
+pub index_fits : (last p q : ℕ) → 0 < last → p < q → (last * p) / q < last
+index_fits last p q positive below =
+    let nonzero : 0 < q = omega in
+    (div-lt_iff_lt-mul nonzero).1 (mul-lt-mul_of_pos_left below positive)
+
+pub ruleset default_tactic = (auto, product_fits, index_fits, mod-lt)
+
+-- IEEE total order compares the signed ranks of the bit patterns.
+float_order : IsTotalOrder (total_cmp binary64)
+float_order = record {
+    antisymm = λ x y. int_total.antisymm (rank binary64 x) (rank binary64 y);
+    trans = λ x y z. int_total.trans (rank binary64 x) (rank binary64 y) (rank binary64 z);
+    congr = λ x y z. int_total.congr (rank binary64 x) (rank binary64 y) (rank binary64 z);
+}
+
+pub sort_sample-returns-clause-sorts : sort_sample-returns-clause-sorts-goal {𝓁}
+sort_sample-returns-clause-sorts known =
+    subst Ordered (sym known.end-values)
+        (known.sort_unstable_by.ensures.sorts (total_cmp binary64)
+            (float_order, each_call _ (λ _. Unit) _ (λ _ _ _ _ _ made. (tt, grind auto)) tt))

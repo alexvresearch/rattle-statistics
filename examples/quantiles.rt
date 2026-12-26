@@ -1,0 +1,12 @@
+//! Summarize one shift's delivery times in minutes.
+use statistics::Quantiles;
+
+fn main() {
+    let minutes = [24.0, 8.0, 10.0, 12.0, 30.0, 14.0];
+    let shift = Quantiles::new(&minutes).unwrap();
+    let median = shift.median().unwrap().unwrap();
+    let p90 = shift.quantile(9, 10).unwrap().unwrap();
+    assert_eq!(median, 13.0);
+    assert_eq!(p90, 27.0);
+    println!("Delivery times in minutes, median={} p90={}", median, p90);
+}

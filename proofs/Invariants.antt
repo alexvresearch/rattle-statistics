@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget, ◌≡◌, length
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Rattle.statistics.crate.given use all_finite-given
+from Rattle.statistics.specs use all_finite as finite_list
+
+abbrev pub all_finite : all_finite-given {𝓁, _}
+all_finite = record {
+    loop-value-measure = λ now. length now.value-iterator;
+    loop-value = λ now. finite_list now.value-iterator ≡ finite_list now.values.now;
+}
