@@ -1,0 +1,18 @@
+use statistics::PairedMoments;
+
+fn main() {
+    // Wait in minutes and the customer's service rating, recorded together.
+    let mut morning = PairedMoments::new();
+    for (minutes, rating) in [(1.0f64, 4.0f64), (2.0, 2.0)] {
+        morning = morning.push(minutes, rating).unwrap();
+    }
+    let mut evening = PairedMoments::new();
+    for (minutes, rating) in [(3.0f64, 3.0f64), (4.0, 1.0)] {
+        evening = evening.push(minutes, rating).unwrap();
+    }
+
+    let day = morning.merge(evening).unwrap();
+    let covariance = day.covariance(1).unwrap().unwrap();
+    let r = day.correlation().unwrap().unwrap();
+    println!("n={} sample covariance={} Pearson r={}", day.count(), covariance, r);
+}

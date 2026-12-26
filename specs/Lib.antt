@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use Option, Result, Ok, Err, Some, None, pos, ℕ
 from Prim.Native.Nat use bit_and, ◌+◌, ◌-◌, ◌^◌
 from Rattle.core.specs.Numbers.F64 use from_bits, sqrt, to_bits
 pub from Rattle.core.specs.Numbers.F64.Plain use is_finite
-from Rattle.statistics.types use Error, Moments
+from Rattle.statistics.types use Error, Moments, PairedMoments
 from RattleIeee.Arithmetic use add, div, mul, sub
 from RattleIeee.Compare use lt
 from RattleIeee.Convert use of_int
@@ -63,21 +63,26 @@ low a b =
     let seen = minus sum a in
     plus (minus a (minus sum seen)) (minus b seen)
 
+abbrev pub delta : Moments → Moments → Float
+delta a b = plus (minus b.origin a.origin) (minus b.offset a.offset)
+
+abbrev pub weight : ℕ → ℕ → ℕ → Float
+weight a b n = over (times (whole a) (whole b)) (whole n)
+
 -- Pairwise centered sum of squares. Add the two within-group sums
 -- and the between-group term (mean B - mean A)^2 * ((nA * nB) / n).
 abbrev pub pooled : Moments → Moments → ℕ → Moments
 pooled a b n =
     let fraction = over (whole b.n) (whole n) in
-    let weight = over (times (whole a.n) (whole b.n)) (whole n) in
-    let delta = plus (minus b.origin a.origin) (minus b.offset a.offset) in
+    let d = delta a b in
     record {
         n = n;
         scale = a.scale;
         total = plus a.total b.total;
         residual = plus (plus a.residual b.residual) (low a.total b.total);
         origin = a.origin;
-        offset = plus a.offset (times delta fraction);
-        squares = plus (plus a.squares b.squares) (times (times delta delta) weight);
+        offset = plus a.offset (times d fraction);
+        squares = plus (plus a.squares b.squares) (times (times d d) (weight a.n b.n n));
     }
 
 abbrev pub merged : Moments → Moments → Result Moments Error
@@ -92,10 +97,14 @@ merged a b =
 
 -- Normal observations use the power of two in their exponent.
 -- Subnormals and zero use the smallest positive normal as their scale.
+abbrev pub unit_scale : Float → Float
+unit_scale x =
+    let bits = bit_and (to_bits x) 0x7ff0000000000000 in
+    canonicalize (cond (eqb bits 0) (from_bits 0x10000000000000) (from_bits bits))
+
 abbrev single : Float → Moments
 single x =
-    let bits = bit_and (to_bits x) 0x7ff0000000000000 in
-    let unit = canonicalize (cond (eqb bits 0) (from_bits 0x10000000000000) (from_bits bits)) in
+    let unit = unit_scale x in
     let value = over (canonicalize x) unit in
     record {
         n = 1;
@@ -119,3 +128,75 @@ abbrev pub std_dev : Moments → ℕ → Result (Option Float) Error
 std_dev m ddof =
     let scaled = over m.squares (whole (m.n - ddof)) in
     cond (leb m.n ddof) (Ok None) (answer (times (sqrt scaled) m.scale))
+
+abbrev pub empty_pair : PairedMoments
+empty_pair = record { x = empty; y = empty; products = whole 0; }
+
+-- Each coordinate has its own unit. Adjust the sum of products once per
+-- changed coordinate in x, y order.
+abbrev pub aligned : PairedMoments → PairedMoments → PairedMoments
+aligned p q =
+    let a = cond (lt p.x.scale q.x.scale)
+        (record {
+            x = rescaled p.x q.x.scale;
+            y = p.y;
+            products = times p.products (over p.x.scale q.x.scale);
+        }) p in
+    cond (lt a.y.scale q.y.scale)
+        (record {
+            x = a.x;
+            y = rescaled a.y q.y.scale;
+            products = times a.products (over a.y.scale q.y.scale);
+        }) a
+
+-- The between-group contribution is dx * dy * ((nA * nB) / n).
+abbrev pair_pooled : PairedMoments → PairedMoments → ℕ → PairedMoments
+pair_pooled a b n =
+    let between = times (times (delta a.x b.x) (delta a.y b.y)) (weight a.x.n b.x.n n) in
+    record {
+        x = pooled a.x b.x n;
+        y = pooled a.y b.y n;
+        products = plus (plus a.products b.products) between;
+    }
+
+abbrev pub pair_merged : PairedMoments → PairedMoments → Result PairedMoments Error
+pair_merged a b =
+    let n = a.x.n + b.x.n in
+    cond (eqb a.x.n 0) (Ok b) (cond (eqb b.x.n 0) (Ok a)
+        (cond (ltb n (2 ^ 64))
+            (Ok (pair_pooled (aligned a b) (aligned b a) n))
+            (Err Error.CountOverflow)))
+
+abbrev pub pair_pushed : PairedMoments → Float → Float → Result PairedMoments Error
+pair_pushed m x y =
+    cond (is_finite (canonicalize x))
+        (cond (is_finite (canonicalize y))
+            (pair_merged m (record { x = single x; y = single y; products = whole 0; }))
+            (Err Error.NonFinite))
+        (Err Error.NonFinite)
+
+abbrev pub covariance : PairedMoments → ℕ → Result (Option Float) Error
+covariance m ddof =
+    let scaled = over m.products (whole (m.x.n - ddof)) in
+    let unit = times m.x.scale m.y.scale in
+    let separate = answer (times (times scaled m.x.scale) m.y.scale) in
+    cond (leb m.x.n ddof) (Ok None)
+        (cond (is_finite unit)
+            (cond (lt unit (from_bits 0x10000000000000)) separate (answer (times scaled unit)))
+            separate)
+
+abbrev pearson : Float → Result (Option Float) Error
+pearson r =
+    let lo = from_bits 0xbff0000000000000 in
+    let hi = whole 1 in
+    cond (is_finite r)
+        (cond (lt r lo) (Ok (Some lo)) (cond (lt hi r) (Ok (Some hi)) (answer r)))
+        (Err Error.Overflow)
+
+abbrev pub correlation : PairedMoments → Result (Option Float) Error
+correlation m =
+    let r = over m.products (sqrt (times m.x.squares m.y.squares)) in
+    cond (ltb m.x.n 2) (Ok None)
+        (cond (lt (whole 0) m.x.squares)
+            (cond (lt (whole 0) m.y.squares) (pearson r) (Ok None))
+            (Ok None))

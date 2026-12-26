@@ -53,6 +53,15 @@ fn answer(value: Float) -> Result<Option<f64>, Error>
     Ok(Some(f64::from_bits(value.to_bits())))
 }
 
+#[inline(always)]
+fn unit_scale(value: f64) -> Float
+    ensures { result ≡ specs.unit_scale value }
+{
+    let exponent = value.to_bits() & 0x7ff0_0000_0000_0000;
+    let scale = if exponent == 0 { f64::MIN_POSITIVE } else { f64::from_bits(exponent) };
+    MaybeNan::new(scale)
+}
+
 impl Moments {
     /// The identity for merge.
     pub fn new() -> Self
@@ -71,9 +80,7 @@ impl Moments {
     {
         let x = MaybeNan::new(value);
         if !finite(x) { return Err(Error::NonFinite); }
-        let exponent = value.to_bits() & 0x7ff0_0000_0000_0000;
-        let scale = if exponent == 0 { f64::MIN_POSITIVE } else { f64::from_bits(exponent) };
-        let scale = MaybeNan::new(scale);
+        let scale = unit_scale(value);
         let unit = x / scale;
         let zero = MaybeNan::new(0.0);
         self.merge(Self {
@@ -149,13 +156,26 @@ impl Moments {
 
 // Both samples have the same scale. Take differences of the origins and
 // offsets separately so a large location doesn't hide a small spread.
+#[inline(always)]
+fn delta(a: Moments, b: Moments) -> Float
+    ensures { result ≡ specs.delta a b }
+{
+    (b.origin - a.origin) + (b.offset - a.offset)
+}
+
+#[inline(always)]
+fn weight(a: usize, b: usize, n: usize) -> Float
+    ensures { result ≡ specs.weight a b n }
+{
+    (rounded(a) * rounded(b)) / rounded(n)
+}
+
 fn pool(a: Moments, b: Moments, n: usize) -> Moments
     ensures { result ≡ specs.pooled a b n }
 {
     let fraction = rounded(b.n) / rounded(n);
-    let delta = (b.origin - a.origin) + (b.offset - a.offset);
-    let weight = (rounded(a.n) * rounded(b.n)) / rounded(n);
-    let cross = (delta * delta) * weight;
+    let d = delta(a, b);
+    let cross = (d * d) * weight(a.n, b.n, n);
 
     // TwoSum recovers what rounding the combined total lost. Keep that
     // correction with the two carried residuals for the final mean.
@@ -166,7 +186,142 @@ fn pool(a: Moments, b: Moments, n: usize) -> Moments
         n, scale: a.scale, total,
         residual: (a.residual + b.residual) + error,
         origin: a.origin,
-        offset: a.offset + delta * fraction,
+        offset: a.offset + d * fraction,
         squares: (a.squares + b.squares) + cross,
+    }
+}
+
+/// A fixed-size summary of matched observations. The two axes have independent
+/// scales. The centered sum of products uses their product as its unit.
+#[derive(Clone, Copy, Drop)]
+pub struct PairedMoments {
+    x: Moments,
+    y: Moments,
+    products: Float,
+}
+
+impl PairedMoments {
+    /// The identity for merge.
+    pub fn new() -> Self
+        ensures { result ≡ specs.empty_pair }
+    {
+        Self { x: Moments::new(), y: Moments::new(), products: MaybeNan::new(0.0) }
+    }
+
+    /// Add a complete pair. Reject either non-finite coordinate before counting.
+    pub fn push(self, x: f64, y: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.pair_pushed self x y }
+    {
+        let a = MaybeNan::new(x);
+        let b = MaybeNan::new(y);
+        if !finite(a) { return Err(Error::NonFinite); }
+        if !finite(b) { return Err(Error::NonFinite); }
+        let sx = unit_scale(x);
+        let sy = unit_scale(y);
+        let ux = a / sx;
+        let uy = b / sy;
+        let zero = MaybeNan::new(0.0);
+        self.merge(Self {
+            x: Moments {
+                n: 1, scale: sx, total: ux, residual: zero,
+                origin: ux, offset: zero, squares: zero,
+            },
+            y: Moments {
+                n: 1, scale: sy, total: uy, residual: zero,
+                origin: uy, offset: zero, squares: zero,
+            },
+            products: zero,
+        })
+    }
+
+    /// Combine disjoint batches of matched observations.
+    pub fn merge(self, other: Self) -> Result<Self, Error>
+        ensures { result ≡ specs.pair_merged self other }
+    {
+        if self.x.n == 0 { return Ok(other); }
+        if other.x.n == 0 { return Ok(self); }
+        let Some(n) = self.x.n.checked_add(other.x.n) else { return Err(Error::CountOverflow); };
+        let a = self.align(other);
+        let b = other.align(self);
+        let between = (delta(a.x, b.x) * delta(a.y, b.y)) * weight(a.x.n, b.x.n, n);
+        Ok(Self {
+            x: pool(a.x, b.x, n),
+            y: pool(a.y, b.y, n),
+            products: (a.products + b.products) + between,
+        })
+    }
+
+    /// The number of complete pairs.
+    pub fn count(&self) -> usize
+        ensures { result ≡ self.now.x.n }
+    {
+        self.x.n
+    }
+
+    /// Summary of the first coordinates.
+    pub fn x(&self) -> Moments
+        ensures { result ≡ self.now.x }
+    {
+        self.x
+    }
+
+    /// Summary of the second coordinates.
+    pub fn y(&self) -> Moments
+        ensures { result ≡ self.now.y }
+    {
+        self.y
+    }
+
+    /// Divide the centered sum of products by count - ddof. Use 0 for the
+    /// population or 1 for the sample. No value exists when count <= ddof.
+    pub fn covariance(&self, ddof: usize) -> Result<Option<f64>, Error>
+        ensures { result ≡ specs.covariance self.now ddof }
+    {
+        if self.x.n <= ddof { return Ok(None); }
+        let scaled = self.products / rounded(self.x.n - ddof);
+        let unit = self.x.scale * self.y.scale;
+        // A normal power-of-two product restores both units in one operation,
+        // even when applying the larger or smaller unit first would lose range.
+        if !finite(unit) { return answer((scaled * self.x.scale) * self.y.scale); }
+        if unit < MaybeNan::new(f64::MIN_POSITIVE) {
+            return answer((scaled * self.x.scale) * self.y.scale);
+        }
+        answer(scaled * unit)
+    }
+
+    /// Pearson's r. Fewer than two pairs or a constant axis gives no value.
+    /// The independent axis scales cancel, even if covariance would overflow.
+    pub fn correlation(&self) -> Result<Option<f64>, Error>
+        ensures { result ≡ specs.correlation self.now }
+    {
+        if self.x.n < 2 { return Ok(None); }
+        let zero = MaybeNan::new(0.0);
+        if !(zero < self.x.squares) { return Ok(None); }
+        if !(zero < self.y.squares) { return Ok(None); }
+        let r = self.products / (self.x.squares * self.y.squares).sqrt();
+        if !finite(r) { return Err(Error::Overflow); }
+        if r < MaybeNan::new(-1.0) { return Ok(Some(-1.0)); }
+        if MaybeNan::new(1.0) < r { return Ok(Some(1.0)); }
+        answer(r)
+    }
+
+    // Each increase in scale applies once to the centered sum of products.
+    fn align(self, other: Self) -> Self
+        ensures { result ≡ specs.aligned self other }
+    {
+        let a = if self.x.scale < other.x.scale {
+            Self {
+                x: self.x.rescale(other.x.scale),
+                y: self.y,
+                products: self.products * (self.x.scale / other.x.scale),
+            }
+        } else { self };
+        if a.y.scale < other.y.scale {
+            Self {
+                x: a.x,
+                y: a.y.rescale(other.y.scale),
+                products: a.products * (a.y.scale / other.y.scale),
+            }
+        } else { a }
     }
 }

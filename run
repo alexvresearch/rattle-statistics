@@ -50,7 +50,12 @@ case "${1-example}" in
                     //:statistics
             '
         ;;
-    check) ./run test; ./run example; exec ./run prove ;;
+    check)
+        ./run test
+        ./run example
+        ./run examples/paired.rt
+        exec ./run prove
+        ;;
     *.rt) compile "$1" ;;
     *) echo "usage: ./run [example|test|prove|check|path.rt]" >&2; exit 2 ;;
 esac
