@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 80">
+  <title>Sample spread around a mean</title>
+  <g fill="#4f78d1">
+    <rect x="5" y="50" width="14" height="20" rx="4"/>
+    <rect x="25" y="26" width="14" height="44" rx="4"/>
+  </g>
+  <rect x="45" y="10" width="14" height="60" rx="4" fill="#e6a234"/>
+  <g fill="#0d9488">
+    <rect x="65" y="26" width="14" height="44" rx="4"/>
+    <rect x="85" y="50" width="14" height="20" rx="4"/>
+  </g>
+</svg>

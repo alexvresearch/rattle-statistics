@@ -1,0 +1,121 @@
+from RattleGenerated.Prelude use Option, Result, Ok, Err, Some, None, pos, ℕ
+from Prim.Native.Nat use bit_and, ◌+◌, ◌-◌, ◌^◌
+from Rattle.core.specs.Numbers.F64 use from_bits, sqrt, to_bits
+pub from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.statistics.types use Error, Moments
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Compare use lt
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use Float, binary64, canonicalize
+from native.Bool use eqb, leb, ltb
+from std.Bool use cond
+
+abbrev pub whole : ℕ → Float
+whole n = of_int binary64 (pos n)
+
+abbrev pub empty : Moments
+empty = record {
+    n = 0;
+    scale = from_bits 0x10000000000000;
+    total = whole 0;
+    residual = whole 0;
+    origin = whole 0;
+    offset = whole 0;
+    squares = whole 0;
+}
+
+abbrev pub answer : Float → Result (Option Float) Error
+answer x = cond (is_finite x) (Ok (Some x)) (Err Error.Overflow)
+
+abbrev pub mean : Moments → Result (Option Float) Error
+mean m = cond (eqb m.n 0) (Ok None)
+    (answer (mul binary64 (div binary64 (add binary64 m.total m.residual) (whole m.n)) m.scale))
+
+abbrev plus : Float → Float → Float
+plus = add binary64
+
+abbrev minus : Float → Float → Float
+minus = sub binary64
+
+abbrev times : Float → Float → Float
+times = mul binary64
+
+abbrev over : Float → Float → Float
+over = div binary64
+
+-- Change the unit of both the first-order fields and the quadratic term.
+abbrev pub rescaled : Moments → Float → Moments
+rescaled a unit =
+    let r = over a.scale unit in record {
+        n = a.n;
+        scale = unit;
+        total = times a.total r;
+        residual = times a.residual r;
+        origin = times a.origin r;
+        offset = times a.offset r;
+        squares = times (times a.squares r) r;
+    }
+
+-- Low term of a TwoSum, with the rounded sum as its high term.
+abbrev low : Float → Float → Float
+low a b =
+    let sum = plus a b in
+    let seen = minus sum a in
+    plus (minus a (minus sum seen)) (minus b seen)
+
+-- Pairwise centered sum of squares. Add the two within-group sums
+-- and the between-group term (mean B - mean A)^2 * ((nA * nB) / n).
+abbrev pub pooled : Moments → Moments → ℕ → Moments
+pooled a b n =
+    let fraction = over (whole b.n) (whole n) in
+    let weight = over (times (whole a.n) (whole b.n)) (whole n) in
+    let delta = plus (minus b.origin a.origin) (minus b.offset a.offset) in
+    record {
+        n = n;
+        scale = a.scale;
+        total = plus a.total b.total;
+        residual = plus (plus a.residual b.residual) (low a.total b.total);
+        origin = a.origin;
+        offset = plus a.offset (times delta fraction);
+        squares = plus (plus a.squares b.squares) (times (times delta delta) weight);
+    }
+
+abbrev pub merged : Moments → Moments → Result Moments Error
+merged a b =
+    let n = a.n + b.n in
+    cond (eqb a.n 0) (Ok b) (cond (eqb b.n 0) (Ok a)
+        (cond (ltb n (2 ^ 64))
+            (cond (lt a.scale b.scale)
+                (Ok (pooled (rescaled a b.scale) b n))
+                (Ok (pooled a (rescaled b a.scale) n)))
+            (Err Error.CountOverflow)))
+
+-- Normal observations use the power of two in their exponent.
+-- Subnormals and zero use the smallest positive normal as their scale.
+abbrev single : Float → Moments
+single x =
+    let bits = bit_and (to_bits x) 0x7ff0000000000000 in
+    let unit = canonicalize (cond (eqb bits 0) (from_bits 0x10000000000000) (from_bits bits)) in
+    let value = over (canonicalize x) unit in
+    record {
+        n = 1;
+        scale = unit;
+        total = value;
+        residual = whole 0;
+        origin = value;
+        offset = whole 0;
+        squares = whole 0;
+    }
+
+abbrev pub pushed : Moments → Float → Result Moments Error
+pushed m x = cond (is_finite (canonicalize x)) (merged m (single x)) (Err Error.NonFinite)
+
+abbrev pub variance : Moments → ℕ → Result (Option Float) Error
+variance m ddof =
+    let scaled = over m.squares (whole (m.n - ddof)) in
+    cond (leb m.n ddof) (Ok None) (answer (times (times scaled m.scale) m.scale))
+
+abbrev pub std_dev : Moments → ℕ → Result (Option Float) Error
+std_dev m ddof =
+    let scaled = over m.squares (whole (m.n - ddof)) in
+    cond (leb m.n ddof) (Ok None) (answer (times (sqrt scaled) m.scale))

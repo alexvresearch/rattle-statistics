@@ -1,0 +1,94 @@
+use statistics::{Error, Moments};
+
+fn empty_sample() {
+    let empty = Moments::new();
+    assert_eq!(empty.count(), 0);
+    assert_eq!(empty.mean(), Ok(None));
+    println!("ok empty sample");
+}
+
+fn combine() {
+    let left = Moments::new().push(2.0).unwrap().push(4.0).unwrap();
+    let right = Moments::new().push(12.0).unwrap();
+    let all = left.merge(right).unwrap();
+    assert_eq!(all.count(), 3);
+    assert_eq!(all.mean(), Ok(Some(6.0)));
+    assert_eq!(left.merge(Moments::new()).unwrap().mean(), Ok(Some(3.0)));
+    assert_eq!(Moments::new().merge(right).unwrap().mean(), Ok(Some(12.0)));
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(all.push(bad), Err(Error::NonFinite)));
+    }
+    assert_eq!(all.count(), 3);
+    println!("ok merging disjoint samples and rejecting non-finite inputs");
+}
+
+fn close(x: f64, target: f64) {
+    assert!((x - target).abs() <= 1.0e-14 * target.abs());
+}
+
+fn sample() {
+    let empty = Moments::new();
+    assert_eq!(empty.variance(0), Ok(None));
+    assert_eq!(empty.std_dev(1), Ok(None));
+    let one = empty.push(42.0).unwrap();
+    assert_eq!(one.variance(0), Ok(Some(0.0)));
+    assert_eq!(one.std_dev(1), Ok(None));
+    let first = empty.push(10.0).unwrap().push(14.0).unwrap().push(12.0).unwrap();
+    let second = empty.push(18.0).unwrap().push(22.0).unwrap();
+    let pooled = first.merge(second).unwrap();
+    assert_eq!(pooled.count(), 5);
+    close(pooled.mean().unwrap().unwrap(), 15.2);
+    close(pooled.variance(0).unwrap().unwrap(), 18.56);
+    assert_eq!(pooled.variance(1), Ok(Some(23.2)));
+    close(pooled.std_dev(1).unwrap().unwrap(), 4.8166378315169185);
+    close(pooled.variance(4).unwrap().unwrap(), 92.8);
+    assert_eq!(pooled.variance(5), Ok(None));
+    assert_eq!(pooled.std_dev(usize::MAX), Ok(None));
+    println!("ok pooled population and sample spread with arbitrary ddof");
+}
+
+fn extremes() {
+    let empty = Moments::new();
+    let a = empty.push(1.0e16).unwrap().push(1.0e16 + 2.0).unwrap();
+    let b = empty.push(1.0e16 + 4.0).unwrap();
+    assert_eq!(a.merge(b).unwrap().variance(1), Ok(Some(4.0)));
+    let cancellation = empty.push(1.0e16).unwrap().push(1.0).unwrap().push(-1.0e16).unwrap();
+    assert_eq!(cancellation.mean(), Ok(Some(1.0 / 3.0)));
+    let big = empty.push(f64::MAX).unwrap();
+    assert_eq!(big.merge(big).unwrap().mean(), Ok(Some(f64::MAX)));
+    let wide = big.push(-f64::MAX).unwrap();
+    assert_eq!(wide.mean(), Ok(Some(0.0)));
+    assert_eq!(wide.variance(0), Err(Error::Overflow));
+    assert_eq!(wide.std_dev(0), Ok(Some(f64::MAX)));
+    assert_eq!(wide.std_dev(1), Err(Error::Overflow));
+    let tiny = f64::from_bits(1);
+    let small = empty.push(tiny).unwrap().push(-tiny).unwrap();
+    assert_eq!(small.variance(0), Ok(Some(0.0)));
+    assert_eq!(small.std_dev(0), Ok(Some(tiny)));
+    println!("ok cancellation, nearby values, extreme scales and overflow");
+}
+
+fn full_count() {
+    let mut power = Moments::new().push(3.0).unwrap();
+    let mut total = Moments::new();
+    for _ in 0..63 {
+        total = total.merge(power).unwrap();
+        power = power.merge(power).unwrap();
+    }
+    let full = total.merge(power).unwrap();
+    assert_eq!(full.count(), usize::MAX);
+    assert_eq!(full.mean(), Ok(Some(3.0)));
+    assert_eq!(full.variance(1), Ok(Some(0.0)));
+    assert!(matches!(full.push(0.0), Err(Error::CountOverflow)));
+    assert!(matches!(full.push(f64::NAN), Err(Error::NonFinite)));
+    assert!(matches!(power.merge(power), Err(Error::CountOverflow)));
+    println!("ok exact count through usize::MAX and overflow");
+}
+
+fn main() {
+    empty_sample();
+    combine();
+    extremes();
+    full_count();
+    sample();
+}

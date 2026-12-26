@@ -1,0 +1,24 @@
+use statistics::Moments;
+
+fn main() {
+    // Interleaved readings from two weather stations.
+    let mut north = Moments::new();
+    let mut south = Moments::new();
+    for (station, celsius) in [
+        ("north", 10.0f64), ("south", 18.0), ("north", 14.0),
+        ("south", 22.0), ("north", 12.0),
+    ] {
+        if station == "north" {
+            north = north.push(celsius).unwrap();
+        } else {
+            south = south.push(celsius).unwrap();
+        }
+    }
+
+    let pooled = north.merge(south).unwrap();
+    for (name, m) in [("north", north), ("south", south), ("all", pooled)] {
+        let mean = m.mean().unwrap().unwrap();
+        let variance = m.variance(1).unwrap().unwrap();
+        println!("{} n={} mean={} sample variance={}", name, m.count(), mean, variance);
+    }
+}

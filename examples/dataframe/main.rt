@@ -1,0 +1,28 @@
+//! Combine readings for each sensor across two batches.
+use dataframe::DataFrame;
+use statistics::Moments;
+
+fn main() {
+    let rows = DataFrame::new(vec![
+        ("indoor", 0usize, 19.), ("outside", 0, -4.),
+        ("indoor", 0, 21.), ("outside", 1, 2.), ("indoor", 1, 26.),
+    ]);
+    let report = rows.group_by(|r| r.0).agg(|readings| {
+        let mut first = Moments::new();
+        let mut second = Moments::new();
+        for r in readings {
+            if r.1 == 0 {
+                first = first.push(r.2).unwrap();
+            } else {
+                second = second.push(r.2).unwrap();
+            }
+        }
+        let both = first.merge(second).unwrap();
+        (both.count(), both.mean().unwrap().unwrap(), both.variance(1).unwrap().unwrap())
+    });
+    for (name, (count, mean, variance)) in report.rows() {
+        println!("{}  n={}  mean={:.2}  sample variance={:.2}", name, count, mean, variance);
+    }
+    assert_eq!(report.rows()[0].1, (3usize, 22., 13.));
+    assert_eq!(report.rows()[1].1, (2usize, -1., 18.));
+}

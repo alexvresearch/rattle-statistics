@@ -1,0 +1,172 @@
+//! Mergeable moments for streams of finite, equally weighted observations.
+#![targets("x86_64-linux")]
+#![total]
+
+use std::num::MaybeNan;
+use std::num::casts::FloatCast;
+
+ghost { from std.Path use ◌≡◌ };
+
+type Float = MaybeNan<f64>;
+
+#[derive(Clone, Copy, Debug, Drop, PartialEq, Eq)]
+pub enum Error {
+    /// An input was NaN or infinite.
+    NonFinite,
+    /// The combined count exceeds usize::MAX.
+    CountOverflow,
+    /// The requested statistic is outside the finite f64 range.
+    Overflow,
+}
+
+/// A fixed-size summary. All floating-point fields use the same power-of-two
+/// scale, except the centered sum of squares, which uses its square.
+#[derive(Clone, Copy, Drop)]
+pub struct Moments {
+    n: usize,
+    scale: Float,
+    total: Float,
+    residual: Float,
+    origin: Float,
+    offset: Float,
+    squares: Float,
+}
+
+#[inline(always)]
+fn rounded(n: usize) -> Float
+    ensures { result ≡ specs.whole n }
+{
+    FloatCast::cast(n)
+}
+
+#[inline(always)]
+fn finite(value: Float) -> bool
+    ensures { result ≡ specs.is_finite value }
+{
+    value.abs() < MaybeNan::new(f64::INFINITY)
+}
+
+fn answer(value: Float) -> Result<Option<f64>, Error>
+    ensures { result ≡ specs.answer value }
+{
+    if !finite(value) { return Err(Error::Overflow); }
+    Ok(Some(f64::from_bits(value.to_bits())))
+}
+
+impl Moments {
+    /// The identity for merge.
+    pub fn new() -> Self
+        ensures { result ≡ specs.empty }
+    {
+        let zero = MaybeNan::new(0.0);
+        Self {
+            n: 0, scale: MaybeNan::new(f64::MIN_POSITIVE), total: zero,
+            residual: zero, origin: zero, offset: zero, squares: zero,
+        }
+    }
+
+    /// Add one observation by merging a unit-weight sample.
+    pub fn push(self, value: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.pushed self value }
+    {
+        let x = MaybeNan::new(value);
+        if !finite(x) { return Err(Error::NonFinite); }
+        let exponent = value.to_bits() & 0x7ff0_0000_0000_0000;
+        let scale = if exponent == 0 { f64::MIN_POSITIVE } else { f64::from_bits(exponent) };
+        let scale = MaybeNan::new(scale);
+        let unit = x / scale;
+        let zero = MaybeNan::new(0.0);
+        self.merge(Self {
+            n: 1, scale, total: unit, residual: zero,
+            origin: unit, offset: zero, squares: zero,
+        })
+    }
+
+    /// Pool disjoint samples without retaining or replaying their observations.
+    pub fn merge(self, other: Self) -> Result<Self, Error>
+        ensures { result ≡ specs.merged self other }
+    {
+        if self.n == 0 { return Ok(other); }
+        if other.n == 0 { return Ok(self); }
+        let Some(n) = self.n.checked_add(other.n) else { return Err(Error::CountOverflow); };
+        if self.scale < other.scale {
+            Ok(pool(self.rescale(other.scale), other, n))
+        } else {
+            Ok(pool(self, other.rescale(self.scale), n))
+        }
+    }
+
+    /// The exact number of observations.
+    pub fn count(&self) -> usize
+        ensures { result ≡ self.now.n }
+    {
+        self.n
+    }
+
+    /// Arithmetic mean. Empty samples have no mean.
+    pub fn mean(&self) -> Result<Option<f64>, Error>
+        ensures { result ≡ specs.mean self.now }
+    {
+        if self.n == 0 { return Ok(None); }
+        answer(((self.total + self.residual) / rounded(self.n)) * self.scale)
+    }
+
+    /// Divide the centered sum of squares by count - ddof.
+    /// For ddof 0 this is the population variance, for 1 the sample variance.
+    pub fn variance(&self, ddof: usize) -> Result<Option<f64>, Error>
+        ensures { result ≡ specs.variance self.now ddof }
+    {
+        if self.n <= ddof { return Ok(None); }
+        let scaled = self.squares / rounded(self.n - ddof);
+        answer((scaled * self.scale) * self.scale)
+    }
+
+    /// Take the square root before restoring units. The standard deviation
+    /// can be finite even when the corresponding variance would overflow.
+    pub fn std_dev(&self, ddof: usize) -> Result<Option<f64>, Error>
+        ensures { result ≡ specs.std_dev self.now ddof }
+    {
+        if self.n <= ddof { return Ok(None); }
+        let scaled = self.squares / rounded(self.n - ddof);
+        answer(scaled.sqrt() * self.scale)
+    }
+
+    #[inline(always)]
+    fn rescale(self, scale: Float) -> Self
+        ensures { result ≡ specs.rescaled self scale }
+    {
+        let ratio = self.scale / scale;
+        Self {
+            n: self.n, scale,
+            total: self.total * ratio,
+            residual: self.residual * ratio,
+            origin: self.origin * ratio,
+            offset: self.offset * ratio,
+            squares: (self.squares * ratio) * ratio,
+        }
+    }
+}
+
+// Both samples have the same scale. Take differences of the origins and
+// offsets separately so a large location doesn't hide a small spread.
+fn pool(a: Moments, b: Moments, n: usize) -> Moments
+    ensures { result ≡ specs.pooled a b n }
+{
+    let fraction = rounded(b.n) / rounded(n);
+    let delta = (b.origin - a.origin) + (b.offset - a.offset);
+    let weight = (rounded(a.n) * rounded(b.n)) / rounded(n);
+    let cross = (delta * delta) * weight;
+
+    // TwoSum recovers what rounding the combined total lost. Keep that
+    // correction with the two carried residuals for the final mean.
+    let total = a.total + b.total;
+    let seen = total - a.total;
+    let error = (a.total - (total - seen)) + (b.total - seen);
+    Moments {
+        n, scale: a.scale, total,
+        residual: (a.residual + b.residual) + error,
+        origin: a.origin,
+        offset: a.offset + delta * fraction,
+        squares: (a.squares + b.squares) + cross,
+    }
+}
