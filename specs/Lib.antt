@@ -3,7 +3,7 @@ from Prim.Native.Nat use zero, suc, bit_and, ◌+◌, ◌-◌, ◌^◌, ◌*◌,
 from Rattle.core.specs.Numbers.F64 use from_bits, sqrt, to_bits
 pub from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.core.specs.Numbers.Int.Conversions use float_as_unsigned
-from Rattle.statistics.types use Binomial, Error, LinearFit, Moments, PairedMoments, Quantiles
+from Rattle.statistics.types use Alternative, Binomial, Error, LinearFit, Moments, PairedMoments, Quantiles, SignTest
 from RattleIeee.Arithmetic use add, div, mul, sub
 from RattleIeee.Compare use eq, lt
 from RattleIeee.Convert use of_int
@@ -405,16 +405,77 @@ remaining law lo hi (suc k) term selected total =
 abbrev pub left_weights : Binomial → ℕ → ℕ → ℕ → Float × Float
 left_weights law start lo hi = remaining law lo hi start peak (whole 0) (whole 0)
 
+-- Binary64 encodings for 2^-n at normal, subnormal and underflow scales.
+abbrev pub inverse_power_of_two : ℕ → Float
+inverse_power_of_two n =
+    cond (leb n 1022) (from_bits ((1023 - n) * 2 ^ 52 % 2 ^ 64))
+        (cond (leb n 1074) (from_bits (1 * 2 ^ (1074 - n) % 2 ^ 64)) (whole 0))
+
 -- Include the pivot once. The right half uses the same recurrence on failures.
-abbrev pub binomial_range : Binomial → ℕ → ℕ → Result Float Error
-binomial_range law lo hi =
+abbrev pub binomial_sum : Binomial → ℕ → ℕ → Bool → Result Float Error
+binomial_sum law lo hi mirror =
     let n = law.trials in
+    let endpoint = eqb lo hi && (eqb lo 0 || eqb lo n) && eq law.p (from_bits 0x3fe0000000000000) in
     let end = cond (ltb n hi) n hi in
     let m = pivot law in
     let flipped : Binomial = record { trials = n; p = law.q; q = law.p; } in
     let (lower, left) = left_weights law m lo end in
     let (upper, right) = left_weights flipped (n - m) (n - end) (n - lo) in
     let middle = cond (leb lo m && leb m end) peak (whole 0) in
+    let selected = plus (plus lower upper) middle in
+    let numerator = cond mirror (plus selected selected) selected in
     cond (ltb n lo) (Ok (whole 0))
         (cond (leb n hi && eqb lo 0) (Ok (whole 1))
-            (checked (over (plus (plus lower upper) middle) (plus (plus left right) peak))))
+            (cond endpoint (Ok (inverse_power_of_two (cond mirror (n - 1) n)))
+                (checked (over numerator (plus (plus left right) peak)))))
+
+abbrev pub binomial_range : Binomial → ℕ → ℕ → Result Float Error
+binomial_range law lo hi = binomial_sum law lo hi false
+
+abbrev pub empty_signs : SignTest
+empty_signs = record { wins = 0; losses = 0; ties = 0; }
+
+abbrev pub non_ties : SignTest → ℕ
+non_ties a = a.wins + a.losses
+
+-- Apply the binomial trial bound to the combined sample of non-tied pairs.
+abbrev pub sign_merged : SignTest → SignTest → Result SignTest Error
+sign_merged a b =
+    let wins = a.wins + b.wins in
+    let losses = a.losses + b.losses in
+    let ties = a.ties + b.ties in
+    cond (ltb 4294967295 (wins + losses)) (Err Error.CountOverflow)
+        (cond (ltb ties (2 ^ 64))
+            (Ok (record { wins = wins; losses = losses; ties = ties; }))
+            (Err Error.CountOverflow))
+
+abbrev pub sign_pushed : SignTest → Float → Float → Result SignTest Error
+sign_pushed a x y =
+    cond (is_finite (canonicalize x) && is_finite (canonicalize y))
+        (cond (lt y x) (sign_merged a (record { wins = 1; losses = 0; ties = 0; }))
+            (cond (lt x y) (sign_merged a (record { wins = 0; losses = 1; ties = 0; }))
+                (sign_merged a (record { wins = 0; losses = 0; ties = 1; }))))
+        (Err Error.NonFinite)
+
+-- Under equal odds, two disjoint tails are reflections. For either central
+-- count in an odd sample, or the center of an even sample, every sign qualifies.
+abbrev sign_tail : SignTest → Alternative → Binomial → Result Float Error
+sign_tail a alternative law = elim alternative [
+    Alternative.Greater ↦ binomial_range law a.wins law.trials
+  | Alternative.Less ↦ binomial_range law 0 a.wins
+  | Alternative.TwoSided ↦
+        let k = cond (ltb a.wins a.losses) a.wins a.losses in
+        cond (leb ((non_ties a) / 2) k) (Ok (whole 1)) (binomial_sum law 0 k true)
+  ]
+
+abbrev pub sign_p_value : SignTest → Alternative → Result (Option Float) Error
+sign_p_value a alternative =
+    let n = non_ties a in
+    cond (eqb n 0) (Ok None)
+        (elim (binomial n (from_bits 0x3fe0000000000000)) [
+            Err e ↦ Err e
+          | Ok law ↦ elim (sign_tail a alternative law) [
+                Err e ↦ Err e
+              | Ok p ↦ Ok (Some p)
+            ]
+        ])

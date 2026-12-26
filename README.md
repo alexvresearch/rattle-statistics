@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/moments.svg" width="90" alt=""></p>
 <h1 align="center">Statistics for Rattle</h1>
 
-<p align="center"><a href="examples/groups.rt">Grouped example</a> · <a href="examples/paired.rt">Paired example</a> · <a href="examples/regression.rt">Regression example</a> · <a href="examples/quantiles.rt">Quantiles example</a> · <a href="examples/bootstrap.rt">Bootstrap example</a> · <a href="examples/binomial.rt">Binomial example</a> · <a href="#combine-sensor-batches-in-dataframe">DataFrame</a> · <a href="src/lib.rt">API</a> · <a href="specs/Lib.antt">Contracts</a> · <a href="tests/main.rt">Tests</a> · <a href="LICENSE">Apache 2.0</a></p>
+<p align="center"><a href="examples/groups.rt">Grouped example</a> · <a href="examples/paired.rt">Paired example</a> · <a href="examples/regression.rt">Regression example</a> · <a href="examples/quantiles.rt">Quantiles example</a> · <a href="examples/bootstrap.rt">Bootstrap example</a> · <a href="examples/binomial.rt">Binomial example</a> · <a href="examples/sign_test.rt">Sign test</a> · <a href="#combine-sensor-batches-in-dataframe">DataFrame</a> · <a href="src/lib.rt">API</a> · <a href="specs/Lib.antt">Contracts</a> · <a href="tests/main.rt">Tests</a> · <a href="LICENSE">Apache 2.0</a></p>
 
 Keep a running mean, variance and standard deviation for each group, then merge
 the summaries to describe the whole sample. For matched readings, track
@@ -11,6 +11,7 @@ copy of the sample with `Quantiles` and reuse it for each request. With
 resampling indices you can also estimate a percentile bootstrap confidence
 interval for the mean. For independent trials with a common success probability,
 use `Binomial` to compute probabilities for exact counts and either tail.
+Use `SignTest` to check whether one member of a matched pair tends to be larger.
 
 ## Try it
 
@@ -48,8 +49,8 @@ local_path_override(module_name = "rattle_statistics", path = "../rattle-statist
 ```
 
 Add `@rattle_statistics//:statistics` to the Rattle target's dependencies and
-import `statistics::Moments`, `statistics::PairedMoments`, `statistics::Quantiles`
-or `statistics::Binomial`.
+import `statistics::Moments`, `statistics::PairedMoments`, `statistics::Quantiles`,
+`statistics::Binomial` or `statistics::{Alternative, SignTest}`.
 
 ## Working with samples
 
@@ -172,7 +173,9 @@ Together they give a p-value of about 0.0193.
 - `pmf(k)` gives the probability of exactly k successes, `cdf(k)` gives at most
   k and `at_least(k)` gives at least k. Both tails include k. For `k > n`,
   they return 0, 1 and 0 respectively. Zero trials always give zero successes.
-- Each query returns `Result<f64, Error>` and uses constant space. It sums
+- Each query returns `Result<f64, Error>` and uses constant space. For a fair
+  coin, exactly zero or exactly n successes has probability 2⁻ⁿ. These
+  endpoint queries encode the power of two directly. Other queries sum
   weights outward from a mode in at most n steps. The trial limit bounds
   this work and keeps all counts and n + 1 exactly representable in binary64.
   The upper tail is summed directly, so it can remain positive when the
@@ -184,6 +187,43 @@ The large scale keeps the cutoff well below even subnormal probabilities
 after normalization. The final division cancels the scale. The calculation
 can accumulate rounding error, tiny probabilities can round to zero and
 a non-finite result returns `Error::Overflow`.
+
+## Comparing matched deliveries
+
+On main, run `./run examples/sign_test.rt` to compare [delivery times](examples/sign_test.rt).
+The revised route is faster on seven deliveries, slower on one and unchanged
+on one. With the original time first, a win means the revised route is faster.
+Of the 256 equally likely sequences of eight signs under the null, eight have
+seven wins and one has eight. The one-sided p-value is 9/256. Counting either
+direction gives 18/256.
+
+- Start with `SignTest::new()` and save the result of each `push(x, y)`.
+  A win means `x > y`, a loss means `x < y` and an exact tie includes opposite
+  signed zeros. Direct comparison also works for opposite finite extremes.
+  A non-finite coordinate returns `Error::NonFinite`.
+- Combine disjoint batches with `merge(other)`. Read `wins()`, `losses()` and
+  `ties()` separately. Only wins and losses contribute to `sample_size()`.
+  Both updates return `Error::CountOverflow` above `u32::MAX` non-ties or
+  `usize::MAX` ties.
+- Choose the alternative before inspecting the data. With independent pairs
+  and an equal chance of either sign conditional on a non-tie, the win count
+  follows `Binomial::new(sample_size, 0.5)`. The test ignores the magnitude
+  of each difference. Ties can make this conditional question different
+  from asking whether the median difference is zero.
+- `p_value(Alternative::Greater)` counts at least the observed wins,
+  `Alternative::Less` counts at most that many and `Alternative::TwoSided`
+  counts outcomes at least as far from half the sample size in either
+  direction. All include the observed outcome. Empty and all-tied summaries
+  return `Ok(None)`.
+
+The exact test uses the discrete binomial distribution, so attainable
+p-values come in steps. For disjoint tails, the test uses symmetry to
+count both tails before rounding the result. With 1,075 wins and no losses
+the one-sided probability 2⁻¹⁰⁷⁵ is exactly halfway between zero and the
+least positive binary64 value. It rounds to zero under ties-to-even.
+The two-sided result 2⁻¹⁰⁷⁴ remains representable. The same binary64
+rounding limits as `Binomial` apply. A non-finite calculation returns
+`Error::Overflow`.
 
 ## Working with pairs
 
@@ -289,7 +329,7 @@ predictions. Rounding, cancellation and underflow can still affect the
 result, especially far from the observed range.
 
 Run `./run test` for numerical and boundary checks. Run `./run prove` for
-the `//:statistics` AnTT contracts, or `./run check` for both and the six
+the `//:statistics` AnTT contracts, or `./run check` for both and the seven
 standalone examples. The contracts specify the ordered binary64 calculations
 and error branches.
 They give no real-arithmetic error bound. The runner uses a pinned x86-64

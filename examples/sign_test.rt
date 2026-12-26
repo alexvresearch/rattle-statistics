@@ -1,0 +1,25 @@
+//! Compare original and revised delivery times in minutes for matched routes.
+use statistics::{Alternative, SignTest};
+
+fn main() {
+    // Decide in advance to test whether the original time tends to be longer.
+    let mut routes = SignTest::new();
+    for (original, revised) in [
+        (32.0, 30.0), (25.0, 21.0), (22.0, 22.0), (19.0, 20.0), (36.0, 31.0),
+        (28.0, 27.0), (40.0, 35.0), (24.0, 21.0), (38.0, 36.0),
+    ] {
+        routes = routes.push(original, revised).unwrap();
+    }
+    println!("Revised route faster on {}, slower on {}, unchanged on {}",
+        routes.wins(), routes.losses(), routes.ties());
+
+    // The tie gives no sign. Include all outcomes with at least seven wins.
+    match routes.p_value(Alternative::Greater).unwrap() {
+        None => println!("No differences to test"),
+        Some(p) => {
+            assert_eq!(routes.sample_size(), 8);
+            assert!((p - 9.0 / 256.0).abs() < 1.0e-15);
+            println!("One-sided p-value for {} non-tied routes = {}", routes.sample_size(), p);
+        }
+    }
+}

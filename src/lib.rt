@@ -1,4 +1,4 @@
-//! Mergeable moments, sample quantiles and binomial probabilities.
+//! Mergeable moments, sample quantiles, binomial probabilities and paired sign tests.
 #![targets("x86_64-linux")]
 #![total]
 
@@ -632,14 +632,14 @@ impl Binomial {
     pub fn pmf(&self, k: usize) -> Result<f64, Error>
         ensures { result ≡ specs.binomial_range self.now k k }
     {
-        self.range(k, k)
+        self.range(k, k, false)
     }
 
     /// Probability of at most k successes, including k.
     pub fn cdf(&self, k: usize) -> Result<f64, Error>
         ensures { result ≡ specs.binomial_range self.now 0 k }
     {
-        self.range(0, k)
+        self.range(0, k, false)
     }
 
     /// Probability of k or more successes. Sum this tail directly to retain
@@ -647,17 +647,22 @@ impl Binomial {
     pub fn at_least(&self, k: usize) -> Result<f64, Error>
         ensures { result ≡ specs.binomial_range self.now k self.now.trials }
     {
-        self.range(k, self.trials)
+        self.range(k, self.trials, false)
     }
 
     // Give the mode unit weight in a large power-of-two scale. All other
     // weights are relative to it, so the scale cancels on division.
-    fn range(&self, lo: usize, hi: usize) -> Result<f64, Error>
-        ensures { result ≡ specs.binomial_range self.now lo hi }
+    fn range(&self, lo: usize, hi: usize, mirror: bool) -> Result<f64, Error>
+        ensures { result ≡ specs.binomial_sum self.now lo hi mirror }
     {
         let n = self.trials;
         if lo > n { return Ok(0.0); }
         if hi >= n && lo == 0 { return Ok(1.0); }
+        // At p = 1/2 each endpoint is one out of 2^n sequences. Select
+        // the exponent for one or both endpoints before rounding.
+        if lo == hi && (lo == 0 || lo == n) && self.p == MaybeNan::new(0.5) {
+            return Ok(inverse_power_of_two(if mirror { n - 1 } else { n }));
+        }
         let end = if hi > n { n } else { hi };
         let m = pivot(*self);
         let (lower, left) = left_weights(*self, m, lo, end);
@@ -665,8 +670,22 @@ impl Binomial {
         let flipped = Self { trials: n, p: self.q, q: self.p };
         let (upper, right) = left_weights(flipped, n - m, n - end, n - lo);
         let middle = if lo <= m && m <= end { peak() } else { MaybeNan::new(0.0) };
-        checked(((lower + upper) + middle) / ((left + right) + peak()))
+        // For two disjoint symmetric tails, reflect the selected weights
+        // before division. A single tail can round to zero on its own.
+        let selected = (lower + upper) + middle;
+        let numerator = if mirror { selected + selected } else { selected };
+        checked(numerator / ((left + right) + peak()))
     }
+}
+
+// Encode 2^-n in the biased exponent for normals and a single fraction
+// bit for subnormals. At n = 1075 the exact halfway case rounds to even.
+fn inverse_power_of_two(n: usize) -> f64
+    ensures { result ≡ specs.inverse_power_of_two n }
+{
+    if n <= 1022 { return f64::from_bits((1023 - n as u64) << 52); }
+    if n <= 1074 { return f64::from_bits(1 << (1074 - n)); }
+    0.0
 }
 
 fn pivot(law: Binomial) -> usize
@@ -704,4 +723,110 @@ fn left_weights(law: Binomial, start: usize, lo: usize, hi: usize) -> (Float, Fl
         i = next;
     }
     (selected, total)
+}
+
+/// Direction of a paired sign test, comparing the first value to the second.
+#[derive(Clone, Copy, Debug, Drop, PartialEq, Eq)]
+pub enum Alternative {
+    /// Among non-ties, the first value is larger more often.
+    Greater,
+    /// Among non-ties, the first value is smaller more often.
+    Less,
+    /// Either sign is more frequent than the other.
+    TwoSided,
+}
+
+/// A fixed-size count of wins, losses and ties for matched observations.
+#[derive(Clone, Copy, Drop)]
+pub struct SignTest {
+    wins: u32,
+    losses: u32,
+    ties: usize,
+}
+
+impl SignTest {
+    /// Empty summary with no p-value.
+    pub fn new() -> Self
+        ensures { result ≡ specs.empty_signs }
+    {
+        Self { wins: 0, losses: 0, ties: 0 }
+    }
+
+    /// Count x > y as a win and x < y as a loss. Compare finite coordinates
+    /// directly so opposite extremes cannot overflow and signed zeros tie.
+    pub fn push(self, x: f64, y: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.sign_pushed self x y }
+    {
+        if !finite(MaybeNan::new(x)) { return Err(Error::NonFinite); }
+        if !finite(MaybeNan::new(y)) { return Err(Error::NonFinite); }
+        if y < x { return self.merge(Self { wins: 1, losses: 0, ties: 0 }); }
+        if x < y { return self.merge(Self { wins: 0, losses: 1, ties: 0 }); }
+        self.merge(Self { wins: 0, losses: 0, ties: 1 })
+    }
+
+    /// Combine disjoint batches with at most u32::MAX non-ties and usize::MAX ties.
+    pub fn merge(self, other: Self) -> Result<Self, Error>
+        ensures { result ≡ specs.sign_merged self other }
+    {
+        let wins = self.wins() + other.wins();
+        let losses = self.losses() + other.losses();
+        if wins + losses > u32::MAX as usize { return Err(Error::CountOverflow); }
+        let Some(ties) = self.ties.checked_add(other.ties) else { return Err(Error::CountOverflow); };
+        Ok(Self { wins: wins as u32, losses: losses as u32, ties })
+    }
+
+    /// Number of pairs with x > y.
+    pub fn wins(&self) -> usize
+        ensures { result ≡ self.now.wins }
+    {
+        self.wins as usize
+    }
+
+    /// Number of pairs with x < y.
+    pub fn losses(&self) -> usize
+        ensures { result ≡ self.now.losses }
+    {
+        self.losses as usize
+    }
+
+    /// Number of equal pairs, excluded from the test.
+    pub fn ties(&self) -> usize
+        ensures { result ≡ self.now.ties }
+    {
+        self.ties
+    }
+
+    /// Effective sample size, counting wins and losses only.
+    pub fn sample_size(&self) -> usize
+        ensures { result ≡ specs.non_ties self.now }
+    {
+        self.wins() + self.losses()
+    }
+
+    /// Exact discrete test with binary64 rounding. Under the null, non-tied
+    /// signs are independent and equally likely. Both tails include the
+    /// observed count. With no non-ties there is no p-value.
+    pub fn p_value(&self, alternative: Alternative) -> Result<Option<f64>, Error>
+        ensures { result ≡ specs.sign_p_value self.now alternative }
+    {
+        let n = self.sample_size();
+        if n == 0 { return Ok(None); }
+        let fair = match Binomial::new(n, 0.5) {
+            Ok(law) => law,
+            Err(e) => return Err(e),
+        };
+        let wins = self.wins();
+        let tail = match alternative {
+            Alternative::Greater => fair.at_least(wins),
+            Alternative::Less => fair.cdf(wins),
+            Alternative::TwoSided => {
+                let k = if wins < self.losses() { wins } else { self.losses() };
+                if k >= n / 2 { Ok(1.0) } else { fair.range(0, k, true) }
+            }
+        };
+        match tail {
+            Err(e) => Err(e),
+            Ok(p) => Ok(Some(p)),
+        }
+    }
 }

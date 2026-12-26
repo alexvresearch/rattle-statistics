@@ -1,4 +1,4 @@
-use statistics::{Binomial, Error, Moments, PairedMoments, Quantiles};
+use statistics::{Alternative, Binomial, Error, Moments, PairedMoments, Quantiles, SignTest};
 
 fn empty_sample() {
     let empty = Moments::new();
@@ -492,7 +492,114 @@ fn binomial_extremes() {
     println!("ok central binomial probabilities, tiny direct tails and subnormal weights");
 }
 
+fn delivery_times() {
+    // A win means the original route took longer on this matched delivery.
+    let mut routes = SignTest::new();
+    for (original, revised) in [
+        (32.0, 30.0), (25.0, 21.0), (22.0, 22.0), (19.0, 20.0), (36.0, 31.0),
+        (28.0, 27.0), (40.0, 35.0), (24.0, 21.0), (38.0, 36.0),
+    ] {
+        routes = routes.push(original, revised).unwrap();
+    }
+    assert_eq!(routes.wins(), 7);
+    assert_eq!(routes.losses(), 1);
+    assert_eq!(routes.ties(), 1);
+    assert_eq!(routes.sample_size(), 8);
+    // Of 256 equally likely sign sequences, 8 have seven wins and 1 has eight.
+    close(routes.p_value(Alternative::Greater).unwrap().unwrap(), 9.0 / 256.0);
+    close(routes.p_value(Alternative::Less).unwrap().unwrap(), 255.0 / 256.0);
+    close(routes.p_value(Alternative::TwoSided).unwrap().unwrap(), 18.0 / 256.0);
+    println!("ok paired delivery times and inclusive sign tails");
+}
+
+fn sign_test_boundaries() {
+    let empty = SignTest::new();
+    let tie = empty.push(-0.0, 0.0).unwrap();
+    assert_eq!(tie.ties(), 1);
+    assert_eq!(tie.sample_size(), 0);
+    for side in [Alternative::Greater, Alternative::Less, Alternative::TwoSided] {
+        assert_eq!(empty.p_value(side), Ok(None));
+        assert_eq!(tie.p_value(side), Ok(None));
+    }
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(tie.push(bad, 1.0), Err(Error::NonFinite)));
+        assert!(matches!(tie.push(1.0, bad), Err(Error::NonFinite)));
+    }
+    let win = tie.push(f64::MAX, -f64::MAX).unwrap();
+    let loss = empty.push(-f64::MAX, f64::MAX).unwrap();
+    let both = win.merge(loss).unwrap();
+    assert_eq!(both.wins(), 1);
+    assert_eq!(both.losses(), 1);
+    assert_eq!(both.ties(), 1);
+    assert_eq!(both.sample_size(), 2);
+    assert_eq!(both.p_value(Alternative::Greater), Ok(Some(0.75)));
+    assert_eq!(both.p_value(Alternative::Less), Ok(Some(0.75)));
+    assert_eq!(both.p_value(Alternative::TwoSided), Ok(Some(1.0)));
+    let odd = both.merge(loss).unwrap();
+    assert_eq!(odd.p_value(Alternative::TwoSided), Ok(Some(1.0)));
+    let all_loss = loss.merge(loss).unwrap().merge(loss).unwrap();
+    close(all_loss.p_value(Alternative::Less).unwrap().unwrap(), 1.0 / 8.0);
+    close(all_loss.p_value(Alternative::Greater).unwrap().unwrap(), 1.0);
+    close(all_loss.p_value(Alternative::TwoSided).unwrap().unwrap(), 2.0 / 8.0);
+    println!("ok absent signs, extreme pairs, reversed direction and central counts");
+}
+
+fn sign_test_limits() {
+    let empty = SignTest::new();
+    let mut power = empty.push(2.0, 1.0).unwrap();
+    let mut full = empty;
+    for _ in 0..31 {
+        full = full.merge(power).unwrap();
+        power = power.merge(power).unwrap();
+    }
+    full = full.merge(power).unwrap();
+    assert_eq!(full.wins(), u32::MAX as usize);
+    assert!(matches!(power.merge(power), Err(Error::CountOverflow)));
+    // A loss still fits its own counter but overflows the effective sample.
+    assert!(matches!(full.push(1.0, 2.0), Err(Error::CountOverflow)));
+    assert!(matches!(full.push(1.0, f64::NAN), Err(Error::NonFinite)));
+    let mut ties = empty.push(1.0, 1.0).unwrap();
+    for _ in 0..63 { ties = ties.merge(ties).unwrap(); }
+    assert!(matches!(ties.merge(ties), Err(Error::CountOverflow)));
+    assert_eq!(full.merge(ties).unwrap().sample_size(), u32::MAX as usize);
+    println!("ok independent limits for non-ties and ties");
+}
+
+fn unanimous_signs() {
+    // A single sign sequence has probability 2^-n. At n = 1075 this is
+    // exactly halfway between zero and the least subnormal, so it rounds
+    // to even (zero). The pair of opposite sequences still rounds to one unit.
+    for (n, single, both) in [
+        (1022, 0x10000000000000, 0x20000000000000),
+        (1023, 0x8000000000000, 0x10000000000000),
+        (1074, 1, 2), (1075, 0, 1), (1076, 0, 0),
+    ] {
+        let one_tail = f64::from_bits(single);
+        let two_tails = f64::from_bits(both);
+        let fair = Binomial::new(n, 0.5).unwrap();
+        assert_eq!(fair.pmf(0), Ok(one_tail));
+        assert_eq!(fair.pmf(n), Ok(one_tail));
+        assert_eq!(fair.cdf(0), Ok(one_tail));
+        assert_eq!(fair.at_least(n), Ok(one_tail));
+        let mut wins = SignTest::new();
+        let mut losses = SignTest::new();
+        for _ in 0..n {
+            wins = wins.push(24.0, 22.0).unwrap();
+            losses = losses.push(22.0, 24.0).unwrap();
+        }
+        assert_eq!(wins.p_value(Alternative::Greater), Ok(Some(one_tail)));
+        assert_eq!(losses.p_value(Alternative::Less), Ok(Some(one_tail)));
+        assert_eq!(wins.p_value(Alternative::TwoSided), Ok(Some(two_tails)));
+        assert_eq!(losses.p_value(Alternative::TwoSided), Ok(Some(two_tails)));
+    }
+    println!("ok fair binomial endpoints and unanimous signs through underflow");
+}
+
 fn main() {
+    delivery_times();
+    sign_test_boundaries();
+    sign_test_limits();
+    unanimous_signs();
     binomial_inputs();
     binomial_extremes();
     binomial_tails();
