@@ -15,7 +15,7 @@ pub enum Error {
     NonFinite,
     /// The combined count exceeds usize::MAX.
     CountOverflow,
-    /// The requested statistic is outside the finite f64 range.
+    /// The calculation produced a non-finite result.
     Overflow,
 }
 
@@ -51,6 +51,13 @@ fn answer(value: Float) -> Result<Option<f64>, Error>
 {
     if !finite(value) { return Err(Error::Overflow); }
     Ok(Some(f64::from_bits(value.to_bits())))
+}
+
+fn checked(value: Float) -> Result<f64, Error>
+    ensures { result ≡ specs.checked value }
+{
+    if !finite(value) { return Err(Error::Overflow); }
+    Ok(f64::from_bits(value.to_bits()))
 }
 
 #[inline(always)]
@@ -170,6 +177,16 @@ fn weight(a: usize, b: usize, n: usize) -> Float
     (rounded(a) * rounded(b)) / rounded(n)
 }
 
+// Low term of TwoSum, with a + b as the rounded high term.
+#[inline(always)]
+fn low(a: Float, b: Float) -> Float
+    ensures { result ≡ specs.low a b }
+{
+    let sum = a + b;
+    let seen = sum - a;
+    (a - (sum - seen)) + (b - seen)
+}
+
 fn pool(a: Moments, b: Moments, n: usize) -> Moments
     ensures { result ≡ specs.pooled a b n }
 {
@@ -180,8 +197,7 @@ fn pool(a: Moments, b: Moments, n: usize) -> Moments
     // TwoSum recovers what rounding the combined total lost. Keep that
     // correction with the two carried residuals for the final mean.
     let total = a.total + b.total;
-    let seen = total - a.total;
-    let error = (a.total - (total - seen)) + (b.total - seen);
+    let error = low(a.total, b.total);
     Moments {
         n, scale: a.scale, total,
         residual: (a.residual + b.residual) + error,
@@ -305,6 +321,26 @@ impl PairedMoments {
         answer(r)
     }
 
+    /// Fit y on x by least squares with an intercept. Fewer than two pairs
+    /// or no spread in x gives no line. Constant y gives a horizontal line.
+    pub fn linear_fit(&self) -> Result<Option<LinearFit>, Error>
+        ensures { result ≡ specs.linear_fit self.now }
+    {
+        if self.x.n < 2 { return Ok(None); }
+        if !(MaybeNan::new(0.0) < self.x.squares) { return Ok(None); }
+        let gradient = self.products / self.x.squares;
+        if !finite(gradient) { return Err(Error::Overflow); }
+        let x_mean = (self.x.total + self.x.residual) / rounded(self.x.n);
+        let y_mean = (self.y.total + self.y.residual) / rounded(self.y.n);
+        let correction = center_tail(self.y, y_mean) - gradient * center_tail(self.x, x_mean);
+        Ok(Some(LinearFit {
+            gradient,
+            x_scale: self.x.scale,
+            y_scale: self.y.scale,
+            x_mean, y_mean, correction,
+        }))
+    }
+
     // Each increase in scale applies once to the centered sum of products.
     fn align(self, other: Self) -> Self
         ensures { result ≡ specs.aligned self other }
@@ -323,5 +359,91 @@ impl PairedMoments {
                 products: a.products * (a.y.scale / other.y.scale),
             }
         } else { a }
+    }
+}
+
+// When observations cluster around a large mean, the origin and offset can
+// retain a fraction of a unit lost when rounding the mean to one float.
+// Keep the compensated total alone when the offset dominates the mean.
+fn center_tail(m: Moments, mean: Float) -> Float
+    ensures { result ≡ specs.center_tail m mean }
+{
+    if m.offset * m.offset < mean * mean {
+        (m.origin - mean) + m.offset
+    } else { MaybeNan::new(0.0) }
+}
+
+/// A least-squares line in the centered, scaled coordinates of the sample.
+/// Query each output independently, since the finite range differs by unit.
+#[derive(Clone, Copy, Drop)]
+pub struct LinearFit {
+    gradient: Float,
+    x_scale: Float,
+    y_scale: Float,
+    x_mean: Float,
+    y_mean: Float,
+    correction: Float,
+}
+
+impl LinearFit {
+    // Apply the units separately if their ratio would overflow or underflow.
+    fn rate(&self) -> Float
+        ensures { result ≡ specs.rate self.now }
+    {
+        let unit = self.y_scale / self.x_scale;
+        if !finite(unit) {
+            return (self.gradient * self.y_scale) / self.x_scale;
+        }
+        if unit < MaybeNan::new(f64::MIN_POSITIVE) {
+            return (self.gradient * self.y_scale) / self.x_scale;
+        }
+        self.gradient * unit
+    }
+
+    /// Change in y per unit change in x, in the original units.
+    pub fn slope(&self) -> Result<f64, Error>
+        ensures { result ≡ specs.checked (specs.rate self.now) }
+    {
+        checked(self.rate())
+    }
+
+    /// Fitted value at x = 0.
+    pub fn intercept(&self) -> Result<f64, Error>
+        ensures { result ≡ specs.predict self.now (specs.whole 0) }
+    {
+        self.predict(0.0)
+    }
+
+    fn centered(&self, u: Float) -> Float
+        ensures { result ≡ specs.centered self.now u }
+    {
+        let change = self.gradient * (u - self.x_mean);
+        let error = low(self.y_mean, change);
+        (self.y_mean + change) + (error + self.correction)
+    }
+
+    fn original(&self, value: Float) -> Float
+        ensures { result ≡ specs.original self.now value }
+    {
+        let base = self.centered(MaybeNan::new(0.0)) * self.y_scale;
+        self.rate() * value + base
+    }
+
+    /// Evaluate in centered coordinates. Retry in the original units if
+    /// scaling the query loses range and the original calculation is finite.
+    pub fn predict(&self, x: f64) -> Result<f64, Error>
+        ensures { result ≡ specs.predict self.now x }
+    {
+        let value = MaybeNan::new(x);
+        if !finite(value) { return Err(Error::NonFinite); }
+        let u = value / self.x_scale;
+        let estimate = self.centered(u);
+        if !finite(estimate) { return checked(self.original(value)); }
+        let scaled = estimate * self.y_scale;
+        if !(u < MaybeNan::new(f64::MIN_POSITIVE)) { return checked(scaled); }
+        if !(MaybeNan::new(-f64::MIN_POSITIVE) < u) { return checked(scaled); }
+        let direct = self.original(value);
+        if finite(direct) { return checked(direct); }
+        checked(scaled)
     }
 }

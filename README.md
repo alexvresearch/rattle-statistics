@@ -1,12 +1,12 @@
 <p align="center"><img src="assets/moments.svg" width="90" alt=""></p>
 <h1 align="center">Statistics for Rattle</h1>
 
-<p align="center"><a href="examples/groups.rt">Grouped example</a> · <a href="examples/paired.rt">Paired example</a> · <a href="#combine-sensor-batches-in-dataframe">DataFrame</a> · <a href="src/lib.rt">API</a> · <a href="specs/Lib.antt">Contracts</a> · <a href="tests/main.rt">Tests</a> · <a href="LICENSE">Apache 2.0</a></p>
+<p align="center"><a href="examples/groups.rt">Grouped example</a> · <a href="examples/paired.rt">Paired example</a> · <a href="examples/regression.rt">Regression example</a> · <a href="#combine-sensor-batches-in-dataframe">DataFrame</a> · <a href="src/lib.rt">API</a> · <a href="specs/Lib.antt">Contracts</a> · <a href="tests/main.rt">Tests</a> · <a href="LICENSE">Apache 2.0</a></p>
 
 Keep a running mean, variance and standard deviation for each group, then merge
 the summaries to describe the whole sample. For matched readings, track
-covariance and Pearson correlation as well. Each summary occupies fixed space.
-You can discard observations as soon as you add them.
+covariance and Pearson correlation or fit a least-squares line. Each summary
+occupies fixed space. You can discard observations as soon as you add them.
 
 ## Try it
 
@@ -90,6 +90,39 @@ fn main() {
   to the interval [−1, 1]. Here the negative sign means that longer waits
   tended to coincide with lower ratings.
 
+## Estimate delivery time
+
+On main, run `./run examples/regression.rt` to [fit a line](examples/regression.rt)
+after merging two shifts. The first coordinate is distance in kilometers and
+the second is elapsed time in minutes. Each delivery has equal weight.
+
+```rust
+use statistics::PairedMoments;
+
+fn main() {
+    let empty = PairedMoments::new();
+    let morning = empty.push(2.0, 9.0).unwrap().push(4.0, 15.0).unwrap();
+    let afternoon = empty.push(6.0, 18.0).unwrap();
+    let day = morning.merge(afternoon).unwrap();
+    let line = day.linear_fit().unwrap().unwrap();
+    assert_eq!(line.slope(), Ok(2.25));
+    assert_eq!(line.intercept(), Ok(5.0));
+    assert_eq!(line.predict(5.0), Ok(16.25));
+}
+```
+
+The fitted time rises by 2.25 minutes per kilometer. The line crosses the
+time axis at 5 minutes and gives an estimate of 16.25 minutes for 5 km.
+
+- `linear_fit()` fits y on x with an intercept. It returns `Ok(None)` for
+  fewer than two pairs or zero spread in x. Constant y with varying x
+  gives a horizontal line.
+- A `LinearFit` is a snapshot. Call `linear_fit()` again after adding more pairs.
+  `slope()`, `intercept()` and `predict(x)` return `Result<f64, Error>`.
+  A coefficient can overflow while predictions inside the sample remain finite.
+- A non-finite prediction input returns `Error::NonFinite`. A non-finite
+  scaled slope during fitting or a non-finite output returns `Error::Overflow`.
+
 ## Combine sensor batches in DataFrame
 
 The [sensor example](examples/dataframe/main.rt) groups rows by name
@@ -119,9 +152,20 @@ the centered products within each batch and a correction for the differences
 between batch means. Covariance restores both units. They cancel in Pearson's
 r, so correlation can stay finite even if covariance overflows.
 
+The fit divides the scaled sum of centered products by the scaled sum of
+squared deviations in x. This avoids forming a variance or covariance in
+the original units. Prediction uses the two means and the scaled slope.
+For nearby observations it also carries a correction from the mean offsets.
+Prediction tries the original units when the scaled estimate is non-finite
+or the scaled query is subnormal or zero. A very small slope can round to
+zero in the original units even while the scaled line gives different
+predictions. Rounding, cancellation and underflow can still affect the
+result, especially far from the observed range.
+
 Run `./run test` for numerical and boundary checks. Run `./run prove` for
-the `//:statistics` AnTT contracts, or `./run check` for both and the two standalone examples.
-The contracts specify the ordered binary64 calculations and error branches.
+the `//:statistics` AnTT contracts, or `./run check` for both and the three
+standalone examples. The contracts specify the ordered binary64 calculations
+and error branches.
 They give no real-arithmetic error bound. The runner uses a pinned x86-64
 Linux image by default.
 

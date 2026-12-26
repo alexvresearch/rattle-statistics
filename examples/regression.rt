@@ -1,0 +1,16 @@
+use statistics::PairedMoments;
+
+fn main() {
+    // Each delivery contributes the distance in km and elapsed minutes.
+    let mut morning = PairedMoments::new();
+    for (km, minutes) in [(2.0f64, 9.0f64), (4.0, 15.0)] {
+        morning = morning.push(km, minutes).unwrap();
+    }
+    let afternoon = PairedMoments::new().push(6.0, 18.0).unwrap();
+    let day = morning.merge(afternoon).unwrap();
+    let line = day.linear_fit().unwrap().unwrap();
+    let estimate = line.predict(5.0).unwrap();
+    println!("{} min/km, intercept {} min", line.slope().unwrap(), line.intercept().unwrap());
+    println!("Estimated time for 5 km = {} min", estimate);
+    assert_eq!(estimate, 16.25);
+}

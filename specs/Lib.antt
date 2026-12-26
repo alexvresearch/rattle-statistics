@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use Option, Result, Ok, Err, Some, None, pos, ℕ
 from Prim.Native.Nat use bit_and, ◌+◌, ◌-◌, ◌^◌
 from Rattle.core.specs.Numbers.F64 use from_bits, sqrt, to_bits
 pub from Rattle.core.specs.Numbers.F64.Plain use is_finite
-from Rattle.statistics.types use Error, Moments, PairedMoments
+from Rattle.statistics.types use Error, LinearFit, Moments, PairedMoments
 from RattleIeee.Arithmetic use add, div, mul, sub
 from RattleIeee.Compare use lt
 from RattleIeee.Convert use of_int
@@ -57,7 +57,7 @@ rescaled a unit =
     }
 
 -- Low term of a TwoSum, with the rounded sum as its high term.
-abbrev low : Float → Float → Float
+abbrev pub low : Float → Float → Float
 low a b =
     let sum = plus a b in
     let seen = minus sum a in
@@ -200,3 +200,64 @@ correlation m =
         (cond (lt (whole 0) m.x.squares)
             (cond (lt (whole 0) m.y.squares) (pearson r) (Ok None))
             (Ok None))
+
+abbrev pub checked : Float → Result Float Error
+checked x = cond (is_finite x) (Ok x) (Err Error.Overflow)
+
+abbrev pub center_tail : Moments → Float → Float
+center_tail m c =
+    cond (lt (times m.offset m.offset) (times c c))
+        (plus (minus m.origin c) m.offset) (whole 0)
+
+-- For a line with an intercept, the covariance and variance divisors cancel.
+abbrev pub linear_fit : PairedMoments → Result (Option LinearFit) Error
+linear_fit m =
+    let gradient = over m.products m.x.squares in
+    let cx = over (plus m.x.total m.x.residual) (whole m.x.n) in
+    let cy = over (plus m.y.total m.y.residual) (whole m.y.n) in
+    let line : LinearFit = record {
+        gradient = gradient;
+        x_scale = m.x.scale;
+        y_scale = m.y.scale;
+        x_mean = cx;
+        y_mean = cy;
+        correction = minus (center_tail m.y cy) (times gradient (center_tail m.x cx));
+    } in
+    cond (ltb m.x.n 2) (Ok None)
+        (cond (lt (whole 0) m.x.squares)
+            (cond (is_finite gradient) (Ok (Some line)) (Err Error.Overflow))
+            (Ok None))
+
+abbrev pub rate : LinearFit → Float
+rate line =
+    let unit = over line.y_scale line.x_scale in
+    let separate = over (times line.gradient line.y_scale) line.x_scale in
+    cond (is_finite unit)
+        (cond (lt unit (from_bits 0x10000000000000)) separate (times line.gradient unit))
+        separate
+
+abbrev pub centered : LinearFit → Float → Float
+centered line u =
+    let change = times line.gradient (minus u line.x_mean) in
+    let correction = plus (low line.y_mean change) line.correction in
+    plus (plus line.y_mean change) correction
+
+abbrev pub original : LinearFit → Float → Float
+original line x =
+    let base = times (centered line (whole 0)) line.y_scale in
+    plus (times (rate line) x) base
+
+abbrev pub predict : LinearFit → Float → Result Float Error
+predict line x =
+    let u = over (canonicalize x) line.x_scale in
+    let estimate = centered line u in
+    let scaled = checked (times estimate line.y_scale) in
+    let direct = original line (canonicalize x) in
+    cond (is_finite (canonicalize x))
+        (cond (is_finite estimate)
+            (cond (lt u (from_bits 0x10000000000000))
+                (cond (lt (from_bits 0x8010000000000000) u)
+                    (cond (is_finite direct) (checked direct) scaled) scaled)
+                scaled)
+            (checked direct))
+        (Err Error.NonFinite)

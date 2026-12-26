@@ -184,7 +184,126 @@ fn paired_extremes() {
     println!("ok nearby pairs, independent scales, overflow and correlation bounds");
 }
 
+fn regression() {
+    let empty = PairedMoments::new();
+    let first = empty.push(1.0, 8.0).unwrap().push(2.0, 4.0).unwrap();
+    let second = empty.push(3.0, 6.0).unwrap().push(4.0, 2.0).unwrap();
+    let line = first.merge(second).unwrap().linear_fit().unwrap().unwrap();
+    assert_eq!(line.slope(), Ok(-1.6));
+    assert_eq!(line.intercept(), Ok(9.0));
+    assert_eq!(line.predict(2.5), Ok(5.0));
+    close(line.predict(3.0).unwrap(), 4.2);
+    let streamed = first.push(3.0, 6.0).unwrap().push(4.0, 2.0).unwrap();
+    let reverse = second.merge(first).unwrap();
+    for sample in [streamed, reverse] {
+        let other = sample.linear_fit().unwrap().unwrap();
+        close(other.slope().unwrap(), -1.6);
+        close(other.intercept().unwrap(), 9.0);
+        close(other.predict(3.0).unwrap(), 4.2);
+    }
+    println!("ok least-squares fit from merged observations");
+}
+
+fn regression_rank() {
+    let empty = PairedMoments::new();
+    assert!(matches!(empty.linear_fit(), Ok(None)));
+    let one = empty.push(1.0, 3.0).unwrap();
+    assert!(matches!(one.linear_fit(), Ok(None)));
+    let vertical = one.push(1.0, -2.0).unwrap();
+    assert!(matches!(vertical.linear_fit(), Ok(None)));
+
+    let horizontal = empty.push(0.0, 5.0).unwrap().push(f64::MIN_POSITIVE, 5.0).unwrap();
+    let line = horizontal.linear_fit().unwrap().unwrap();
+    assert_eq!(line.slope(), Ok(0.0));
+    assert_eq!(line.intercept(), Ok(5.0));
+    assert_eq!(line.predict(f64::MAX), Ok(5.0));
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(line.predict(bad), Err(Error::NonFinite));
+    }
+    println!("ok absent, constant and non-finite regression inputs");
+}
+
+fn regression_scales() {
+    let empty = PairedMoments::new();
+    let max = f64::MAX;
+    let tiny = f64::from_bits(1);
+    let small = f64::MIN_POSITIVE;
+    let huge = 9007199254740992.0f64;
+    let wide = empty.push(-max, max).unwrap().push(max, -max).unwrap();
+    assert_eq!(wide.x().variance(0), Err(Error::Overflow));
+    assert_eq!(wide.covariance(0), Err(Error::Overflow));
+    let falling = wide.linear_fit().unwrap().unwrap();
+    assert_eq!(falling.slope(), Ok(-1.0));
+    assert_eq!(falling.intercept(), Ok(0.0));
+    assert_eq!(falling.predict(max), Ok(-max));
+
+    // The ratio of the two units rounds to zero, but the slope is nonzero.
+    let shallow = empty.push(huge, 0.0).unwrap().push(huge + 2.0, small).unwrap();
+    let line = shallow.linear_fit().unwrap().unwrap();
+    assert_eq!(line.slope(), Ok(small / 2.0));
+    assert_eq!(line.predict(huge), Ok(0.0));
+    assert_eq!(line.predict(huge + 2.0), Ok(small));
+
+    // The inverse problem has an infinite ratio of units and a finite slope.
+    let upper = f64::from_bits(0x4010_0000_0000_0001);
+    let rise = empty.push(0.0, 4.0).unwrap().push(small, upper).unwrap();
+    let line = rise.linear_fit().unwrap().unwrap();
+    assert_eq!(line.slope(), Ok((upper - 4.0) / small));
+    assert_eq!(line.predict(small), Ok(upper));
+
+    // A coefficient can overflow even when interpolation is possible.
+    let steep = empty.push(0.0, 0.0).unwrap().push(tiny, 1.0).unwrap();
+    let line = steep.linear_fit().unwrap().unwrap();
+    assert_eq!(line.slope(), Err(Error::Overflow));
+    assert_eq!(line.intercept(), Ok(0.0));
+    assert_eq!(line.predict(tiny), Ok(1.0));
+    assert_eq!(line.predict(1.0), Err(Error::Overflow));
+    let high = empty.push(1.0, max).unwrap().push(2.0, 0.0).unwrap();
+    let line = high.linear_fit().unwrap().unwrap();
+    assert_eq!(line.slope(), Ok(-max));
+    assert_eq!(line.intercept(), Err(Error::Overflow));
+    assert_eq!(line.predict(1.5), Ok(max / 2.0));
+    assert_eq!(line.predict(-1.0), Err(Error::Overflow));
+
+    // The query divided by the training scale would overflow.
+    let tiny_sample = empty.push(0.0, 0.0).unwrap().push(tiny, tiny).unwrap();
+    let line = tiny_sample.linear_fit().unwrap().unwrap();
+    assert_eq!(line.predict(max), Ok(max));
+    // The opposite combination would round a nonzero query to zero.
+    assert_eq!(falling.predict(tiny), Ok(-tiny));
+    assert_eq!(falling.predict(-0.01), Ok(0.01));
+
+    // The rounded slope alone loses the entire change in y.
+    let flat = empty.push(-max, -tiny).unwrap().push(max, tiny).unwrap();
+    let line = flat.linear_fit().unwrap().unwrap();
+    assert_eq!(line.slope(), Ok(0.0));
+    assert_eq!(line.predict(max), Ok(tiny));
+    assert_eq!(line.predict(-max), Ok(-tiny));
+    println!("ok independent scales and out-of-range coefficients");
+}
+
+fn regression_cancellation() {
+    let empty = PairedMoments::new();
+    let a = 1.0e16f64;
+    // Neither midpoint is representable. Keep the offset from the origin.
+    let near = empty.push(a, a + 2.0).unwrap().push(a + 2.0, a + 4.0).unwrap();
+    let line = near.linear_fit().unwrap().unwrap();
+    assert_eq!(line.slope(), Ok(1.0));
+    assert_eq!(line.intercept(), Ok(2.0));
+    assert_eq!(line.predict(a), Ok(a + 2.0));
+    assert_eq!(line.predict(a + 2.0), Ok(a + 4.0));
+    let local = empty.push(a, 1.0).unwrap().push(a + 2.0, 3.0).unwrap();
+    let line = local.linear_fit().unwrap().unwrap();
+    assert_eq!(line.predict(a), Ok(1.0));
+    assert_eq!(line.predict(a + 2.0), Ok(3.0));
+    println!("ok centered predictions and nearby observations");
+}
+
 fn main() {
+    regression();
+    regression_rank();
+    regression_scales();
+    regression_cancellation();
     paired();
     paired_boundaries();
     paired_extremes();
