@@ -1,8 +1,9 @@
 from RattleGenerated.Prelude use Option, Result, Ok, Err, Some, None, pos, ℕ, List, [], ◌∷◌, length, ◌≡◌
-from Prim.Native.Nat use bit_and, ◌+◌, ◌-◌, ◌^◌, ◌*◌, ◌/◌, ◌%◌
+from Prim.Native.Nat use zero, suc, bit_and, ◌+◌, ◌-◌, ◌^◌, ◌*◌, ◌/◌, ◌%◌
 from Rattle.core.specs.Numbers.F64 use from_bits, sqrt, to_bits
 pub from Rattle.core.specs.Numbers.F64.Plain use is_finite
-from Rattle.statistics.types use Error, LinearFit, Moments, PairedMoments, Quantiles
+from Rattle.core.specs.Numbers.Int.Conversions use float_as_unsigned
+from Rattle.statistics.types use Binomial, Error, LinearFit, Moments, PairedMoments, Quantiles
 from RattleIeee.Arithmetic use add, div, mul, sub
 from RattleIeee.Compare use eq, lt
 from RattleIeee.Convert use of_int
@@ -371,3 +372,49 @@ central_interval values p q = cond (eqb q 0 || ltb (q / 2) p) (Err Error.Invalid
             ]
         ]
     ])
+
+-- Binomial counts use independent trials with common probability p.
+abbrev pub binomial : ℕ → Float → Result Binomial Error
+binomial n probability =
+    let p = canonicalize probability in
+    cond (is_finite p)
+        (cond (lt probability (whole 0) || lt (whole 1) probability) (Err Error.InvalidProbability)
+            (cond (ltb 4294967295 n) (Err Error.CountOverflow)
+                (Ok (record { trials = n; p = p; q = minus (whole 1) p; }))))
+        (Err Error.NonFinite)
+
+abbrev pub pivot : Binomial → ℕ
+pivot law =
+    let at_mode = float_as_unsigned 64 (times (plus (whole law.trials) (whole 1)) law.p) in
+    cond (ltb law.trials at_mode) law.trials at_mode
+
+abbrev pub peak : Float
+peak = from_bits 0x5ff0000000000000
+
+-- A pair of sums for counts in [lo,hi] and all counts. The previous weight
+-- times i q / ((n - i + 1) p) gives the next one to the left of the mode.
+abbrev pub remaining : Binomial → ℕ → ℕ → ℕ → Float → Float → Float → Float × Float
+remaining _ _ _ zero _ selected total = (selected, total)
+remaining law lo hi (suc k) term selected total =
+    let top = times term (times (whole (suc k)) law.q) in
+    let next = over top (times (whole (law.trials - k)) law.p) in
+    let sample = cond (leb lo k && leb k hi) (plus selected next) selected in
+    cond (lt next (from_bits 0x10000000000000))
+        (selected, total) (remaining law lo hi k next sample (plus total next))
+
+abbrev pub left_weights : Binomial → ℕ → ℕ → ℕ → Float × Float
+left_weights law start lo hi = remaining law lo hi start peak (whole 0) (whole 0)
+
+-- Include the pivot once. The right half uses the same recurrence on failures.
+abbrev pub binomial_range : Binomial → ℕ → ℕ → Result Float Error
+binomial_range law lo hi =
+    let n = law.trials in
+    let end = cond (ltb n hi) n hi in
+    let m = pivot law in
+    let flipped : Binomial = record { trials = n; p = law.q; q = law.p; } in
+    let (lower, left) = left_weights law m lo end in
+    let (upper, right) = left_weights flipped (n - m) (n - end) (n - lo) in
+    let middle = cond (leb lo m && leb m end) peak (whole 0) in
+    cond (ltb n lo) (Ok (whole 0))
+        (cond (leb n hi && eqb lo 0) (Ok (whole 1))
+            (checked (over (plus (plus lower upper) middle) (plus (plus left right) peak))))

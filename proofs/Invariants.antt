@@ -3,6 +3,9 @@ mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Rattle.statistics.crate.given use all_finite-given, resample_mean-given, resample_means-given
 from Rattle.statistics.specs use all_finite as finite_list, drawn, empty, resample_means as means
+from Prim.Native.Nat use ◌≤◌
+from Rattle.statistics.crate.given use left_weights-given
+from Rattle.statistics.specs use remaining, left_weights as weights
 from std.List use []
 
 abbrev pub all_finite : all_finite-given {𝓁, _}
@@ -21,4 +24,12 @@ abbrev pub resample_means : resample_means-given {𝓁, _}
 resample_means = record {
     loop-row-measure = λ now. length now.row-iterator;
     loop-row = λ now. means now.values.now now.row-iterator now.means ≡ means now.values.now now.rows.now [];
+}
+
+abbrev pub left_weights : left_weights-given {𝓁, _}
+left_weights = record {
+    loop-i-measure = λ now. now.i;
+    loop-i = λ now. now.i ≤ now.law.trials ×
+        remaining now.law now.lo now.hi now.i now.term now.selected now.total
+            ≡ weights now.law now.start now.lo now.hi;
 }

@@ -1,4 +1,4 @@
-use statistics::{Error, Moments, PairedMoments, Quantiles};
+use statistics::{Binomial, Error, Moments, PairedMoments, Quantiles};
 
 fn empty_sample() {
     let empty = Moments::new();
@@ -422,7 +422,81 @@ fn bootstrap_extremes() {
     println!("ok resampled means with cancellation and extreme scales");
 }
 
+fn binomial_mass() {
+    let coin = Binomial::new(4, 0.5).unwrap();
+    // Six of the sixteen sequences have exactly two heads.
+    close(coin.pmf(2).unwrap(), 6.0 / 16.0);
+    println!("ok binomial mass for four fair flips");
+}
+
+fn binomial_tails() {
+    let coin = Binomial::new(12, 0.5).unwrap();
+    // Count both endpoints. There are 66, 12 and 1 ways to get 10, 11 and 12.
+    close(coin.at_least(10).unwrap(), 79.0 / 4096.0);
+    close(coin.cdf(2).unwrap(), 79.0 / 4096.0);
+    let biased = Binomial::new(4, 0.2).unwrap();
+    close(biased.pmf(3).unwrap(), 0.0256);
+    close(biased.cdf(3).unwrap(), 0.9984);
+    close(biased.at_least(3).unwrap(), 0.0272);
+    println!("ok inclusive binomial tails and unequal odds");
+}
+
+fn binomial_inputs() {
+    for p in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(Binomial::new(usize::MAX, p), Err(Error::NonFinite)));
+    }
+    for p in [-0.1, 1.0000000000000002] {
+        assert!(matches!(Binomial::new(usize::MAX, p), Err(Error::InvalidProbability)));
+    }
+    let max = u32::MAX as usize;
+    assert!(matches!(Binomial::new(max + 1, 0.5), Err(Error::CountOverflow)));
+    let certain = Binomial::new(max, 1.0).unwrap();
+    assert_eq!(certain.pmf(max), Ok(1.0));
+    assert_eq!(certain.cdf(max - 1), Ok(0.0));
+    assert_eq!(certain.at_least(max), Ok(1.0));
+    let never = Binomial::new(6, -0.0).unwrap();
+    assert_eq!(never.pmf(0), Ok(1.0));
+    assert_eq!(never.cdf(0), Ok(1.0));
+    assert_eq!(never.at_least(1), Ok(0.0));
+    let empty = Binomial::new(0, 0.3).unwrap();
+    assert_eq!(empty.pmf(0), Ok(1.0));
+    assert_eq!(empty.cdf(0), Ok(1.0));
+    assert_eq!(empty.at_least(0), Ok(1.0));
+    for law in [empty, never, certain, Binomial::new(3, 0.5).unwrap()] {
+        assert_eq!(law.pmf(usize::MAX), Ok(0.0));
+        assert_eq!(law.cdf(usize::MAX), Ok(1.0));
+        assert_eq!(law.at_least(usize::MAX), Ok(0.0));
+    }
+    println!("ok invalid binomial inputs, trial limit, certainty and empty support edges");
+}
+
+fn binomial_extremes() {
+    // The endpoints 2^-2048 underflow, while the central mass remains large.
+    let fair = Binomial::new(2048, 0.5).unwrap();
+    assert_eq!(fair.pmf(0), Ok(0.0));
+    close(fair.pmf(1024).unwrap(), 0.01762877240484652);
+    close(fair.cdf(1024).unwrap(), 0.5088143862024233);
+    close(fair.at_least(1024).unwrap(), 0.5088143862024233);
+
+    // Sum of C(100,k) / 2^100 for k = 0..10, also the reflected upper tail.
+    let flips = Binomial::new(100, 0.5).unwrap();
+    let tiny = 1.5316450877189926e-17;
+    close(flips.cdf(10).unwrap(), tiny);
+    close(flips.at_least(90).unwrap(), tiny);
+    assert_eq!(flips.cdf(89), Ok(1.0));
+
+    let last = f64::from_bits(1);
+    assert_eq!(Binomial::new(1074, 0.5).unwrap().pmf(1074), Ok(last));
+    let rare = Binomial::new(u32::MAX as usize, last).unwrap();
+    assert_eq!(rare.at_least(1), Ok(f64::from_bits(0xffff_ffff)));
+    println!("ok central binomial probabilities, tiny direct tails and subnormal weights");
+}
+
 fn main() {
+    binomial_inputs();
+    binomial_extremes();
+    binomial_tails();
+    binomial_mass();
     bootstrap();
     bootstrap_boundaries();
     bootstrap_errors();

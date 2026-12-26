@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/moments.svg" width="90" alt=""></p>
 <h1 align="center">Statistics for Rattle</h1>
 
-<p align="center"><a href="examples/groups.rt">Grouped example</a> · <a href="examples/paired.rt">Paired example</a> · <a href="examples/regression.rt">Regression example</a> · <a href="examples/quantiles.rt">Quantiles example</a> · <a href="examples/bootstrap.rt">Bootstrap example</a> · <a href="#combine-sensor-batches-in-dataframe">DataFrame</a> · <a href="src/lib.rt">API</a> · <a href="specs/Lib.antt">Contracts</a> · <a href="tests/main.rt">Tests</a> · <a href="LICENSE">Apache 2.0</a></p>
+<p align="center"><a href="examples/groups.rt">Grouped example</a> · <a href="examples/paired.rt">Paired example</a> · <a href="examples/regression.rt">Regression example</a> · <a href="examples/quantiles.rt">Quantiles example</a> · <a href="examples/bootstrap.rt">Bootstrap example</a> · <a href="examples/binomial.rt">Binomial example</a> · <a href="#combine-sensor-batches-in-dataframe">DataFrame</a> · <a href="src/lib.rt">API</a> · <a href="specs/Lib.antt">Contracts</a> · <a href="tests/main.rt">Tests</a> · <a href="LICENSE">Apache 2.0</a></p>
 
 Keep a running mean, variance and standard deviation for each group, then merge
 the summaries to describe the whole sample. For matched readings, track
@@ -9,7 +9,8 @@ covariance and Pearson correlation or fit a least-squares line. These running
 summaries occupy fixed space. For medians and percentiles, keep a sorted
 copy of the sample with `Quantiles` and reuse it for each request. With
 resampling indices you can also estimate a percentile bootstrap confidence
-interval for the mean.
+interval for the mean. For independent trials with a common success probability,
+use `Binomial` to compute probabilities for exact counts and either tail.
 
 ## Try it
 
@@ -47,7 +48,8 @@ local_path_override(module_name = "rattle_statistics", path = "../rattle-statist
 ```
 
 Add `@rattle_statistics//:statistics` to the Rattle target's dependencies and
-import `statistics::Moments`, `statistics::PairedMoments` or `statistics::Quantiles`.
+import `statistics::Moments`, `statistics::PairedMoments`, `statistics::Quantiles`
+or `statistics::Binomial`.
 
 ## Working with samples
 
@@ -142,6 +144,46 @@ confidence level is nominal and coverage can be poor for small samples.
   median twice. A zero denominator or a tail above one half returns
   `Error::InvalidProbability`. No rows give an empty distribution, so
   valid queries return `Ok(None)`.
+
+## Count successes in independent trials
+
+On main, run `./run examples/binomial.rt` for a [blind tasting](examples/binomial.rt).
+A taster picks the sweeter sample in 10 of 12 independent pairs. Under
+random guessing, each choice has success probability one half. A one-sided
+test for better performance counts all outcomes at least as good as 10.
+
+```rust
+use statistics::Binomial;
+
+fn main() {
+    let guessing = Binomial::new(12, 0.5).unwrap();
+    let p_value = guessing.at_least(10).unwrap();
+    assert!((p_value - 79.0 / 4096.0).abs() < 1.0e-15);
+}
+```
+
+There are 66 sequences with 10 correct, 12 with 11 and one with 12.
+Together they give a p-value of about 0.0193.
+
+- `Binomial::new(n, p)` accepts a `usize` trial count and a finite `f64`
+  probability in [0, 1]. It checks for NaN and infinities (`Error::NonFinite`),
+  then out-of-range probabilities (`Error::InvalidProbability`), then counts
+  above `u32::MAX` (`Error::CountOverflow`).
+- `pmf(k)` gives the probability of exactly k successes, `cdf(k)` gives at most
+  k and `at_least(k)` gives at least k. Both tails include k. For `k > n`,
+  they return 0, 1 and 0 respectively. Zero trials always give zero successes.
+- Each query returns `Result<f64, Error>` and uses constant space. It sums
+  weights outward from a mode in at most n steps. The trial limit bounds
+  this work and keeps all counts and n + 1 exactly representable in binary64.
+  The upper tail is summed directly, so it can remain positive when the
+  lower cumulative probability has rounded to one.
+
+The mode starts at weight 2⁵¹². Each side stops at the edge of the support
+or before adding a weight below the smallest positive normal binary64 value.
+The large scale keeps the cutoff well below even subnormal probabilities
+after normalization. The final division cancels the scale. The calculation
+can accumulate rounding error, tiny probabilities can round to zero and
+a non-finite result returns `Error::Overflow`.
 
 ## Working with pairs
 
@@ -247,7 +289,7 @@ predictions. Rounding, cancellation and underflow can still affect the
 result, especially far from the observed range.
 
 Run `./run test` for numerical and boundary checks. Run `./run prove` for
-the `//:statistics` AnTT contracts, or `./run check` for both and the five
+the `//:statistics` AnTT contracts, or `./run check` for both and the six
 standalone examples. The contracts specify the ordered binary64 calculations
 and error branches.
 They give no real-arithmetic error bound. The runner uses a pinned x86-64

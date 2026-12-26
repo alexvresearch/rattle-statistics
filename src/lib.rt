@@ -1,4 +1,4 @@
-//! Mergeable moments and sample quantiles for finite, equally weighted observations.
+//! Mergeable moments, sample quantiles and binomial probabilities.
 #![targets("x86_64-linux")]
 #![total]
 
@@ -6,7 +6,7 @@ use std::num::MaybeNan;
 use std::num::casts::FloatCast;
 
 ghost { from std.Path use ◌≡◌ };
-ghost { from Prim.Native.Nat use ◌*◌, ◌/◌, ◌%◌, ◌<◌ };
+ghost { from Prim.Native.Nat use ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌ };
 
 type Float = MaybeNan<f64>;
 
@@ -14,7 +14,7 @@ type Float = MaybeNan<f64>;
 pub enum Error {
     /// An input was NaN or infinite.
     NonFinite,
-    /// The combined count exceeds usize::MAX.
+    /// A count exceeds the supported range.
     CountOverflow,
     /// The calculation produced a non-finite result.
     Overflow,
@@ -606,4 +606,102 @@ fn interpolate(a: f64, b: f64, part: usize, total: usize) -> Result<Option<f64>,
     let gap = high - low;
     if part < rest { return answer(low + gap * (rounded(part) / rounded(total))); }
     answer(high - gap * (rounded(rest) / rounded(total)))
+}
+
+/// The number of successes in independent trials with a common probability.
+#[derive(Clone, Copy, Drop)]
+pub struct Binomial {
+    trials: usize,
+    p: Float,
+    q: Float,
+}
+
+impl Binomial {
+    /// Up to u32::MAX trials. The probability must be finite and in [0, 1].
+    pub fn new(trials: usize, probability: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.binomial trials probability }
+    {
+        let p = MaybeNan::new(probability);
+        if !finite(p) { return Err(Error::NonFinite); }
+        if probability < 0.0 || 1.0 < probability { return Err(Error::InvalidProbability); }
+        if trials > u32::MAX as usize { return Err(Error::CountOverflow); }
+        Ok(Self { trials, p, q: MaybeNan::new(1.0) - p })
+    }
+
+    /// Probability of exactly k successes.
+    pub fn pmf(&self, k: usize) -> Result<f64, Error>
+        ensures { result ≡ specs.binomial_range self.now k k }
+    {
+        self.range(k, k)
+    }
+
+    /// Probability of at most k successes, including k.
+    pub fn cdf(&self, k: usize) -> Result<f64, Error>
+        ensures { result ≡ specs.binomial_range self.now 0 k }
+    {
+        self.range(0, k)
+    }
+
+    /// Probability of k or more successes. Sum this tail directly to retain
+    /// small probabilities even when the CDF below k has rounded to one.
+    pub fn at_least(&self, k: usize) -> Result<f64, Error>
+        ensures { result ≡ specs.binomial_range self.now k self.now.trials }
+    {
+        self.range(k, self.trials)
+    }
+
+    // Give the mode unit weight in a large power-of-two scale. All other
+    // weights are relative to it, so the scale cancels on division.
+    fn range(&self, lo: usize, hi: usize) -> Result<f64, Error>
+        ensures { result ≡ specs.binomial_range self.now lo hi }
+    {
+        let n = self.trials;
+        if lo > n { return Ok(0.0); }
+        if hi >= n && lo == 0 { return Ok(1.0); }
+        let end = if hi > n { n } else { hi };
+        let m = pivot(*self);
+        let (lower, left) = left_weights(*self, m, lo, end);
+        // Count failures to walk the other half with the same recurrence.
+        let flipped = Self { trials: n, p: self.q, q: self.p };
+        let (upper, right) = left_weights(flipped, n - m, n - end, n - lo);
+        let middle = if lo <= m && m <= end { peak() } else { MaybeNan::new(0.0) };
+        checked(((lower + upper) + middle) / ((left + right) + peak()))
+    }
+}
+
+fn pivot(law: Binomial) -> usize
+    ensures exact { result ≡ specs.pivot law }
+    ensures bound { result ≤ law.trials }
+{
+    let at: usize = FloatCast::cast((rounded(law.trials) + MaybeNan::new(1.0)) * law.p);
+    if at > law.trials { law.trials } else { at }
+}
+
+#[inline(always)]
+fn peak() -> Float
+    ensures { result ≡ specs.peak }
+{
+    MaybeNan::new(f64::from_bits(0x5ff0_0000_0000_0000)) // 2^512
+}
+
+// Starting at the mode, sum the selected and all weights strictly to its left.
+// P(i - 1) / P(i) = i (1 - p) / ((n - i + 1) p).
+fn left_weights(law: Binomial, start: usize, lo: usize, hi: usize) -> (Float, Float)
+    requires { start ≤ law.trials }
+    ensures { result ≡ specs.left_weights law start lo hi }
+{
+    let mut term = peak();
+    let mut total = MaybeNan::new(0.0);
+    let mut selected = MaybeNan::new(0.0);
+    let mut i = start;
+    while i > 0 {
+        let next = i - 1;
+        term = (term * (rounded(i) * law.q)) / (rounded(law.trials - next) * law.p);
+        // In this scale even a full support of subnormal terms is negligible.
+        if term < MaybeNan::new(f64::MIN_POSITIVE) { break; }
+        total += term;
+        if lo <= next && next <= hi { selected += term; }
+        i = next;
+    }
+    (selected, total)
 }
