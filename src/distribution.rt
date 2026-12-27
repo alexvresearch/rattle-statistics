@@ -434,14 +434,14 @@ impl Shape {
         }
     }
 
-    /// The largest place that the search looks at.
+    /// The end of the places above zero.
     #[inline(always)]
     fn end(self) -> f64
         ensures { result ≡ specs.end self }
     {
         match self {
             Shape::Beta(..) => 1.0,
-            _ => f64::MAX,
+            _ => f64::INFINITY,
         }
     }
 
@@ -450,7 +450,7 @@ impl Shape {
     fn search(self, tail: f64, upper: bool) -> f64
         ensures { result ≡ specs.search self tail upper }
     {
-        if !(tail > 0.0) { return if upper { f64::INFINITY } else { 0.0 }; }
+        if !(tail > 0.0) { return if upper { self.end() } else { 0.0 }; }
         let mut low = 0.0f64;
         let mut high = self.end();
         let mut z = self.guess(tail, upper);

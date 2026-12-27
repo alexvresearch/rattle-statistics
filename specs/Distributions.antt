@@ -268,14 +268,14 @@ search_from shape tail upper (suc left) = search_next shape tail upper (suc left
 
 abbrev pub end : Shape → Float
 end (distribution-Shape.Beta a b) = n1
-end _ = (of_bits binary64 9218868437227405311)
+end _ = top
 
 unfoldable pub search : Shape → Float → Bool → Float
 search shape tail upper =
   let start = guess shape tail upper in
   let most = end shape in
   cond (lt n0 tail) (search_from shape tail upper 300 n0 most (cond (lt n0 start && lt start most) start n1))
-    (cond upper top n0)
+    (cond upper most n0)
 
 unfoldable pub upper : Shape → Float → Float
 upper (distribution-Shape.Gamma a) tail = cond (eq a n1) (opposite (ln_of tail)) (search (distribution-Shape.Gamma a) tail true)
