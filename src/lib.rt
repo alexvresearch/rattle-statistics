@@ -68,6 +68,9 @@ pub struct Moments {
 fn rounded(n: usize) -> Float
     ensures { result ≡ specs.whole n }
 {
+    // A u32 fits a signed 64-bit conversion instruction. Keep the full
+    // conversion for larger counts, including merged samples.
+    if n <= u32::MAX as usize { return FloatCast::cast(n as u32); }
     FloatCast::cast(n)
 }
 
@@ -129,6 +132,7 @@ impl Moments {
     }
 
     /// Pool disjoint samples without retaining or replaying their observations.
+    #[inline(always)]
     pub fn merge(self, other: Self) -> Result<Self, Error>
         ensures { result ≡ specs.merged self other }
     {
@@ -219,6 +223,7 @@ fn low(a: Float, b: Float) -> Float
     (a - (sum - seen)) + (b - seen)
 }
 
+#[inline(always)]
 fn pool(a: Moments, b: Moments, n: usize) -> Moments
     ensures { result ≡ specs.pooled a b n }
 {

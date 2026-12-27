@@ -2,13 +2,34 @@
 
 use statistics::describe::*;
 use statistics::hypothesis::correlation_test;
-use statistics::{Alternative, Distribution, Error, PairedMoments, Random, Smooth};
+use statistics::{Alternative, Distribution, Error, Moments, PairedMoments, Random, Smooth};
 
 fn near(name: &str, value: f64, exact: f64) {
     if !((value - exact).abs() <= 1e-13 * exact.abs().max(1.0)) { println!("{name}: {value:e}, not {exact:e}"); panic!(); }
 }
 
+// Collecting a slice must round like successive singleton merges, including
+// cancellation and changes of scale in either direction.
+fn check_collection(values: &[f64]) {
+    let mut sample = Moments::new();
+    for value in values {
+        let single = Moments::new().push(*value).unwrap();
+        sample = sample.merge(single).unwrap();
+    }
+    let collected = moments(values).unwrap();
+    assert_eq!(collected.count(), sample.count());
+    assert_eq!(collected.mean(), sample.mean());
+    assert_eq!(collected.variance(1), sample.variance(1));
+    assert_eq!(collected.std_dev(0), sample.std_dev(0));
+}
+
 fn main() {
+    check_collection(&[]);
+    check_collection(&[-0.0, f64::from_bits(1), f64::MIN_POSITIVE, -1.0, 1.0]);
+    check_collection(&[9007199254740992.0, 1.0, -9007199254740992.0, 3.0, -0.25]);
+    check_collection(&[1.0, -2.0, f64::MAX, f64::MIN_POSITIVE, -f64::MAX]);
+    assert!(matches!(moments(&[2.0, f64::INFINITY]), Err(Error::NonFinite)));
+
     // Mean 5, variance 4: the third powers add to 42 and the fourth to 356.
     let values = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0];
     near("skewness", skewness(&values).unwrap().unwrap(), 42.0 / 8.0 / 8.0);

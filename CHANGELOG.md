@@ -4,6 +4,9 @@
 
 - Adjust a family of p-values with `ranks::bonferroni`, `ranks::holm` or
   `ranks::benjamini_hochberg`. Results stay in input order.
+- Inline the merge and pooling steps in `describe::moments` so the compiler
+  can specialize them for one observation at a time. Use a narrower conversion
+  for counts that fit in 32 bits. Rounding order and count limits are unchanged.
 
 ## 0.1.0
 

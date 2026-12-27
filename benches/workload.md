@@ -1,5 +1,8 @@
 # Screening A/B experiments
 
+[Updated measurements and replay instructions](workload-optimization.md) cover the current code.
+The measurements below describe the [earlier implementation](https://github.com/alexvresearch/rattle-statistics/tree/cd0eed2ba6298e12806a15e6b90f1da8dd3804d7).
+
 A product team reviews 24 independent experiments with 192 standardized
 metrics each. The screen flags changes in either direction. Each experiment
 is its own family of hypotheses, so the screen makes no claim about the

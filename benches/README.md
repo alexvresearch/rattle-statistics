@@ -1,5 +1,7 @@
 # Benchmarks
 
+[Before and after the latest change to moment collection](workload-optimization.md)
+
 See the [A/B experiment screen against SciPy](workload.md) for a complete workflow.
 
 ## Individual operations

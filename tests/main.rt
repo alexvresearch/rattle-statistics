@@ -74,6 +74,11 @@ fn full_count() {
     for _ in 0..63 {
         total = total.merge(power).unwrap();
         power = power.merge(power).unwrap();
+        if total.count() == u32::MAX as usize {
+            assert_eq!(total.mean(), Ok(Some(3.0)));
+            assert_eq!(power.mean(), Ok(Some(3.0)));
+            assert_eq!(power.push(3.0).unwrap().mean(), Ok(Some(3.0)));
+        }
     }
     let full = total.merge(power).unwrap();
     assert_eq!(full.count(), usize::MAX);
