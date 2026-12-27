@@ -1,0 +1,283 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Ranking {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+use Rattle.statistics.specs as specs
+from Rattle.statistics.specs.Ranking use gain_keys, gap_above, gap_test, key, keys, law_gap, less, paired, pool, rank, rank_anova_by, rank_correlation, rank_sum, rank_sum_by, ranks_among, ripple, same_by, sample_gap, signed_rank_by, size_keys, spread, stepped, tie_sum, up_to, wave, wider
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleIeee.Float use Float
+from Rattle.statistics.crate.proofs.Places use beyond, reached, same-places, up_to-fits
+from std.List use append-nil, append_assoc
+from std.Path use ap, refl, ◌≡◌
+
+pub ranks-key-returns-then-value-lt0 : needs.ranks-key-returns-then-value-lt0-goal
+unfolding key
+ranks-key-returns-then-value-lt0 known =
+  grind auto
+
+pub ranks-key-returns-then-value-gt0 : needs.ranks-key-returns-then-value-gt0-goal
+unfolding key
+ranks-key-returns-then-value-gt0 known =
+  grind auto
+
+pub ranks-key-returns : needs.ranks-key-returns-goal
+unfolding key
+ranks-key-returns known =
+  grind auto
+
+pub ranks-keys-loop-value-preserved : needs.ranks-keys-loop-value-preserved-goal
+unfolding keys
+ranks-keys-loop-value-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-keys-returns : needs.ranks-keys-returns-goal
+unfolding keys
+ranks-keys-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-up_to-loop-low-init : needs.ranks-up_to-loop-low-init-goal
+unfolding up_to
+ranks-up_to-loop-low-init known =
+  let fits = up_to-fits known.args.sorted.now known.args.key in
+  grind (auto, fits)
+
+pub ranks-up_to-loop-low-preserved : needs.ranks-up_to-loop-low-preserved-goal
+unfolding up_to
+ranks-up_to-loop-low-preserved known =
+  let sorted = known.args.sorted.now in
+  let key = known.element-sorted.value in
+  let up = reached sorted known.args.key known.middle.result key known.requires.rises known.element-sorted.is in
+  let down = beyond sorted known.args.key known.middle.result key known.requires.rises known.element-sorted.is in
+  grind (auto, up, down)
+
+pub ranks-less-returns : needs.ranks-less-returns-goal
+unfolding less
+ranks-less-returns known =
+  grind auto
+
+pub ranks-rank-returns : needs.ranks-rank-returns-goal
+unfolding rank
+ranks-rank-returns known =
+  grind auto
+
+pub ranks-ranks_among-loop-key-preserved : needs.ranks-ranks_among-loop-key-preserved-goal
+unfolding ranks_among
+ranks-ranks_among-loop-key-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-ranks_among-returns : needs.ranks-ranks_among-returns-goal
+unfolding ranks_among
+ranks-ranks_among-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-rank_sum-loop-key-preserved : needs.ranks-rank_sum-loop-key-preserved-goal
+unfolding rank_sum
+ranks-rank_sum-loop-key-preserved known =
+  grind auto
+
+pub ranks-rank_sum-returns : needs.ranks-rank_sum-returns-goal
+unfolding rank_sum
+ranks-rank_sum-returns known =
+  grind auto
+
+pub ranks-tie_sum-loop-key-preserved : needs.ranks-tie_sum-loop-key-preserved-goal
+unfolding tie_sum
+ranks-tie_sum-loop-key-preserved known =
+  grind auto
+
+pub ranks-tie_sum-returns : needs.ranks-tie_sum-returns-goal
+unfolding tie_sum
+ranks-tie_sum-returns known =
+  grind auto
+
+pub ranks-ranks-returns : needs.ranks-ranks-returns-goal
+unfolding ranks_among
+ranks-ranks-returns known =
+  let same = same-places _ _ known.sorted-sorted.ensures.same in
+  grind (auto, same)
+
+pub ranks-paired-returns-in_err-pairs : needs.ranks-paired-returns-in_err-pairs-goal
+unfolding paired
+ranks-paired-returns-in_err-pairs known =
+  grind auto
+
+pub ranks-paired-loop-a-preserved : needs.ranks-paired-loop-a-preserved-goal
+unfolding paired
+ranks-paired-loop-a-preserved known =
+  grind auto
+
+pub ranks-paired-returns : needs.ranks-paired-returns-goal
+unfolding paired
+ranks-paired-returns known =
+  grind auto
+
+pub ranks-rank_correlation-returns-then-len-len : needs.ranks-rank_correlation-returns-then-len-len-goal
+unfolding rank_correlation
+ranks-rank_correlation-returns-then-len-len known =
+  grind auto
+
+pub ranks-rank_correlation-returns-in_err-a : needs.ranks-rank_correlation-returns-in_err-a-goal
+unfolding rank_correlation
+ranks-rank_correlation-returns-in_err-a known =
+  grind auto
+
+pub ranks-rank_correlation-returns-in_err-b : needs.ranks-rank_correlation-returns-in_err-b-goal
+unfolding rank_correlation
+ranks-rank_correlation-returns-in_err-b known =
+  grind auto
+
+pub ranks-rank_correlation-returns-in_err-paired : needs.ranks-rank_correlation-returns-in_err-paired-goal
+unfolding rank_correlation
+ranks-rank_correlation-returns-in_err-paired known =
+  grind auto
+
+pub ranks-rank_correlation-returns : needs.ranks-rank_correlation-returns-goal
+unfolding rank_correlation
+ranks-rank_correlation-returns known =
+  grind auto
+
+pub ranks-stepped-returns-then-not-variance-gt0 : needs.ranks-stepped-returns-then-not-variance-gt0-goal
+unfolding stepped
+ranks-stepped-returns-then-not-variance-gt0 known =
+  grind auto
+
+pub ranks-stepped-returns : needs.ranks-stepped-returns-goal
+unfolding stepped
+ranks-stepped-returns known =
+  grind auto
+
+pub ranks-rank_sum_test-returns : needs.ranks-rank_sum_test-returns-goal
+unfolding rank_sum_by
+ranks-rank_sum_test-returns known =
+  let same = same-places _ _ known.sorted-sorted.ensures.same in
+  grind (auto, same)
+
+pub ranks-sizes-loop-value-preserved : needs.ranks-sizes-loop-value-preserved-goal
+unfolding size_keys
+ranks-sizes-loop-value-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-sizes-returns : needs.ranks-sizes-returns-goal
+unfolding size_keys
+ranks-sizes-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-gains-loop-value-preserved : needs.ranks-gains-loop-value-preserved-goal
+unfolding gain_keys
+ranks-gains-loop-value-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-gains-returns : needs.ranks-gains-returns-goal
+unfolding gain_keys
+ranks-gains-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-signed_rank_test-returns : needs.ranks-signed_rank_test-returns-goal
+unfolding signed_rank_by
+ranks-signed_rank_test-returns known =
+  let same = same-places _ _ known.sorted-sorted.ensures.same in
+  grind (auto, same)
+
+pub ranks-pool-returns-then-not-all_finite : needs.ranks-pool-returns-then-not-all_finite-goal
+unfolding pool
+ranks-pool-returns-then-not-all_finite known =
+  grind auto
+
+pub ranks-pool-loop-group-preserved : needs.ranks-pool-loop-group-preserved-goal
+unfolding pool
+ranks-pool-loop-group-preserved known =
+  grind auto
+
+pub ranks-pool-returns : needs.ranks-pool-returns-goal
+unfolding pool
+ranks-pool-returns known =
+  grind auto
+
+pub ranks-spread-loop-group-preserved : needs.ranks-spread-loop-group-preserved-goal
+unfolding spread
+ranks-spread-loop-group-preserved known =
+  grind auto
+
+pub ranks-spread-returns : needs.ranks-spread-returns-goal
+unfolding spread
+ranks-spread-returns known =
+  grind auto
+
+pub ranks-rank_anova-returns : needs.ranks-rank_anova-returns-goal
+unfolding rank_anova_by
+ranks-rank_anova-returns known =
+  let same = same-places _ _ known.sorted-sorted.ensures.same in
+  grind (auto, same)
+
+pub ranks-wave-returns : needs.ranks-wave-returns-goal
+unfolding wave
+ranks-wave-returns known =
+  grind auto
+
+pub ranks-ripple-returns : needs.ranks-ripple-returns-goal
+unfolding ripple
+ranks-ripple-returns known =
+  grind auto
+
+pub ranks-gap_above-returns-then-not-gap-gt0 : needs.ranks-gap_above-returns-then-not-gap-gt0-goal
+unfolding gap_above
+ranks-gap_above-returns-then-not-gap-gt0 known =
+  grind auto
+
+pub ranks-gap_above-returns-then-gap-lt : needs.ranks-gap_above-returns-then-gap-lt-goal
+unfolding gap_above
+ranks-gap_above-returns-then-gap-lt known =
+  grind auto
+
+pub ranks-gap_above-returns : needs.ranks-gap_above-returns-goal
+unfolding gap_above
+ranks-gap_above-returns known =
+  grind auto
+
+pub ranks-wider-returns : needs.ranks-wider-returns-goal
+unfolding wider
+ranks-wider-returns known =
+  grind auto
+
+pub ranks-sample_gap-loop-key-preserved : needs.ranks-sample_gap-loop-key-preserved-goal
+unfolding sample_gap
+ranks-sample_gap-loop-key-preserved known =
+  grind auto
+
+pub ranks-sample_gap-returns : needs.ranks-sample_gap-returns-goal
+unfolding sample_gap
+ranks-sample_gap-returns known =
+  grind auto
+
+pub ranks-gap_test-returns-then-not-size-gt0 : needs.ranks-gap_test-returns-then-not-size-gt0-goal
+unfolding gap_test
+ranks-gap_test-returns-then-not-size-gt0 known =
+  grind auto
+
+pub ranks-gap_test-returns : needs.ranks-gap_test-returns-goal
+unfolding gap_test
+ranks-gap_test-returns known =
+  grind auto
+
+pub ranks-same_distribution_test-returns : needs.ranks-same_distribution_test-returns-goal
+unfolding same_by
+ranks-same_distribution_test-returns known =
+  let one = same-places _ _ known.sorted-one.ensures.same in
+  let other = same-places _ _ known.sorted-other.ensures.same in
+  grind (auto, one, other)
+
+pub ranks-law_gap-loop-value-preserved : needs.ranks-law_gap-loop-value-preserved-goal
+unfolding law_gap
+ranks-law_gap-loop-value-preserved known =
+  grind auto
+
+pub ranks-law_gap-returns : needs.ranks-law_gap-returns-goal
+unfolding law_gap
+ranks-law_gap-returns known =
+  grind auto
+
+pub ranks-distribution_test-returns : needs.ranks-distribution_test-returns-goal
+unfolding gap_test
+ranks-distribution_test-returns known =
+  let same = same-places _ _ known.sorted-sorted.ensures.same in
+  grind (auto, same)

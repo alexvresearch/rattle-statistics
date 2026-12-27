@@ -1,0 +1,243 @@
+-- Ranks, and the tests that look at order only.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌^◌
+use Rattle.core.specs.cmp
+from Rattle.core.specs.Numbers.F64 use abs, to_bits
+from Rattle.statistics.specs.Distributions use below, tails
+from Rattle.statistics.specs.Hypotheses use Tested, chi_squared_test, correlated, told
+from Rattle.statistics.specs.Numbers use exp_of, gap_of, product_of, ratio_of, root_of, sum_of, whole
+from Rattle.statistics.specs.Samples use all_finite, correlation, empty_pair, pair_pushed
+from Rattle.statistics.specs.Special use share
+from Rattle.statistics.types use Alternative, Error, PairedMoments, distribution-Distribution as Distribution, distribution-Shape
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, length
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64, inf
+from RattleOwnership.References use RefValue
+from native.Bool use eqb, leb
+from Prim.Native.Nat use bit_or
+from std.Bool use Bool, cond, false, not, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌, Perm
+
+abbrev Shape : Type 0
+Shape = distribution-Shape
+
+abbrev n0 : Float
+n0 = whole 0
+
+abbrev n1 : Float
+n1 = (of_bits binary64 4607182418800017408)
+
+abbrev n2 : Float
+n2 = (of_bits binary64 4611686018427387904)
+
+abbrev top : Float
+top = inf false
+
+-- The bits of finite floats rise with the size. So this rises with the
+-- value: below zero it is the size counted down, above zero it is counted up.
+unfoldable pub key : Float → ℕ
+key value =
+  cond (lt value n0) (2 ^ 64 - 1 - to_bits value)
+    (cond (lt n0 value) (bit_or (to_bits value) 9223372036854775808) 9223372036854775808)
+
+unfoldable pub keys : List Float → List ℕ
+keys [] = []
+keys (value ∷ rest) = key value ∷ keys rest
+
+abbrev pub Rearranged : List ℕ → List ℕ → Type 0
+Rearranged = Perm
+
+abbrev pub Rises : List ℕ → Type 0
+Rises = cmp.IsSorted cmp.nat_cmp
+
+-- How many of the keys are at most this one.
+unfoldable pub up_to : List ℕ → ℕ → ℕ
+up_to [] limit = 0
+up_to (key ∷ rest) limit = cond (leb key limit) (1 + up_to rest limit) (up_to rest limit)
+
+-- From how many are at most a key: how many are below it.
+unfoldable pub less : (ℕ → ℕ) → ℕ → ℕ
+less upto key = cond (eqb key 0) 0 (upto (key - 1))
+
+unfoldable pub rank : (ℕ → ℕ) → ℕ → Float
+rank upto key = product_of (of_bits binary64 4602678819172646912) (sum_of (sum_of (whole (less upto key)) (whole (upto key))) n1)
+
+unfoldable pub ranks_among : (ℕ → ℕ) → List ℕ → List Float
+ranks_among upto [] = []
+ranks_among upto (key ∷ rest) = rank upto key ∷ ranks_among upto rest
+
+unfoldable pub rank_sum : (ℕ → ℕ) → List ℕ → Float → Float
+rank_sum upto [] sum = sum
+rank_sum upto (key ∷ rest) sum = rank_sum upto rest (sum_of sum (rank upto key))
+
+unfoldable pub tie_sum : (ℕ → ℕ) → List ℕ → Float → Float
+tie_sum upto [] sum = sum
+tie_sum upto (key ∷ rest) sum =
+  let ties = gap_of (whole (upto key)) (whole (less upto key)) in
+  tie_sum upto rest (sum_of sum (gap_of (product_of ties ties) n1))
+
+abbrev pub ranks : List Float → Result (List Float) Error
+ranks values = cond (all_finite values) (Ok (ranks_among (up_to (keys values)) (keys values))) (Err Error.NonFinite)
+
+unfoldable pub paired : List Float → List Float → PairedMoments → Result PairedMoments Error
+paired [] y pairs = Ok pairs
+paired (a ∷ more) [] pairs = Ok pairs
+paired (a ∷ more) (b ∷ others) pairs = elim (pair_pushed pairs a b) [
+    Err e ↦ Err e
+  | Ok next ↦ paired more others next
+  ]
+
+unfoldable pub rank_correlation : List Float → List Float → Result (Option Float) Error
+rank_correlation x y =
+  cond (eqb (length x) (length y))
+    (elim (ranks x) [
+        Err e ↦ Err e
+      | Ok a ↦ elim (ranks y) [
+            Err e ↦ Err e
+          | Ok b ↦ elim (paired a b empty_pair) [
+                Err e ↦ Err e
+              | Ok pairs ↦ correlation pairs
+            ]
+        ]
+    ])
+    (Err Error.LengthMismatch)
+
+abbrev pub rank_correlation_test : List Float → List Float → Alternative → Tested
+rank_correlation_test x y alternative = elim (rank_correlation x y) [
+    Err e ↦ Err e
+  | Ok None ↦ Err Error.Undefined
+  | Ok (Some r) ↦ correlated r (whole (length x)) alternative
+  ]
+
+abbrev step_tail : Float → Float → Alternative → Float
+step_tail down up Alternative.Greater = up
+step_tail down up Alternative.Less = down
+step_tail down up Alternative.TwoSided = share (product_of n2 (cond (lt down up) down up))
+
+unfoldable pub stepped : Float → Float → Float → Alternative → Tested
+stepped statistic center variance alternative =
+  let gap = gap_of statistic center in
+  let error = root_of variance in
+  let up = (tails distribution-Shape.Normal (ratio_of (gap_of gap (of_bits binary64 4602678819172646912)) error)).1 in
+  let down = (tails distribution-Shape.Normal (ratio_of (sum_of gap (of_bits binary64 4602678819172646912)) error)).0 in
+  cond (lt n0 variance) (told statistic top top (step_tail down up alternative)) (Err Error.Undefined)
+
+-- From the counts of all keys, the keys and the sizes.
+unfoldable pub rank_sum_by : (ℕ → ℕ) → List ℕ → List ℕ → Float → Float → Alternative → Tested
+rank_sum_by upto first all n m alternative =
+  let both = sum_of n m in
+  let wins = gap_of (rank_sum upto first n0) (ratio_of (product_of n (sum_of n n1)) n2) in
+  let ties = ratio_of (tie_sum upto all n0) (product_of both (gap_of both n1)) in
+  let product = product_of n m in
+  stepped wins (ratio_of product n2) (product_of (ratio_of product (of_bits binary64 4622945017495814144)) (gap_of (sum_of both n1) ties)) alternative
+
+abbrev pub rank_sum_test : List Float → List Float → Alternative → Tested
+rank_sum_test a b alternative =
+  let all = keys a ++ keys b in
+  cond (all_finite a && all_finite b)
+    (rank_sum_by (up_to all) (keys a) all (whole (length a)) (whole (length b)) alternative)
+    (Err Error.NonFinite)
+
+unfoldable pub size_keys : List Float → List ℕ
+size_keys [] = []
+size_keys (value ∷ rest) = cond (lt n0 value || lt value n0) (key (abs value) ∷ size_keys rest) (size_keys rest)
+
+unfoldable pub gain_keys : List Float → List ℕ
+gain_keys [] = []
+gain_keys (value ∷ rest) = cond (lt n0 value) (key value ∷ gain_keys rest) (gain_keys rest)
+
+unfoldable pub signed_rank_by : (ℕ → ℕ) → List ℕ → List ℕ → Alternative → Tested
+signed_rank_by upto gains sizes alternative =
+  let n = whole (length sizes) in
+  let product = product_of n (sum_of n n1) in
+  let variance = gap_of (ratio_of (product_of product (sum_of (product_of n2 n) n1)) (of_bits binary64 4627448617123184640)) (ratio_of (tie_sum upto sizes n0) (of_bits binary64 4631952216750555136)) in
+  stepped (rank_sum upto gains n0) (ratio_of product (of_bits binary64 4616189618054758400)) variance alternative
+
+abbrev pub signed_rank_test : List Float → Alternative → Tested
+signed_rank_test differences alternative =
+  let sizes = size_keys differences in
+  cond (all_finite differences) (signed_rank_by (up_to sizes) (gain_keys differences) sizes alternative) (Err Error.NonFinite)
+
+abbrev Groups : Type 0
+Groups = List (RefValue (List Float))
+
+unfoldable pub pool : Groups → List ℕ → Option (List ℕ)
+pool [] all = Some all
+pool (group ∷ rest) all = cond (all_finite group.now) (pool rest (all ++ keys group.now)) None
+
+unfoldable pub spread : (ℕ → ℕ) → Groups → Float → Float
+spread upto [] sum = sum
+spread upto (group ∷ rest) sum =
+  let own = rank_sum upto (keys group.now) n0 in
+  spread upto rest (sum_of sum (ratio_of (product_of own own) (whole (length group.now))))
+
+unfoldable pub rank_anova_by : (ℕ → ℕ) → List ℕ → Groups → Tested
+rank_anova_by upto all groups =
+  let n = whole (length all) in
+  let next = sum_of n n1 in
+  let raw = gap_of (product_of (ratio_of (of_bits binary64 4622945017495814144) (product_of n next)) (spread upto groups n0)) (product_of (of_bits binary64 4613937818241073152) next) in
+  let ties = ratio_of (tie_sum upto all n0) (product_of n (gap_of (product_of n n) n1)) in
+  chi_squared_test (ratio_of raw (gap_of n1 ties)) (gap_of (whole (length groups)) n1)
+
+abbrev pub rank_anova : Groups → Tested
+rank_anova groups = elim (pool groups []) [
+    None ↦ Err Error.NonFinite
+  | Some all ↦ rank_anova_by (up_to all) all groups
+  ]
+
+unfoldable pub wave : Float → Float → Float
+wave k square = exp_of (product_of (product_of (of_bits binary64 13835058055282163712) (product_of k k)) square)
+
+unfoldable pub ripple : Float → Float → Float
+ripple k square = exp_of (ratio_of (product_of (of_bits binary64 13831606949365302750) (product_of k k)) square)
+
+unfoldable pub gap_above : Float → Float
+gap_above gap =
+  let square = product_of gap gap in
+  cond (lt n0 gap)
+    (cond (lt gap n1)
+      (share (gap_of n1 (product_of (ratio_of (of_bits binary64 4612826843881809669) gap)
+        (sum_of (sum_of (sum_of (ripple (of_bits binary64 4619567317775286272) square) (ripple (of_bits binary64 4617315517961601024) square)) (ripple (of_bits binary64 4613937818241073152) square)) (ripple n1 square)))))
+      (share (product_of n2 (sum_of
+        (gap_of (sum_of (gap_of (wave (of_bits binary64 4617315517961601024) square) (wave (of_bits binary64 4616189618054758400) square)) (wave (of_bits binary64 4613937818241073152) square)) (wave n2 square))
+        (wave n1 square)))))
+    n1
+
+unfoldable pub wider : Float → Float → Float
+wider a b = cond (lt a b) b a
+
+unfoldable pub sample_gap : (ℕ → ℕ) → (ℕ → ℕ) → Float → Float → List ℕ → Float → Float
+sample_gap a b n m [] widest = widest
+sample_gap a b n m (key ∷ rest) widest =
+  sample_gap a b n m rest (wider widest (abs (gap_of (ratio_of (whole (a key)) n) (ratio_of (whole (b key)) m))))
+
+unfoldable pub gap_test : Float → Float → Tested
+gap_test gap size =
+  let r = root_of size in
+  cond (lt n0 size)
+    (told gap top top (gap_above (product_of (sum_of (sum_of r (of_bits binary64 4593311331947716280)) (ratio_of (of_bits binary64 4592590756007337001) r)) gap)))
+    (Err Error.Undefined)
+
+unfoldable pub same_by : (ℕ → ℕ) → (ℕ → ℕ) → List ℕ → List ℕ → Float → Float → Tested
+same_by one other first second n m =
+  gap_test (wider (sample_gap one other n m first n0) (sample_gap one other n m second n0))
+    (ratio_of (product_of n m) (sum_of n m))
+
+abbrev pub same_distribution_test : List Float → List Float → Tested
+same_distribution_test a b =
+  cond (all_finite a && all_finite b)
+    (same_by (up_to (keys a)) (up_to (keys b)) (keys a) (keys b) (whole (length a)) (whole (length b)))
+    (Err Error.NonFinite)
+
+unfoldable pub law_gap : (ℕ → ℕ) → Float → Distribution → List Float → Float → Float
+law_gap upto n law [] widest = widest
+law_gap upto n law (value ∷ rest) widest =
+  let part = below law value in
+  let above_it = gap_of (ratio_of (whole (upto (key value))) n) part in
+  let under_it = gap_of part (ratio_of (whole (less upto (key value))) n) in
+  law_gap upto n law rest (wider widest (wider above_it under_it))
+
+abbrev pub distribution_test : List Float → Distribution → Tested
+distribution_test values law =
+  let n = whole (length values) in
+  cond (all_finite values) (gap_test (law_gap (up_to (keys values)) n law values n0) n) (Err Error.NonFinite)

@@ -7,6 +7,7 @@ mod distribution;
 pub mod hypothesis;
 mod number;
 mod random;
+pub mod ranks;
 mod special;
 
 use std::num::MaybeNan;
@@ -35,6 +36,8 @@ pub enum Error {
     InvalidProbability,
     /// A parameter lies outside the allowed range.
     InvalidParameter,
+    /// Two lists that go together have different lengths.
+    LengthMismatch,
     /// The sample is too small for this, or has no spread.
     Undefined,
     /// A resample must have one draw for each observation and at least one draw.

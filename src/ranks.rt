@@ -1,0 +1,381 @@
+//! Ranks, and the tests that look at order only. They need no particular
+//! distribution and a few wild values do not spoil them.
+
+use crate::distribution::{Distribution, Shape};
+use crate::hypothesis::{chi_squared, correlated, told, Outcome};
+use crate::number::{exp, float, minus, over, plus, root, times};
+use crate::special::share;
+use crate::{all_finite, Alternative, Error, PairedMoments};
+
+ghost { from native.List use length };
+ghost { from std.List use [] };
+ghost { from std.Path use ◌≡◌ };
+
+/// A whole number for a finite float, larger for larger floats. Both zeros
+/// have the same one.
+#[inline(always)]
+fn key(value: f64) -> u64
+    ensures { result ≡ specs.key value }
+{
+    if value < 0.0 { return !value.to_bits(); }
+    if value > 0.0 { return value.to_bits() | 0x8000_0000_0000_0000; }
+    0x8000_0000_0000_0000
+}
+
+/// The keys of values, in the same order.
+fn keys(values: &[f64]) -> Vec<u64>
+    ensures { result ≡ specs.keys values.now }
+{
+    let mut output = Vec::with_capacity(values.len());
+    for value in values { output.push(key(*value)); }
+    output
+}
+
+/// A sorted copy.
+fn sorted(keys: &[u64]) -> Vec<u64>
+    ensures same { specs.Rearranged keys.now result }
+    ensures rises { specs.Rises result }
+{
+    let mut output = keys.to_vec();
+    output.sort_unstable();
+    output
+}
+
+/// How many keys are at most this one.
+fn up_to(sorted: &[u64], key: u64) -> usize
+    requires rises { specs.Rises sorted.now }
+    ensures value { result ≡ specs.up_to sorted.now key }
+    ensures fits { result ≤ length sorted.now }
+{
+    let mut low = 0usize;
+    let mut high = sorted.len();
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if sorted[middle] <= key { low = middle + 1; } else { high = middle; }
+    }
+    low
+}
+
+/// How many keys are below this one.
+fn less(sorted: &[u64], key: u64) -> usize
+    requires rises { specs.Rises sorted.now }
+    ensures value { result ≡ specs.less (specs.up_to sorted.now) key }
+    ensures fits { result ≤ length sorted.now }
+{
+    if key == 0 { 0 } else { up_to(sorted, key - 1) }
+}
+
+/// The place of a key counted from one. Equal keys share the middle of
+/// their places.
+#[inline(always)]
+fn rank(sorted: &[u64], key: u64) -> f64
+    requires rises { specs.Rises sorted.now }
+    ensures { result ≡ specs.rank (specs.up_to sorted.now) key }
+{
+    times(0.5, plus(plus(float(less(sorted, key)), float(up_to(sorted, key))), 1.0))
+}
+
+/// The rank of each of these keys among the sorted ones.
+fn ranks_among(sorted: &[u64], keys: &[u64]) -> Vec<f64>
+    requires rises { specs.Rises sorted.now }
+    ensures { result ≡ specs.ranks_among (specs.up_to sorted.now) keys.now }
+{
+    let mut output = Vec::with_capacity(keys.len());
+    for key in keys { output.push(rank(sorted, *key)); }
+    output
+}
+
+/// The sum of the ranks of these keys among the sorted ones.
+fn rank_sum(sorted: &[u64], keys: &[u64]) -> f64
+    requires rises { specs.Rises sorted.now }
+    ensures { result ≡ specs.rank_sum (specs.up_to sorted.now) keys.now (specs.whole 0) }
+{
+    let mut sum = 0.0f64;
+    for key in keys { sum = plus(sum, rank(sorted, *key)); }
+    sum
+}
+
+/// The sum of `t * t - 1` over the keys, where `t` keys are equal to it. That
+/// is the sum of `t * t * t - t` over the groups of equal keys.
+fn tie_sum(sorted: &[u64], keys: &[u64]) -> f64
+    requires rises { specs.Rises sorted.now }
+    ensures { result ≡ specs.tie_sum (specs.up_to sorted.now) keys.now (specs.whole 0) }
+{
+    let mut sum = 0.0f64;
+    for key in keys {
+        let ties = minus(float(up_to(sorted, *key)), float(less(sorted, *key)));
+        sum = plus(sum, minus(times(ties, ties), 1.0));
+    }
+    sum
+}
+
+/// The rank of each value, from one for the smallest. Equal values share the
+/// middle of their places.
+pub fn ranks(values: &[f64]) -> Result<Vec<f64>, Error>
+    ensures { result ≡ specs.ranks values.now }
+{
+    if !all_finite(values) { return Err(Error::NonFinite); }
+    let keys = keys(values);
+    let sorted = sorted(&keys);
+    Ok(ranks_among(&sorted, &keys))
+}
+
+/// Pairs of a value of each list.
+fn paired(x: &[f64], y: &[f64]) -> Result<PairedMoments, Error>
+    ensures { result ≡ specs.paired x.now y.now specs.empty_pair }
+{
+    let mut x = x;
+    let mut y = y;
+    let mut pairs = PairedMoments::new();
+    while let (Some((a, more)), Some((b, others))) = (x.split_first(), y.split_first()) {
+        pairs = pairs.push(*a, *b)?;
+        x = more;
+        y = others;
+    }
+    Ok(pairs)
+}
+
+/// Spearman's correlation: how close two quantities are to rising together,
+/// along a line or not. It is Pearson's correlation of the ranks.
+pub fn rank_correlation(x: &[f64], y: &[f64]) -> Result<Option<f64>, Error>
+    ensures { result ≡ specs.rank_correlation x.now y.now }
+{
+    if x.len() != y.len() { return Err(Error::LengthMismatch); }
+    let a = ranks(x)?;
+    let b = ranks(y)?;
+    paired(&a, &b)?.correlation()
+}
+
+/// Whether two quantities rise and fall together, by Spearman's correlation.
+/// The statistic is the correlation itself. Ten or more pairs are wanted.
+pub fn rank_correlation_test(x: &[f64], y: &[f64], alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.rank_correlation_test x.now y.now alternative }
+{
+    let Some(r) = rank_correlation(x, y)? else { return Err(Error::Undefined); };
+    correlated(r, float(x.len()), alternative)
+}
+
+/// A statistic judged as normal, half a step closer to its center because
+/// it moves in steps.
+fn stepped(statistic: f64, center: f64, variance: f64, alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.stepped statistic center variance alternative }
+{
+    if !(variance > 0.0) { return Err(Error::Undefined); }
+    let gap = minus(statistic, center);
+    let error = root(variance);
+    let up = Shape::Normal.tails(over(minus(gap, 0.5), error)).1;
+    let down = Shape::Normal.tails(over(plus(gap, 0.5), error)).0;
+    let p = match alternative {
+        Alternative::Greater => up,
+        Alternative::Less => down,
+        Alternative::TwoSided => share(times(2.0, if down < up { down } else { up })),
+    };
+    told(statistic, f64::INFINITY, f64::INFINITY, p)
+}
+
+/// Whether the values of one sample tend to be larger than those of the
+/// other: the Mann-Whitney U test, also called Wilcoxon's rank-sum test. The
+/// statistic is how many pairs the first sample wins, a tie being half. The
+/// probability is by the normal distribution, corrected for ties and for
+/// steps, for about eight values or more in each.
+pub fn rank_sum_test(a: &[f64], b: &[f64], alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.rank_sum_test a.now b.now alternative }
+{
+    if !all_finite(a) || !all_finite(b) { return Err(Error::NonFinite); }
+    let first = keys(a);
+    let mut all = keys(a);
+    all.extend_from_slice(&keys(b));
+    let sorted = sorted(&all);
+    let n = float(a.len());
+    let m = float(b.len());
+    let both = plus(n, m);
+    let wins = minus(rank_sum(&sorted, &first), over(times(n, plus(n, 1.0)), 2.0));
+    let ties = over(tie_sum(&sorted, &all), times(both, minus(both, 1.0)));
+    let product = times(n, m);
+    stepped(wins, over(product, 2.0), times(over(product, 12.0), minus(plus(both, 1.0), ties)), alternative)
+}
+
+/// The keys of the sizes, except zeros.
+fn sizes(values: &[f64]) -> Vec<u64>
+    ensures { result ≡ specs.size_keys values.now }
+{
+    let mut output = Vec::with_capacity(values.len());
+    for value in values {
+        if *value > 0.0 || *value < 0.0 { output.push(key(value.abs())); }
+    }
+    output
+}
+
+/// The keys of the values above zero.
+fn gains(values: &[f64]) -> Vec<u64>
+    ensures { result ≡ specs.gain_keys values.now }
+{
+    let mut output = Vec::with_capacity(values.len());
+    for value in values {
+        if *value > 0.0 { output.push(key(*value)); }
+    }
+    output
+}
+
+/// Whether differences lie around zero: Wilcoxon's signed-rank test for
+/// paired samples. The statistic is the sum of the ranks of the differences
+/// above zero, ranked by size. Zeros are left out. The probability is by
+/// the normal distribution, for about ten differences or more.
+pub fn signed_rank_test(differences: &[f64], alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.signed_rank_test differences.now alternative }
+{
+    if !all_finite(differences) { return Err(Error::NonFinite); }
+    let sizes = sizes(differences);
+    let sorted = sorted(&sizes);
+    let n = float(sizes.len());
+    let gained = rank_sum(&sorted, &gains(differences));
+    let product = times(n, plus(n, 1.0));
+    let variance = minus(over(times(product, plus(times(2.0, n), 1.0)), 24.0), over(tie_sum(&sorted, &sizes), 48.0));
+    stepped(gained, over(product, 4.0), variance, alternative)
+}
+
+/// The keys of all groups, one after the other.
+fn pool(groups: &[&[f64]]) -> Option<Vec<u64>>
+    ensures { result ≡ specs.pool groups.now [] }
+{
+    let mut all = Vec::new();
+    for group in groups {
+        if !all_finite(group) { return None; }
+        all.extend_from_slice(&keys(group));
+    }
+    Some(all)
+}
+
+/// The squared rank sum of each group over its size.
+fn spread(sorted: &[u64], groups: &[&[f64]]) -> f64
+    requires rises { specs.Rises sorted.now }
+    ensures { result ≡ specs.spread (specs.up_to sorted.now) groups.now (specs.whole 0) }
+{
+    let mut sum = 0.0f64;
+    for group in groups {
+        let own = rank_sum(sorted, &keys(group));
+        sum = plus(sum, over(times(own, own), float(group.len())));
+    }
+    sum
+}
+
+/// Whether some of several samples tend to have larger values than others:
+/// the Kruskal-Wallis test, for about five values or more in each.
+pub fn rank_anova(groups: &[&[f64]]) -> Result<Outcome, Error>
+    ensures { result ≡ specs.rank_anova groups.now }
+{
+    let Some(all) = pool(groups) else { return Err(Error::NonFinite); };
+    let sorted = sorted(&all);
+    let n = float(all.len());
+    let next = plus(n, 1.0);
+    let raw = minus(times(over(12.0, times(n, next)), spread(&sorted, groups)), times(3.0, next));
+    let ties = over(tie_sum(&sorted, &all), times(n, minus(times(n, n), 1.0)));
+    chi_squared(over(raw, minus(1.0, ties)), minus(float(groups.len()), 1.0))
+}
+
+/// One term of the sum for a gap that is not small.
+#[inline(always)]
+fn wave(k: f64, square: f64) -> f64
+    ensures { result ≡ specs.wave k square }
+{
+    exp(times(times(-2.0, times(k, k)), square))
+}
+
+/// One term of the sum for a small gap.
+#[inline(always)]
+fn ripple(k: f64, square: f64) -> f64
+    ensures { result ≡ specs.ripple k square }
+{
+    exp(over(times(-1.2337005501361697, times(k, k)), square))
+}
+
+/// Kolmogorov's distribution: the probability of a scaled gap above this one.
+pub(crate) fn gap_above(gap: f64) -> f64
+    ensures { result ≡ specs.gap_above gap }
+{
+    if !(gap > 0.0) { return 1.0; }
+    let square = times(gap, gap);
+    if gap < 1.0 {
+        let sum = plus(plus(plus(ripple(7.0, square), ripple(5.0, square)), ripple(3.0, square)), ripple(1.0, square));
+        return share(minus(1.0, times(over(2.5066282746310002, gap), sum)));
+    }
+    let sum = minus(plus(minus(wave(5.0, square), wave(4.0, square)), wave(3.0, square)), wave(2.0, square));
+    share(times(2.0, plus(sum, wave(1.0, square))))
+}
+
+/// The larger of two gaps.
+#[inline(always)]
+fn wider(a: f64, b: f64) -> f64
+    ensures { result ≡ specs.wider a b }
+{
+    if a < b { b } else { a }
+}
+
+/// The widest gap between the parts of two samples up to each of these keys.
+fn sample_gap(a: &[u64], b: &[u64], n: f64, m: f64, keys: &[u64]) -> f64
+    requires first { specs.Rises a.now }
+    requires second { specs.Rises b.now }
+    ensures { result ≡ specs.sample_gap (specs.up_to a.now) (specs.up_to b.now) n m keys.now (specs.whole 0) }
+{
+    let mut widest = 0.0f64;
+    for key in keys {
+        let gap = minus(over(float(up_to(a, *key)), n), over(float(up_to(b, *key)), m));
+        widest = wider(widest, gap.abs());
+    }
+    widest
+}
+
+/// How surprising a gap is for a sample of this effective size.
+fn gap_test(gap: f64, size: f64) -> Result<Outcome, Error>
+    ensures { result ≡ specs.gap_test gap size }
+{
+    if !(size > 0.0) { return Err(Error::Undefined); }
+    let r = root(size);
+    told(gap, f64::INFINITY, f64::INFINITY, gap_above(times(plus(plus(r, 0.12), over(0.11, r)), gap)))
+}
+
+/// Whether two samples come from different distributions: the two-sample
+/// Kolmogorov-Smirnov test. The statistic is the widest gap between the parts
+/// of the samples up to any value. The probability is Stephens' approximation,
+/// for four values or more in each.
+pub fn same_distribution_test(a: &[f64], b: &[f64]) -> Result<Outcome, Error>
+    ensures { result ≡ specs.same_distribution_test a.now b.now }
+{
+    if !all_finite(a) || !all_finite(b) { return Err(Error::NonFinite); }
+    let first = keys(a);
+    let second = keys(b);
+    let n = float(a.len());
+    let m = float(b.len());
+    let one = sorted(&first);
+    let other = sorted(&second);
+    let gap = wider(sample_gap(&one, &other, n, m, &first), sample_gap(&one, &other, n, m, &second));
+    gap_test(gap, over(times(n, m), plus(n, m)))
+}
+
+/// The widest gap between the parts of a sample and of a distribution.
+fn law_gap(sorted: &[u64], n: f64, law: &Distribution, values: &[f64]) -> f64
+    requires rises { specs.Rises sorted.now }
+    ensures { result ≡ specs.law_gap (specs.up_to sorted.now) n law.now values.now (specs.whole 0) }
+{
+    let mut widest = 0.0f64;
+    for value in values {
+        let key = key(*value);
+        let part = law.below(*value);
+        let over_it = minus(over(float(up_to(sorted, key)), n), part);
+        let under_it = minus(part, over(float(less(sorted, key)), n));
+        widest = wider(widest, wider(over_it, under_it));
+    }
+    widest
+}
+
+/// Whether a sample does not come from a distribution: the one-sample
+/// Kolmogorov-Smirnov test. The parameters of the distribution must not come
+/// from the same sample, or the probability is far too large.
+pub fn distribution_test(values: &[f64], law: &Distribution) -> Result<Outcome, Error>
+    ensures { result ≡ specs.distribution_test values.now law.now }
+{
+    if !all_finite(values) { return Err(Error::NonFinite); }
+    let sorted = sorted(&keys(values));
+    let n = float(values.len());
+    gap_test(law_gap(&sorted, n, law, values), n)
+}

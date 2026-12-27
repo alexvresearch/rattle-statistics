@@ -1,0 +1,64 @@
+-- Halving a sorted list finds how many of its keys are at most a given one,
+-- and the order of the keys does not matter for that number.
+mod Places where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.statistics.specs use Rises
+from Rattle.statistics.specs.Ranking use up_to
+from RattleGenerated.Prelude use Some
+from native.Bool use leb
+from native.Nat use ℕ_set
+from std.Logic use ∥∥₁_elim
+from native.List use get_elem?, length
+from std.Bool use cond, true
+from std.List use List, [], ◌∷◌, Perm, Permᴰ
+use std.List.Permᴰ
+from std.Path use ◌≡◌, ◌∙◌, ap, fun_ext, refl, sym
+
+pub up_to-fits : (keys : List ℕ) (limit : ℕ) → up_to keys limit ≤ length keys
+unfolding up_to
+up_to-fits [] limit = grind
+up_to-fits (x ∷ rest) limit = let others = up_to-fits rest limit in grind only others
+
+rest-rises : (x : ℕ) (rest : List ℕ) → Rises (x ∷ rest) → Rises rest
+rest-rises x rest rises i j a b before one other = rises (suc i) (suc j) a b (omega only before) one other
+
+pub reached : (keys : List ℕ) (limit at key : ℕ)
+  → Rises keys → get_elem? keys at ≡ Some key → leb key limit ≡ true → at + 1 ≤ up_to keys limit
+unfolding up_to
+reached [] limit at key rises is small = grind only is
+reached (x ∷ rest) limit zero key rises is small = grind only (is, small)
+reached (x ∷ rest) limit (suc at) key rises is small =
+  let first = rises 0 (suc at) x key omega refl is in
+  let others = reached rest limit at key (rest-rises x rest rises) is small in
+  grind only (first, others, small)
+
+nothing : (list : List ℕ) (limit : ℕ) → ((i y : ℕ) → get_elem? list i ≡ Some y → limit < y) → up_to list limit ≡ 0
+unfolding up_to
+nothing [] limit all = refl
+nothing (y ∷ more) limit all =
+  let here = all 0 y refl in
+  let others = nothing more limit (λ i z there. all (suc i) z there) in
+  grind only (here, others)
+
+pub beyond : (keys : List ℕ) (limit at key : ℕ)
+  → Rises keys → get_elem? keys at ≡ Some key → limit < key → up_to keys limit ≤ at
+unfolding up_to
+beyond [] limit at key rises is large = grind only is
+beyond (x ∷ rest) limit zero key rises is large =
+  let none = nothing rest limit (λ i y there. let up = rises 0 (suc i) x y omega refl there in grind only (up, is, large)) in
+  grind only (none, is, large)
+beyond (x ∷ rest) limit (suc at) key rises is large =
+  let others = beyond rest limit at key (rest-rises x rest rises) is large in grind only others
+
+places-moved : (limit : ℕ) (one other : List ℕ) → Permᴰ one other → up_to one limit ≡ up_to other limit
+unfolding up_to
+places-moved limit [] [] Permᴰ.nil = refl
+places-moved limit _ _ (Permᴰ.cons {a = a} {b = b} {l₁ = l₁} {l₂ = l₂} same rest) =
+  let others = places-moved limit l₁ l₂ rest in grind only (same, others)
+places-moved limit _ _ (Permᴰ.swap first second) = grind only (first, second)
+places-moved limit one other (Permᴰ.trans {l₂ = middle} left right) =
+  places-moved limit one middle left ∙ places-moved limit middle other right
+
+pub same-places : (one other : List ℕ) → Perm one other → up_to one ≡ up_to other
+same-places one other same = fun_ext λ limit.
+  ∥∥₁_elim same (ℕ_set (up_to one limit) (up_to other limit)) (places-moved limit one other)

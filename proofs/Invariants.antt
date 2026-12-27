@@ -217,3 +217,77 @@ hypothesis-table_misfit = record {
   loop-row = λ now. specs.table_misfit now.columns.now now.all now.row-iterator now.sum
     ≡ specs.table_misfit now.columns.now now.all now.table.now zero;
 }
+
+-- ---- Ranks
+
+abbrev pub ranks-keys : goal.ranks-keys-given {0}
+ranks-keys = record {
+  loop-value = λ now. now.output ++ specs.keys now.value-iterator ≡ specs.keys now.values.now;
+}
+
+abbrev pub ranks-up_to : goal.ranks-up_to-given {0}
+ranks-up_to = record {
+  loop-low-measure = λ now. now.high - now.low;
+  loop-low = λ now. record {
+    high : now.high ≤ length now.sorted.now;
+    low : now.low ≤ specs.up_to now.sorted.now now.key;
+    until : specs.up_to now.sorted.now now.key ≤ now.high;
+  };
+}
+
+abbrev pub ranks-ranks_among : goal.ranks-ranks_among-given {0}
+ranks-ranks_among = record {
+  loop-key = λ now. now.output ++ specs.ranks_among (specs.up_to now.sorted.now) now.key-iterator
+    ≡ specs.ranks_among (specs.up_to now.sorted.now) now.keys.now;
+}
+
+abbrev pub ranks-rank_sum : goal.ranks-rank_sum-given {0}
+ranks-rank_sum = record {
+  loop-key = λ now. specs.rank_sum (specs.up_to now.sorted.now) now.key-iterator now.sum
+    ≡ specs.rank_sum (specs.up_to now.sorted.now) now.keys.now zero;
+}
+
+abbrev pub ranks-tie_sum : goal.ranks-tie_sum-given {0}
+ranks-tie_sum = record {
+  loop-key = λ now. specs.tie_sum (specs.up_to now.sorted.now) now.key-iterator now.sum
+    ≡ specs.tie_sum (specs.up_to now.sorted.now) now.keys.now zero;
+}
+
+abbrev pub ranks-paired : goal.ranks-paired-given {0}
+ranks-paired = record {
+  loop-a-measure = λ now. length now.x;
+  loop-a = λ now. specs.paired now.x.now now.y.now now.pairs ≡ specs.paired now.args.x.now now.args.y.now specs.empty_pair;
+}
+
+abbrev pub ranks-sizes : goal.ranks-sizes-given {0}
+ranks-sizes = record {
+  loop-value = λ now. now.output ++ specs.size_keys now.value-iterator ≡ specs.size_keys now.values.now;
+}
+
+abbrev pub ranks-gains : goal.ranks-gains-given {0}
+ranks-gains = record {
+  loop-value = λ now. now.output ++ specs.gain_keys now.value-iterator ≡ specs.gain_keys now.values.now;
+}
+
+abbrev pub ranks-pool : goal.ranks-pool-given {0}
+ranks-pool = record {
+  loop-group = λ now. specs.pool now.group-iterator now.all ≡ specs.pool now.groups.now [];
+}
+
+abbrev pub ranks-spread : goal.ranks-spread-given {0}
+ranks-spread = record {
+  loop-group = λ now. specs.spread (specs.up_to now.sorted.now) now.group-iterator now.sum
+    ≡ specs.spread (specs.up_to now.sorted.now) now.groups.now zero;
+}
+
+abbrev pub ranks-sample_gap : goal.ranks-sample_gap-given {0}
+ranks-sample_gap = record {
+  loop-key = λ now. specs.sample_gap (specs.up_to now.a.now) (specs.up_to now.b.now) now.n now.m now.key-iterator now.widest
+    ≡ specs.sample_gap (specs.up_to now.a.now) (specs.up_to now.b.now) now.n now.m now.keys.now zero;
+}
+
+abbrev pub ranks-law_gap : goal.ranks-law_gap-given {0}
+ranks-law_gap = record {
+  loop-value = λ now. specs.law_gap (specs.up_to now.sorted.now) now.n now.law.now now.value-iterator now.widest
+    ≡ specs.law_gap (specs.up_to now.sorted.now) now.n now.law.now now.values.now zero;
+}
