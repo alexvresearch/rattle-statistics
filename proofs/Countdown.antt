@@ -1,0 +1,12 @@
+-- Taking one round off a countdown.
+from Prim.Native.Nat use ℕ, suc, zero, ◌-◌, ◌<◌
+from std.Path use ap, ◌≡◌, ◌∙◌
+
+one-less : (n : ℕ) → n ≡ suc n - 1
+one-less n = omega
+
+-- `rest n` is what n rounds do, and `next` does one round before the others.
+pub peel : {A : Type 0} (rest : ℕ → A) (next : A → A) → ((n : ℕ) → rest (suc n) ≡ next (rest n))
+  → (n : ℕ) → 0 < n → rest n ≡ next (rest (n - 1))
+peel rest next round zero more = absurd (omega only more)
+peel rest next round (suc n) more = round n ∙ ap (λ m. next (rest m)) (one-less n)

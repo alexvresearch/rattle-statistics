@@ -1,0 +1,92 @@
+//! Floats on their way into and out of a calculation. Every NaN becomes the
+//! usual one, so that each result has exactly one value.
+
+use std::num::MaybeNan;
+use std::num::casts::FloatCast;
+
+ghost { from std.Path use ◌≡◌ };
+
+/// A number while it takes part in a calculation.
+pub(crate) type Number = MaybeNan<f64>;
+
+#[inline(always)]
+pub(crate) fn read(value: f64) -> Number
+    ensures { result ≡ specs.number value }
+{
+    MaybeNan::new(value)
+}
+
+#[inline(always)]
+pub(crate) fn keep(value: Number) -> f64
+    ensures { result ≡ value }
+{
+    let plain = f64::from_bits(value.to_bits());
+    if plain.is_nan() { f64::NAN } else { plain }
+}
+
+/// The nearest float to a count.
+#[inline(always)]
+pub(crate) fn float(count: usize) -> f64
+    ensures { result ≡ specs.whole count }
+{
+    keep(FloatCast::cast(count))
+}
+
+#[inline(always)]
+pub(crate) fn plus(a: f64, b: f64) -> f64
+    ensures { result ≡ specs.sum_of a b }
+{
+    keep(read(a) + read(b))
+}
+
+#[inline(always)]
+pub(crate) fn minus(a: f64, b: f64) -> f64
+    ensures { result ≡ specs.gap_of a b }
+{
+    keep(read(a) - read(b))
+}
+
+#[inline(always)]
+pub(crate) fn times(a: f64, b: f64) -> f64
+    ensures { result ≡ specs.product_of a b }
+{
+    keep(read(a) * read(b))
+}
+
+#[inline(always)]
+pub(crate) fn over(a: f64, b: f64) -> f64
+    ensures { result ≡ specs.ratio_of a b }
+{
+    keep(read(a) / read(b))
+}
+
+#[inline(always)]
+pub(crate) fn root(value: f64) -> f64
+    ensures { result ≡ specs.root_of value }
+{
+    keep(read(value).sqrt())
+}
+
+/// e to this power.
+#[inline(always)]
+pub(crate) fn exp(value: f64) -> f64
+    ensures { result ≡ specs.exp_of value }
+{
+    keep(read(value.exp()))
+}
+
+/// The natural logarithm.
+#[inline(always)]
+pub(crate) fn ln(value: f64) -> f64
+    ensures { result ≡ specs.ln_of value }
+{
+    keep(read(value.ln()))
+}
+
+/// The natural logarithm of one more than this.
+#[inline(always)]
+pub(crate) fn ln_1p(value: f64) -> f64
+    ensures { result ≡ specs.ln_1p_of value }
+{
+    keep(read(value.ln_1p()))
+}

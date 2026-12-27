@@ -1,0 +1,276 @@
+//! The gamma and beta functions, and what follows from them. The sums and
+//! fractions stop when a further part changes nothing.
+
+use crate::Error;
+use crate::number::{exp, ln, ln_1p, minus, over, plus, root, times};
+
+ghost { from std.Path use ◌≡◌ };
+
+/// The most parts that a sum or fraction takes. Shapes up to `LARGEST` need fewer.
+const PARTS: usize = 2_000_000;
+
+/// The largest shape of a distribution.
+pub(crate) const LARGEST: f64 = 1e9;
+
+/// How far Stirling's formula for the logarithm of `x!` is from it.
+fn stirling(x: f64) -> f64
+    ensures { result ≡ specs.stirling x }
+{
+    let mut sum = 0.0f64;
+    let mut at = x;
+    let mut left = 16usize;
+    while left > 0 && at < 16.0 {
+        sum = plus(sum, minus(times(plus(at, 0.5), ln_1p(over(1.0, at))), 1.0));
+        at = plus(at, 1.0);
+        left -= 1;
+    }
+    plus(sum, stirling_series(at))
+}
+
+/// The same, for a number of 16 or more.
+fn stirling_series(x: f64) -> f64
+    ensures { result ≡ specs.stirling_series x }
+{
+    let r = over(1.0, times(x, x));
+    let e = minus(over(1.0, 1188.0), times(r, over(691.0, 360360.0)));
+    let d = minus(over(1.0, 1680.0), times(r, e));
+    let c = minus(over(1.0, 1260.0), times(r, d));
+    let b = minus(over(1.0, 360.0), times(r, c));
+    over(minus(over(1.0, 12.0), times(r, b)), x)
+}
+
+/// The logarithm of `x / m`, also where that is too large or too small for a float.
+fn ln_ratio(x: f64, m: f64) -> f64
+    ensures { result ≡ specs.ln_ratio x m }
+{
+    let ratio = over(x, m);
+    if ratio > 1e-300 && ratio < f64::INFINITY { ln(ratio) } else { minus(ln(x), ln(m)) }
+}
+
+/// `x ln(x / m) + m - x`, without losing digits when both are close.
+fn deviance(x: f64, m: f64) -> f64
+    ensures { result ≡ specs.deviance x m }
+{
+    if x == 0.0 { return m; }
+    let apart = minus(x, m);
+    let both = plus(x, m);
+    if !(apart.abs() < times(0.1, both)) { return minus(times(x, ln_ratio(x, m)), apart); }
+    let v = over(apart, both);
+    let square = times(v, v);
+    let mut sum = times(apart, v);
+    let mut part = times(times(2.0, x), v);
+    let mut odd = 3.0f64;
+    let mut left = 20usize;
+    while left > 0 {
+        part = times(part, square);
+        let next = plus(sum, over(part, odd));
+        if next == sum { break; }
+        sum = next;
+        odd = plus(odd, 2.0);
+        left -= 1;
+    }
+    sum
+}
+
+/// `m^x / (e^m x!)`: the chance of `x` events when `m` are expected.
+pub(crate) fn poisson_mass(x: f64, m: f64) -> f64
+    ensures { result ≡ specs.poisson_mass x m }
+{
+    if x == 0.0 { return exp(minus(0.0, m)); }
+    if !(m > 0.0 && m < f64::INFINITY) { return 0.0; }
+    let power = exp(minus(minus(0.0, stirling(x)), deviance(x, m)));
+    over(power, root(times(6.283185307179586, x)))
+}
+
+/// `(a + b)! / (a! b!) p^a q^b`, for `a` and `b` above zero.
+pub(crate) fn binomial_mass(a: f64, b: f64, p: f64, q: f64) -> f64
+    ensures { result ≡ specs.binomial_mass a b p q }
+{
+    if !(p > 0.0 && q > 0.0) { return 0.0; }
+    let n = plus(a, b);
+    let shape = minus(minus(stirling(n), stirling(a)), stirling(b));
+    let power = exp(minus(minus(shape, deviance(a, times(n, p))), deviance(b, times(n, q))));
+    times(power, root(over(over(n, times(6.283185307179586, a)), b)))
+}
+
+/// `1 + x / (a + 1) + x² / ((a + 1) (a + 2)) + …`
+fn gamma_sum(a: f64, x: f64) -> f64
+    ensures { result ≡ specs.gamma_sum a x }
+{
+    let mut sum = 1.0f64;
+    let mut part = 1.0f64;
+    let mut under = a;
+    let mut left = PARTS;
+    while left > 0 {
+        under = plus(under, 1.0);
+        part = over(times(part, x), under);
+        let next = plus(sum, part);
+        if next == sum { break; }
+        sum = next;
+        left -= 1;
+    }
+    sum
+}
+
+/// A number that can be divided by: a tiny one instead of zero.
+#[inline(always)]
+fn apart_from_zero(value: f64) -> f64
+    ensures { result ≡ specs.apart_from_zero value }
+{
+    if value.abs() < 1e-300 { 1e-300 } else { value }
+}
+
+/// Whether a factor changes nothing any more.
+#[inline(always)]
+fn is_settled(factor: f64) -> bool
+    ensures { result ≡ specs.is_settled factor }
+{
+    minus(factor, 1.0).abs() <= 1e-15
+}
+
+/// The continued fraction of the upper gamma function, for `x` of `a + 1` or more.
+fn gamma_fraction(a: f64, x: f64) -> f64
+    ensures { result ≡ specs.gamma_fraction a x }
+{
+    let mut base = minus(plus(x, 1.0), a);
+    let mut upper = 1e300f64;
+    let mut lower = over(1.0, apart_from_zero(base));
+    let mut value = lower;
+    let mut i = 1.0f64;
+    let mut left = PARTS;
+    while left > 0 {
+        let top = times(i, minus(a, i));
+        base = plus(base, 2.0);
+        lower = over(1.0, apart_from_zero(plus(times(top, lower), base)));
+        upper = apart_from_zero(plus(base, over(top, upper)));
+        let factor = times(upper, lower);
+        value = times(value, factor);
+        if is_settled(factor) { break; }
+        i = plus(i, 1.0);
+        left -= 1;
+    }
+    value
+}
+
+/// The part of the gamma function below `x` and the part above, of one together.
+pub(crate) fn gamma_parts(a: f64, x: f64) -> (f64, f64)
+    ensures { result ≡ specs.gamma_parts a x }
+{
+    if !(x > 0.0) { return (0.0, 1.0); }
+    if !(x < f64::INFINITY) { return (1.0, 0.0); }
+    let mass = poisson_mass(a, x);
+    if x < plus(a, 1.0) {
+        let part = share(times(mass, gamma_sum(a, x)));
+        return (part, minus(1.0, part));
+    }
+    let part = share(times(times(a, mass), gamma_fraction(a, x)));
+    (minus(1.0, part), part)
+}
+
+/// Not more than one, whatever the rounding did.
+#[inline(always)]
+fn share(value: f64) -> f64
+    ensures { result ≡ specs.share value }
+{
+    if value > 1.0 { 1.0 } else { value }
+}
+
+/// The continued fraction of the beta function.
+fn beta_fraction(a: f64, b: f64, x: f64) -> f64
+    ensures { result ≡ specs.beta_fraction a b x }
+{
+    let both = plus(a, b);
+    let mut upper = 1.0f64;
+    let mut lower = over(1.0, apart_from_zero(minus(1.0, over(times(both, x), plus(a, 1.0)))));
+    let mut value = lower;
+    let mut m = 1.0f64;
+    let mut left = PARTS;
+    while left > 0 {
+        let far = plus(a, times(2.0, m));
+        let even = over(times(times(m, minus(b, m)), x), times(minus(far, 1.0), far));
+        lower = over(1.0, apart_from_zero(plus(1.0, times(even, lower))));
+        upper = apart_from_zero(plus(1.0, over(even, upper)));
+        value = times(value, times(upper, lower));
+        let odd = over(times(times(minus(0.0, plus(a, m)), plus(both, m)), x), times(far, plus(far, 1.0)));
+        lower = over(1.0, apart_from_zero(plus(1.0, times(odd, lower))));
+        upper = apart_from_zero(plus(1.0, over(odd, upper)));
+        let factor = times(upper, lower);
+        value = times(value, factor);
+        if is_settled(factor) { break; }
+        m = plus(m, 1.0);
+        left -= 1;
+    }
+    value
+}
+
+/// The part of the beta function below `x` and the part above, of one
+/// together. `y` is one less `x`, which the caller may know more exactly.
+pub(crate) fn beta_parts(a: f64, b: f64, x: f64, y: f64) -> (f64, f64)
+    ensures { result ≡ specs.beta_parts a b x y }
+{
+    if !(x > 0.0) { return (0.0, 1.0); }
+    if !(y > 0.0) { return (1.0, 0.0); }
+    let both = plus(a, b);
+    let mass = over(binomial_mass(a, b, x, y), both);
+    if x < over(plus(a, 1.0), plus(both, 2.0)) {
+        let part = share(times(times(mass, b), beta_fraction(a, b, x)));
+        return (part, minus(1.0, part));
+    }
+    let part = share(times(times(mass, a), beta_fraction(b, a, y)));
+    (minus(1.0, part), part)
+}
+
+/// Whether a number can be a shape: above zero and at most 1e9.
+#[inline(always)]
+pub(crate) fn is_shape(value: f64) -> bool
+    ensures { result ≡ specs.is_shape value }
+{
+    value > 0.0 && value <= LARGEST
+}
+
+/// The natural logarithm of the gamma function, for a number above zero.
+pub fn ln_gamma(x: f64) -> Result<f64, Error>
+    ensures { result ≡ specs.ln_gamma x }
+{
+    if !(x > 0.0) { return Err(Error::InvalidParameter); }
+    let near = plus(minus(times(minus(x, 0.5), ln(x)), x), 0.9189385332046728);
+    let value = plus(near, stirling(x));
+    if value.is_finite() { Ok(value) } else { Err(Error::Overflow) }
+}
+
+/// The error function, from -1 to 1.
+pub fn erf(x: f64) -> f64
+    ensures { result ≡ specs.erf x }
+{
+    if x.is_nan() { return f64::NAN; }
+    if x.abs() < 1e-8 { return times(x, 1.1283791670955126); }
+    let part = gamma_parts(0.5, times(x, x)).0;
+    if x < 0.0 { minus(0.0, part) } else { part }
+}
+
+/// One less the error function. It stays exact where that is near one.
+pub fn erfc(x: f64) -> f64
+    ensures { result ≡ specs.erfc x }
+{
+    if x.is_nan() { return f64::NAN; }
+    let (below, above) = gamma_parts(0.5, times(x, x));
+    if x < 0.0 { plus(1.0, below) } else { above }
+}
+
+/// The regularized gamma function: the part below `x` and the part above.
+/// The shape is above zero and at most 1e9.
+pub fn gamma_regularized(shape: f64, x: f64) -> Result<(f64, f64), Error>
+    ensures { result ≡ specs.gamma_regularized shape x }
+{
+    if !is_shape(shape) || !(x >= 0.0) { return Err(Error::InvalidParameter); }
+    Ok(gamma_parts(shape, x))
+}
+
+/// The regularized beta function: the part below `x` and the part above.
+/// The shapes are above zero and at most 1e9.
+pub fn beta_regularized(a: f64, b: f64, x: f64) -> Result<(f64, f64), Error>
+    ensures { result ≡ specs.beta_regularized a b x }
+{
+    if !is_shape(a) || !is_shape(b) || !(x >= 0.0 && x <= 1.0) { return Err(Error::InvalidParameter); }
+    Ok(beta_parts(a, b, x, minus(1.0, x)))
+}

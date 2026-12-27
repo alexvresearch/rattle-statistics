@@ -1,0 +1,247 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Special {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+use Rattle.statistics.specs as specs
+from Rattle.statistics.specs.Numbers use exp_of, gap_of, ln_1p_of, ln_of, product_of, ratio_of, root_of, sum_of
+from Rattle.statistics.specs.Special use beta_fraction, beta_fraction_from, beta_parts, binomial_mass, deviance, gamma_fraction, gamma_fraction_from, gamma_parts, gamma_sum, gamma_sum_from, ln_ratio, parts, poisson_mass, stirling, stirling_series
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.statistics.crate.proofs.Countdown use peel
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleIeee.Float use Float
+from std.Path use ap, refl, ◌≡◌
+
+pub number-plus-returns : needs.number-plus-returns-goal
+unfolding sum_of
+number-plus-returns known =
+  grind auto
+
+pub number-minus-returns : needs.number-minus-returns-goal
+unfolding gap_of
+number-minus-returns known =
+  grind auto
+
+pub number-times-returns : needs.number-times-returns-goal
+unfolding product_of
+number-times-returns known =
+  grind auto
+
+pub number-over-returns : needs.number-over-returns-goal
+unfolding ratio_of
+number-over-returns known =
+  grind auto
+
+pub number-root-returns : needs.number-root-returns-goal
+unfolding root_of
+number-root-returns known =
+  grind auto
+
+pub number-exp-returns : needs.number-exp-returns-goal
+unfolding exp_of
+number-exp-returns known =
+  grind auto
+
+pub number-ln-returns : needs.number-ln-returns-goal
+unfolding ln_of
+number-ln-returns known =
+  grind auto
+
+pub number-ln_1p-returns : needs.number-ln_1p-returns-goal
+unfolding ln_1p_of
+number-ln_1p-returns known =
+  grind auto
+
+pub special-stirling_series-returns : needs.special-stirling_series-returns-goal
+unfolding stirling_series
+special-stirling_series-returns known =
+  grind auto
+
+pub special-stirling-loop-left-init : needs.special-stirling-loop-left-init-goal
+unfolding stirling
+special-stirling-loop-left-init known =
+  grind auto
+
+pub special-stirling-loop-left-preserved : needs.special-stirling-loop-left-preserved-goal
+special-stirling-loop-left-preserved known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.sum it.at) (peel (specs.stirling_from) (specs.stirling_next) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.stirling_from n it.sum it.at) out in
+  grind (auto, step, same, none)
+
+pub special-stirling-returns : needs.special-stirling-returns-goal
+special-stirling-returns known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.sum it.at) (peel (specs.stirling_from) (specs.stirling_next) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.stirling_from n it.sum it.at) out in
+  grind (auto, step, same, none)
+
+pub special-deviance-loop-left-init : needs.special-deviance-loop-left-init-goal
+unfolding deviance
+special-deviance-loop-left-init known =
+  grind auto
+
+pub special-deviance-returns-then-x-eq0 : needs.special-deviance-returns-then-x-eq0-goal
+unfolding deviance
+special-deviance-returns-then-x-eq0 known =
+  grind auto
+
+pub special-deviance-returns-then-not-abs-times : needs.special-deviance-returns-then-not-abs-times-goal
+unfolding deviance
+special-deviance-returns-then-not-abs-times known =
+  grind auto
+
+pub special-deviance-loop-left-preserved : needs.special-deviance-loop-left-preserved-goal
+special-deviance-loop-left-preserved known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.sum it.part it.odd) (peel (specs.deviance_from known.times-square.result) (specs.deviance_next known.times-square.result) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.deviance_from known.times-square.result n it.sum it.part it.odd) out in
+  grind (auto, step, same, none)
+
+pub special-deviance-returns : needs.special-deviance-returns-goal
+special-deviance-returns known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.sum it.part it.odd) (peel (specs.deviance_from known.times-square.result) (specs.deviance_next known.times-square.result) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.deviance_from known.times-square.result n it.sum it.part it.odd) out in
+  grind (auto, step, same, none)
+
+pub special-gamma_sum-loop-left-init : needs.special-gamma_sum-loop-left-init-goal
+unfolding gamma_sum parts
+special-gamma_sum-loop-left-init known =
+  grind auto
+
+pub special-gamma_sum-loop-left-preserved : needs.special-gamma_sum-loop-left-preserved-goal
+unfolding gamma_sum_from
+special-gamma_sum-loop-left-preserved known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.sum it.part it.under) (peel (specs.gamma_sum_from known.args.x) (specs.gamma_sum_next known.args.x) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.gamma_sum_from known.args.x n it.sum it.part it.under) out in
+  grind (auto, step, same, none)
+
+pub special-gamma_sum-returns : needs.special-gamma_sum-returns-goal
+unfolding gamma_sum_from
+special-gamma_sum-returns known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.sum it.part it.under) (peel (specs.gamma_sum_from known.args.x) (specs.gamma_sum_next known.args.x) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.gamma_sum_from known.args.x n it.sum it.part it.under) out in
+  grind (auto, step, same, none)
+
+pub special-gamma_fraction-loop-left-init : needs.special-gamma_fraction-loop-left-init-goal
+unfolding gamma_fraction parts
+special-gamma_fraction-loop-left-init known =
+  grind auto
+
+pub special-gamma_fraction-loop-left-preserved : needs.special-gamma_fraction-loop-left-preserved-goal
+unfolding gamma_fraction_from
+special-gamma_fraction-loop-left-preserved known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.base it.upper it.lower it.value it.i) (peel (specs.gamma_fraction_from known.args.a) (specs.gamma_fraction_next known.args.a) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.gamma_fraction_from known.args.a n it.base it.upper it.lower it.value it.i) out in
+  grind (auto, step, same, none)
+
+pub special-gamma_fraction-returns : needs.special-gamma_fraction-returns-goal
+unfolding gamma_fraction_from
+special-gamma_fraction-returns known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.base it.upper it.lower it.value it.i) (peel (specs.gamma_fraction_from known.args.a) (specs.gamma_fraction_next known.args.a) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.gamma_fraction_from known.args.a n it.base it.upper it.lower it.value it.i) out in
+  grind (auto, step, same, none)
+
+pub special-beta_fraction-loop-left-init : needs.special-beta_fraction-loop-left-init-goal
+unfolding beta_fraction parts
+special-beta_fraction-loop-left-init known =
+  grind auto
+
+pub special-beta_fraction-loop-left-preserved : needs.special-beta_fraction-loop-left-preserved-goal
+unfolding beta_fraction_from
+special-beta_fraction-loop-left-preserved known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.upper it.lower it.value it.m) (peel (specs.beta_fraction_from known.args.a known.args.b known.args.x) (specs.beta_fraction_next known.args.a known.args.b known.args.x) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.beta_fraction_from known.args.a known.args.b known.args.x n it.upper it.lower it.value it.m) out in
+  grind (auto, step, same, none)
+
+pub special-beta_fraction-returns : needs.special-beta_fraction-returns-goal
+unfolding beta_fraction_from
+special-beta_fraction-returns known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.upper it.lower it.value it.m) (peel (specs.beta_fraction_from known.args.a known.args.b known.args.x) (specs.beta_fraction_next known.args.a known.args.b known.args.x) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.beta_fraction_from known.args.a known.args.b known.args.x n it.upper it.lower it.value it.m) out in
+  grind (auto, step, same, none)
+
+pub special-poisson_mass-returns-then-x-eq0 : needs.special-poisson_mass-returns-then-x-eq0-goal
+unfolding poisson_mass
+special-poisson_mass-returns-then-x-eq0 known =
+  grind auto
+
+pub special-poisson_mass-returns-else-m-gt0 : needs.special-poisson_mass-returns-else-m-gt0-goal
+unfolding poisson_mass
+special-poisson_mass-returns-else-m-gt0 known =
+  grind auto
+
+pub special-poisson_mass-returns : needs.special-poisson_mass-returns-goal
+unfolding poisson_mass
+special-poisson_mass-returns known =
+  grind auto
+
+pub special-binomial_mass-returns-else-p-gt0 : needs.special-binomial_mass-returns-else-p-gt0-goal
+unfolding binomial_mass
+special-binomial_mass-returns-else-p-gt0 known =
+  grind auto
+
+pub special-binomial_mass-returns : needs.special-binomial_mass-returns-goal
+unfolding binomial_mass
+special-binomial_mass-returns known =
+  grind auto
+
+pub special-gamma_parts-returns-then-not-x-gt0 : needs.special-gamma_parts-returns-then-not-x-gt0-goal
+unfolding gamma_parts
+special-gamma_parts-returns-then-not-x-gt0 known =
+  grind auto
+
+pub special-gamma_parts-returns-then-not-x-lt : needs.special-gamma_parts-returns-then-not-x-lt-goal
+unfolding gamma_parts
+special-gamma_parts-returns-then-not-x-lt known =
+  grind auto
+
+pub special-gamma_parts-returns-then-x-plus : needs.special-gamma_parts-returns-then-x-plus-goal
+unfolding gamma_parts
+special-gamma_parts-returns-then-x-plus known =
+  grind auto
+
+pub special-gamma_parts-returns : needs.special-gamma_parts-returns-goal
+unfolding gamma_parts
+special-gamma_parts-returns known =
+  grind auto
+
+pub special-beta_parts-returns-then-not-x-gt0 : needs.special-beta_parts-returns-then-not-x-gt0-goal
+unfolding beta_parts
+special-beta_parts-returns-then-not-x-gt0 known =
+  grind auto
+
+pub special-beta_parts-returns-then-not-y-gt0 : needs.special-beta_parts-returns-then-not-y-gt0-goal
+unfolding beta_parts
+special-beta_parts-returns-then-not-y-gt0 known =
+  grind auto
+
+pub special-beta_parts-returns-then-x-over : needs.special-beta_parts-returns-then-x-over-goal
+unfolding beta_parts
+special-beta_parts-returns-then-x-over known =
+  grind auto
+
+pub special-beta_parts-returns : needs.special-beta_parts-returns-goal
+unfolding beta_parts
+special-beta_parts-returns known =
+  grind auto
+
+pub special-ln_ratio-returns : needs.special-ln_ratio-returns-goal
+unfolding ln_ratio
+special-ln_ratio-returns known =
+  grind auto

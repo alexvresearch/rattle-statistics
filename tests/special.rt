@@ -1,0 +1,71 @@
+//! The special functions against exact values from `reference.py`.
+
+mod reference;
+
+use statistics::{Error, beta_regularized, erf, erfc, gamma_regularized, ln_gamma};
+
+/// How far a value is off, as a part of the exact one.
+fn off(value: f64, exact: f64) -> f64 {
+    if value == exact { return 0.0; }
+    if exact == 0.0 { return if value.abs() < 1e-94 { 0.0 } else { 1.0 }; }
+    ((value - exact) / exact).abs()
+}
+
+fn main() {
+    let mut worst = 0.0f64;
+    for &(a, x, low, high) in reference::GAMMA {
+        let (l, h) = gamma_regularized(a, x).unwrap();
+        let error = off(l, low).max(off(h, high));
+        if error > 1e-12 { println!("gamma {a} {x}: {l:e} {h:e} for {low:e} {high:e}, off {error:e}"); }
+        worst = worst.max(error);
+    }
+    println!("gamma: at most {worst:e} off");
+    assert!(worst < 1e-12);
+    worst = 0.0;
+    for &(a, b, x, low, high) in reference::BETA {
+        let (l, h) = beta_regularized(a, b, x).unwrap();
+        let error = off(l, low).max(off(h, high));
+        if error > 1e-12 { println!("beta {a} {b} {x}: {l:e} {h:e} for {low:e} {high:e}, off {error:e}"); }
+        worst = worst.max(error);
+    }
+    println!("beta: at most {worst:e} off");
+    assert!(worst < 1e-12);
+    worst = 0.0;
+    for &(x, exact) in reference::LN_GAMMA {
+        let value = ln_gamma(x).unwrap();
+        let error = off(value, exact);
+        if error > 1e-14 { println!("ln_gamma {x}: {value:e} for {exact:e}, off {error:e}"); }
+        worst = worst.max(error);
+    }
+    println!("ln_gamma: at most {worst:e} off");
+    for (x, exact) in [(0.01, 0.988716584444150383), (0.3, 0.671373240540872584), (1.0, 0.157299207050285131), (5.0, 1.53745979442803485e-12), (10.0, 2.08848758376254476e-45), (26.0, 5.66319240885614351e-296)] {
+        assert!(off(erfc(x), exact) < 1e-13 && off(erf(x), 1.0 - exact) < 1e-13);
+        assert!(off(erfc(-x), 2.0 - exact) < 1e-15 && erf(-x) == -erf(x));
+    }
+    assert!(off(erf(0.99e-8), 1.11709537542455717e-8) < 1e-15 && off(erf(1.01e-8), 1.13966295876646740e-8) < 1e-15);
+    assert!(erf(0.0) == 0.0 && erfc(0.0) == 1.0 && erf(1e200) == 1.0 && erfc(f64::INFINITY) == 0.0 && erf(f64::NAN).is_nan() && erfc(f64::NAN).is_nan());
+    assert!(worst < 1e-14);
+    // Shapes and places at the ends of what is allowed.
+    for a in [1e-300, 1e-10, 0.5, 1.0, 1e4, 1e9] {
+        for x in [0.0, 1e-320, 1e-300, 1e-10, 0.5, 1.0, 1e4, 0.9999e9, 1e9, 1.0001e9, 1e300, f64::MAX, f64::INFINITY] {
+            let (l, h) = gamma_regularized(a, x).unwrap();
+            assert!(l >= 0.0 && l <= 1.0 && h >= 0.0 && h <= 1.0 && (l + h - 1.0).abs() < 1e-15, "{a:e} {x:e} {l:e} {h:e}");
+        }
+        for b in [1e-300, 1e-10, 0.5, 1.0, 1e4, 1e9] {
+            for x in [0.0, 1e-320, 1e-300, 1e-10, 1e-5, 0.49999, 0.5, 0.50001, 0.999, 1.0] {
+                let (l, h) = beta_regularized(a, b, x).unwrap();
+                assert!(l >= 0.0 && l <= 1.0 && h >= 0.0 && h <= 1.0 && (l + h - 1.0).abs() < 1e-15, "{a:e} {b:e} {x:e} {l:e} {h:e}");
+            }
+        }
+    }
+    let near = |value: f64, exact: f64| { assert!(off(value, exact) < 1e-11, "{value:e} for {exact:e}"); };
+    near(gamma_regularized(1.0, 1e-320).unwrap().0, 1e-320);
+    near(gamma_regularized(0.01, 1e-310).unwrap().0, 7.988610914343966e-4);
+    for x in [5e-324, 1e306, f64::MAX, f64::INFINITY] { assert_eq!(ln_gamma(x), Err(Error::Overflow)); }
+    for x in [0.0, -1.0, f64::NAN] { assert_eq!(ln_gamma(x), Err(Error::InvalidParameter)); }
+    for (a, x) in [(0.0, 1.0), (1.1e9, 1.0), (f64::NAN, 1.0), (1.0, -1.0), (1.0, f64::NAN)] {
+        assert_eq!(gamma_regularized(a, x), Err(Error::InvalidParameter));
+        assert_eq!(beta_regularized(a, 1.0, x), Err(Error::InvalidParameter));
+        assert_eq!(beta_regularized(1.0, a, x), Err(Error::InvalidParameter));
+    }
+}

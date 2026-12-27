@@ -1,5 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget, ◌≡◌, length
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.given {𝓁} as goal
+use Rattle.statistics.specs as specs
 
 from Rattle.statistics.crate.given use all_finite-given, resample_mean-given, resample_means-given
 from Rattle.statistics.specs use all_finite as finite_list, drawn, empty, resample_means as means
@@ -52,4 +54,36 @@ left_weights = record {
     loop-i = λ now. now.i ≤ now.law.trials ×
         remaining now.law now.lo now.hi now.i now.term now.selected now.total
             ≡ weights now.law now.start now.lo now.hi;
+}
+
+-- ---- Special functions
+
+abbrev pub special-stirling : goal.special-stirling-given {0}
+special-stirling = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.stirling_from now.left now.sum now.at ≡ specs.stirling now.x;
+}
+
+abbrev pub special-deviance : goal.special-deviance-given {0}
+special-deviance = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.deviance_from now.square now.left now.sum now.part now.odd ≡ specs.deviance now.x now.m;
+}
+
+abbrev pub special-gamma_sum : goal.special-gamma_sum-given {0}
+special-gamma_sum = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.gamma_sum_from now.x now.left now.sum now.part now.under ≡ specs.gamma_sum now.a now.x;
+}
+
+abbrev pub special-gamma_fraction : goal.special-gamma_fraction-given {0}
+special-gamma_fraction = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.gamma_fraction_from now.a now.left now.base now.upper now.lower now.value now.i ≡ specs.gamma_fraction now.a now.x;
+}
+
+abbrev pub special-beta_fraction : goal.special-beta_fraction-given {0}
+special-beta_fraction = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.beta_fraction_from now.a now.b now.x now.left now.upper now.lower now.value now.m ≡ specs.beta_fraction now.a now.b now.x;
 }

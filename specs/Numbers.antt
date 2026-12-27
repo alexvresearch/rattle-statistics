@@ -1,0 +1,39 @@
+-- The 64-bit operations. Each rounds once, and every NaN becomes one NaN.
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Numbers.F64 use sqrt
+from RattleGenerated.Prelude use pos
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use Float, binary64, canonicalize
+use Rattle.core.specs.Numbers.Elementary.Models.Exp as exp_model
+use Rattle.core.specs.Numbers.Elementary.Models.Log as log_model
+
+abbrev pub number : Float → Float
+number = canonicalize
+
+abbrev pub whole : ℕ → Float
+whole n = of_int binary64 (pos n)
+
+unfoldable pub sum_of : Float → Float → Float
+sum_of a b = add binary64 (number a) (number b)
+
+unfoldable pub gap_of : Float → Float → Float
+gap_of a b = sub binary64 (number a) (number b)
+
+unfoldable pub product_of : Float → Float → Float
+product_of a b = mul binary64 (number a) (number b)
+
+unfoldable pub ratio_of : Float → Float → Float
+ratio_of a b = div binary64 (number a) (number b)
+
+unfoldable pub root_of : Float → Float
+root_of value = sqrt (number value)
+
+unfoldable pub exp_of : Float → Float
+exp_of value = number (exp_model.exp64 value)
+
+unfoldable pub ln_of : Float → Float
+ln_of value = number (log_model.ln64 value)
+
+unfoldable pub ln_1p_of : Float → Float
+ln_1p_of value = number (log_model.ln_1p value)

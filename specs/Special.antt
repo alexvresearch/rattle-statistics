@@ -1,0 +1,231 @@
+-- The gamma and beta functions, step by step. A long number is the bits of
+-- the float that the comment above it or the code names.
+from Prim.Native.Nat use ℕ, suc, zero
+from Rattle.statistics.specs.Numbers use exp_of, gap_of, ln_1p_of, ln_of, number, product_of, ratio_of, root_of, sum_of, whole
+from Rattle.statistics.types use Error
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use eq, le, lt
+from RattleIeee.Float use Float, binary64, canonical_nan, inf, is_nan
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+
+abbrev n0 : Float
+n0 = (of_bits binary64 0)
+
+abbrev n1 : Float
+n1 = (of_bits binary64 4607182418800017408)
+
+abbrev n2 : Float
+n2 = (of_bits binary64 4611686018427387904)
+
+abbrev half : Float
+half = (of_bits binary64 4602678819172646912)
+
+unfoldable pub parts : ℕ
+parts = 2000000
+
+-- ---- Stirling's formula
+
+unfoldable pub stirling_series : Float → Float
+stirling_series x =
+  let r = ratio_of n1 (product_of x x) in
+  let e = gap_of (ratio_of n1 (of_bits binary64 4652939694701543424)) (product_of r (ratio_of (of_bits binary64 4649289316097327104) (of_bits binary64 4689934550124462080))) in
+  let d = gap_of (ratio_of n1 (of_bits binary64 4655103533585006592)) (product_of r e) in
+  let c = gap_of (ratio_of n1 (of_bits binary64 4653256354050342912)) (product_of r d) in
+  let b = gap_of (ratio_of n1 (of_bits binary64 4645040803167600640)) (product_of r c) in
+  ratio_of (gap_of (ratio_of n1 (of_bits binary64 4622945017495814144)) (product_of r b)) x
+
+-- Go up to 16 first, at most so many steps.
+abbrev pub stirling_next : (Float → Float → Float) → Float → Float → Float
+stirling_next go sum at =
+  cond (lt at (of_bits binary64 4625196817309499392))
+    (go (sum_of sum (gap_of (product_of (sum_of at half) (ln_1p_of (ratio_of n1 at))) n1)) (sum_of at n1))
+    (sum_of sum (stirling_series at))
+
+abbrev pub stirling_from : ℕ → Float → Float → Float
+stirling_from zero = λ sum at. sum_of sum (stirling_series at)
+stirling_from (suc left) = stirling_next (stirling_from left)
+
+unfoldable pub stirling : Float → Float
+stirling x = stirling_from 16 n0 x
+
+abbrev pub Going : Type 0
+Going = Float → Float → Float → Float
+
+unfoldable pub ln_ratio : Float → Float → Float
+ln_ratio x m =
+  let ratio = ratio_of x m in
+  cond (lt (of_bits binary64 118622047889322841) ratio && lt ratio (inf false)) (ln_of ratio) (gap_of (ln_of x) (ln_of m))
+
+abbrev pub deviance_next : Float → Going → Going
+deviance_next square go sum part odd =
+  let more = product_of part square in
+  let next = sum_of sum (ratio_of more odd) in
+  cond (eq next sum) sum (go next more (sum_of odd n2))
+
+abbrev pub deviance_from : Float → ℕ → Going
+deviance_from square zero = λ sum part odd. sum
+deviance_from square (suc left) = deviance_next square (deviance_from square left)
+
+unfoldable pub deviance : Float → Float → Float
+deviance x m =
+  let apart = gap_of x m in
+  let both = sum_of x m in
+  let v = ratio_of apart both in
+  cond (eq x n0) m
+    (cond (lt (abs apart) (product_of (of_bits binary64 4591870180066957722) both))
+      (deviance_from (product_of v v) 20 (product_of apart v) (product_of (product_of n2 x) v) (of_bits binary64 4613937818241073152))
+      (gap_of (product_of x (ln_ratio x m)) apart))
+
+-- Two pi.
+abbrev turn : Float
+turn = (of_bits binary64 4618760256179416344)
+
+unfoldable pub poisson_mass : Float → Float → Float
+poisson_mass x m =
+  cond (eq x n0) (exp_of (gap_of n0 m))
+    (cond (lt n0 m && lt m (inf false))
+      (ratio_of (exp_of (gap_of (gap_of n0 (stirling x)) (deviance x m))) (root_of (product_of turn x)))
+      n0)
+
+unfoldable pub binomial_mass : Float → Float → Float → Float → Float
+binomial_mass a b p q =
+  let n = sum_of a b in
+  let shape = gap_of (gap_of (stirling n) (stirling a)) (stirling b) in
+  let power = exp_of (gap_of (gap_of shape (deviance a (product_of n p))) (deviance b (product_of n q))) in
+  cond (lt n0 p && lt n0 q) (product_of power (root_of (ratio_of (ratio_of n (product_of turn a)) b))) n0
+
+-- ---- The gamma function
+
+abbrev pub gamma_sum_next : Float → Going → Going
+gamma_sum_next x go sum part under =
+  let deeper = sum_of under n1 in
+  let more = ratio_of (product_of part x) deeper in
+  let next = sum_of sum more in
+  cond (eq next sum) sum (go next more deeper)
+
+unfoldable pub gamma_sum_from : Float → ℕ → Going
+gamma_sum_from x zero = λ sum part under. sum
+gamma_sum_from x (suc left) = gamma_sum_next x (gamma_sum_from x left)
+
+unfoldable pub gamma_sum : Float → Float → Float
+gamma_sum a x = gamma_sum_from x parts n1 n1 a
+
+abbrev pub apart_from_zero : Float → Float
+apart_from_zero value = cond (lt (abs value) (of_bits binary64 118622047889322841)) (of_bits binary64 118622047889322841) value
+
+abbrev pub is_settled : Float → Bool
+is_settled factor = le (abs (gap_of factor n1)) (of_bits binary64 4382569440205035030)
+
+-- Lentz's way through a fraction: `upper` and `lower` are its last two ratios.
+abbrev pub Dividing : Type 0
+Dividing = Float → Float → Float → Float → Float → Float
+
+abbrev pub gamma_fraction_next : Float → Dividing → Dividing
+gamma_fraction_next a go base upper lower value i =
+  let top = product_of i (gap_of a i) in
+  let next = sum_of base n2 in
+  let down = ratio_of n1 (apart_from_zero (sum_of (product_of top lower) next)) in
+  let up = apart_from_zero (sum_of next (ratio_of top upper)) in
+  let factor = product_of up down in
+  cond (is_settled factor) (product_of value factor)
+    (go next up down (product_of value factor) (sum_of i n1))
+
+unfoldable pub gamma_fraction_from : Float → ℕ → Dividing
+gamma_fraction_from a zero = λ base upper lower value i. value
+gamma_fraction_from a (suc left) = gamma_fraction_next a (gamma_fraction_from a left)
+
+unfoldable pub gamma_fraction : Float → Float → Float
+gamma_fraction a x =
+  let base = gap_of (sum_of x n1) a in
+  let lower = ratio_of n1 (apart_from_zero base) in
+  gamma_fraction_from a parts base (of_bits binary64 9094988921128908188) lower lower n1
+
+abbrev pub share : Float → Float
+share value = cond (lt n1 value) n1 value
+
+abbrev lower_first : Float → Float × Float
+lower_first part = (part, gap_of n1 part)
+
+abbrev upper_first : Float → Float × Float
+upper_first part = (gap_of n1 part, part)
+
+unfoldable pub gamma_parts : Float → Float → Float × Float
+gamma_parts a x =
+  let mass = poisson_mass a x in
+  cond (lt n0 x)
+    (cond (lt x (inf false))
+      (cond (lt x (sum_of a n1)) (lower_first (share (product_of mass (gamma_sum a x))))
+        (upper_first (share (product_of (product_of a mass) (gamma_fraction a x)))))
+      (n1, n0))
+    (n0, n1)
+
+-- ---- The beta function
+
+abbrev pub Crossing : Type 0
+Crossing = Float → Float → Float → Float → Float
+
+abbrev pub beta_fraction_next : Float → Float → Float → Crossing → Crossing
+beta_fraction_next a b x go upper lower value m =
+  let far = sum_of a (product_of n2 m) in
+  let even = ratio_of (product_of (product_of m (gap_of b m)) x) (product_of (gap_of far n1) far) in
+  let down = ratio_of n1 (apart_from_zero (sum_of n1 (product_of even lower))) in
+  let up = apart_from_zero (sum_of n1 (ratio_of even upper)) in
+  let odd = ratio_of (product_of (product_of (gap_of n0 (sum_of a m)) (sum_of (sum_of a b) m)) x) (product_of far (sum_of far n1)) in
+  let lower2 = ratio_of n1 (apart_from_zero (sum_of n1 (product_of odd down))) in
+  let upper2 = apart_from_zero (sum_of n1 (ratio_of odd up)) in
+  let factor = product_of upper2 lower2 in
+  let next = product_of (product_of value (product_of up down)) factor in
+  cond (is_settled factor) next (go upper2 lower2 next (sum_of m n1))
+
+unfoldable pub beta_fraction_from : Float → Float → Float → ℕ → Crossing
+beta_fraction_from a b x zero = λ upper lower value m. value
+beta_fraction_from a b x (suc left) = beta_fraction_next a b x (beta_fraction_from a b x left)
+
+unfoldable pub beta_fraction : Float → Float → Float → Float
+beta_fraction a b x =
+  let lower = ratio_of n1 (apart_from_zero (gap_of n1 (ratio_of (product_of (sum_of a b) x) (sum_of a n1)))) in
+  beta_fraction_from a b x parts n1 lower lower n1
+
+unfoldable pub beta_parts : Float → Float → Float → Float → Float × Float
+beta_parts a b x y =
+  let both = sum_of a b in
+  let mass = ratio_of (binomial_mass a b x y) both in
+  cond (lt n0 x)
+    (cond (lt n0 y)
+      (cond (lt x (ratio_of (sum_of a n1) (sum_of both n2)))
+        (lower_first (share (product_of (product_of mass b) (beta_fraction a b x))))
+        (upper_first (share (product_of (product_of mass a) (beta_fraction b a y)))))
+      (n1, n0))
+    (n0, n1)
+
+-- ---- What callers see
+
+abbrev pub is_shape : Float → Bool
+is_shape value = lt n0 value && le value (of_bits binary64 4741671816366391296)
+
+abbrev pub ln_gamma : Float → Result Float Error
+ln_gamma x =
+  let near = sum_of (gap_of (product_of (gap_of x half) (ln_of x)) x) (of_bits binary64 4606452282016710325) in
+  let value = sum_of near (stirling x) in
+  cond (lt n0 x) (cond (is_finite value) (Ok value) (Err Error.Overflow)) (Err Error.InvalidParameter)
+
+abbrev pub erf : Float → Float
+erf x =
+  let part = (gamma_parts half (product_of x x)).0 in
+  cond (is_nan x) canonical_nan
+    (cond (lt (abs x) (of_bits binary64 4487126258331716666)) (product_of x (of_bits binary64 4607760587169110893)) (cond (lt x n0) (gap_of n0 part) part))
+
+abbrev pub erfc : Float → Float
+erfc x =
+  let both = gamma_parts half (product_of x x) in
+  cond (is_nan x) canonical_nan (cond (lt x n0) (sum_of n1 both.0) both.1)
+
+abbrev pub gamma_regularized : Float → Float → Result (Float × Float) Error
+gamma_regularized shape x = cond (is_shape shape && le n0 x) (Ok (gamma_parts shape x)) (Err Error.InvalidParameter)
+
+abbrev pub beta_regularized : Float → Float → Float → Result (Float × Float) Error
+beta_regularized a b x =
+  cond (is_shape a && is_shape b && le n0 x && le x n1) (Ok (beta_parts a b x (gap_of n1 x))) (Err Error.InvalidParameter)

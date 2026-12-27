@@ -2,8 +2,13 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod number;
+mod special;
+
 use std::num::MaybeNan;
 use std::num::casts::FloatCast;
+
+pub use special::{beta_regularized, erf, erfc, gamma_regularized, ln_gamma};
 
 ghost { from std.Path use ◌≡◌ };
 ghost { from Prim.Native.Nat use ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌ };
@@ -20,6 +25,8 @@ pub enum Error {
     Overflow,
     /// A probability has a zero denominator or lies outside the allowed range.
     InvalidProbability,
+    /// A parameter lies outside the allowed range.
+    InvalidParameter,
     /// A resample must have one draw for each observation and at least one draw.
     InvalidResampleSize,
     /// A zero-based draw is outside the original sample.

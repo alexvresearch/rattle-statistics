@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 compile() {
     test -f "$1" || { echo "missing file $1" >&2; exit 2; }
-    COPYFILE_DISABLE=1 tar -cf - src "$1" |
+    COPYFILE_DISABLE=1 tar -cf - src tests "$1" |
         with_rattle sh -ec '
             tar --no-same-owner --warning=no-unknown-keyword -xf -
             main=$1
