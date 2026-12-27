@@ -1,0 +1,137 @@
+-- Distributions of counts.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌^◌
+from Rattle.statistics.specs.Numbers use exp_of, gap_of, ln_of, product_of, ratio_of, sum_of, whole
+from Rattle.statistics.specs.Randoms use Random, inside_from
+from Rattle.statistics.specs.Special use beta_parts, binomial_mass, gamma_parts, is_shape, poisson_mass
+from Rattle.statistics.types use Error, counts-Counts, counts-Law
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use eq, le, lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, ◌&&◌, ◌||◌
+
+abbrev Law : Type 0
+Law = counts-Law
+
+abbrev n0 : Float
+n0 = (of_bits binary64 0)
+
+abbrev n1 : Float
+n1 = (of_bits binary64 4607182418800017408)
+
+abbrev pub poisson : Float → Result counts-Counts Error
+poisson mean = cond (is_shape mean) (Ok (record { law = counts-Law.Poisson mean; })) (Err Error.InvalidParameter)
+
+abbrev pub negative_binomial : Float → Float → Result counts-Counts Error
+negative_binomial r p =
+  cond ((is_shape r && lt n0 p && le p n1) && le (ratio_of (product_of r (gap_of n1 p)) p) (of_bits binary64 4741671816366391296))
+    (Ok (record { law = counts-Law.Failures r p; }))
+    (Err Error.InvalidParameter)
+
+abbrev pub hypergeometric : ℕ → ℕ → ℕ → Result counts-Counts Error
+hypergeometric population marked drawn =
+  cond (ltb 4294967295 population || ltb population marked || ltb population drawn)
+    (Err Error.InvalidParameter)
+    (Ok (record { law = counts-Law.Marked population marked drawn; }))
+
+unfoldable pub failures_mass : Float → Float → ℕ → Float
+failures_mass r p count =
+  let k = whole count in
+  cond (eqb count 0) (exp_of (product_of r (ln_of p))) (product_of (ratio_of r (sum_of r k)) (binomial_mass r k p (gap_of n1 p)))
+
+-- x successes in so many trials.
+unfoldable pub chance : Float → Float → Float → Float → Float
+chance x size p q =
+  cond (eq x n0) (exp_of (product_of size (ln_of q)))
+    (cond (eq x size) (exp_of (product_of size (ln_of p))) (binomial_mass x (gap_of size x) p q))
+
+unfoldable pub marked_mass : ℕ → ℕ → ℕ → ℕ → Float
+marked_mass all marked drawn count =
+  let p = ratio_of (whole drawn) (whole all) in
+  let q = ratio_of (gap_of (whole all) (whole drawn)) (whole all) in
+  let among = chance (whole count) (whole marked) p q in
+  let beside = chance (gap_of (whole drawn) (whole count)) (gap_of (whole all) (whole marked)) p q in
+  cond (ltb marked count || ltb drawn count || ltb (all - marked) (drawn - count)) n0
+    (cond (eqb drawn 0 || leb all drawn) n1 (ratio_of (product_of among beside) (chance (whole drawn) (whole all) p q)))
+
+abbrev pub Summing : Type 0
+Summing = Float → Float → Float → Float
+
+abbrev pub marked_sum_next : Float → Float → Float → Bool → Summing → Summing
+marked_sum_next marked drawn free up go sum part i =
+  let low = cond up i (gap_of i n1) in
+  let more = product_of (gap_of marked low) (gap_of drawn low) in
+  let fewer = product_of (sum_of low n1) (sum_of (sum_of free low) n1) in
+  let then = product_of part (cond up (ratio_of more fewer) (ratio_of fewer more)) in
+  let next = sum_of sum then in
+  cond (eq next sum) sum (go next then (cond up (sum_of i n1) low))
+
+unfoldable pub marked_sum_from : Float → Float → Float → Bool → ℕ → Summing
+marked_sum_from marked drawn free up zero = λ sum part i. sum
+marked_sum_from marked drawn free up (suc left) = marked_sum_next marked drawn free up (marked_sum_from marked drawn free up left)
+
+unfoldable pub tries : ℕ
+tries = 2000000
+
+unfoldable pub marked_sum : Float → Float → Float → Float → Float → Bool → Float
+marked_sum first count marked drawn free up = marked_sum_from marked drawn free up tries first first count
+
+unfoldable pub marked_tails : ℕ → ℕ → ℕ → ℕ → Float × Float
+marked_tails all marked drawn count =
+  let n = whole drawn in
+  let m = whole marked in
+  let k = whole count in
+  let free = gap_of (gap_of (whole all) m) n in
+  let below = marked_sum (marked_mass all marked drawn count) k m n free Bool.false in
+  let above = marked_sum (marked_mass all marked drawn (count + 1)) (sum_of k n1) m n free Bool.true in
+  cond (leb marked count || leb drawn count) (n1, n0)
+    (cond (lt k (product_of n (ratio_of m (whole all)))) (below, gap_of n1 below) (gap_of n1 above, above))
+
+abbrev pub count_mass : Law → ℕ → Float
+count_mass (counts-Law.Poisson mean) count = poisson_mass (whole count) mean
+count_mass (counts-Law.Failures r p) count = failures_mass r p count
+count_mass (counts-Law.Marked all marked drawn) count = marked_mass all marked drawn count
+
+-- At most this count, and more than it.
+unfoldable pub count_tails : Law → ℕ → Float × Float
+count_tails (counts-Law.Poisson mean) count =
+  let parts = gamma_parts (sum_of (whole count) n1) mean in
+  (parts.1, parts.0)
+count_tails (counts-Law.Failures r p) count = beta_parts r (sum_of (whole count) n1) p (gap_of n1 p)
+count_tails (counts-Law.Marked all marked drawn) count = marked_tails all marked drawn count
+
+abbrev pub count_least : Law → ℕ → Float
+count_least law zero = n1
+count_least law (suc before) = (count_tails law before).1
+
+-- The answer is one of the 2 ^ left counts from `low` on.
+abbrev pub count_search : Law → Float → ℕ → ℕ → ℕ
+count_search law probability zero low = low
+count_search law probability (suc left) low =
+  count_search law probability left
+    (cond (lt (count_tails law (low + (2 ^ left - 1))).0 probability) (low + 2 ^ left) low)
+
+abbrev pub count_quantile : Law → Float → Result ℕ Error
+count_quantile law probability =
+  cond (le n0 probability && lt probability n1) (Ok (count_search law probability 40 0)) (Err Error.InvalidProbability)
+
+abbrev pub count_mean : Law → Float
+count_mean (counts-Law.Poisson mean) = mean
+count_mean (counts-Law.Failures r p) = ratio_of (product_of r (gap_of n1 p)) p
+count_mean (counts-Law.Marked all marked drawn) =
+  cond (eqb all 0) n0 (product_of (whole drawn) (ratio_of (whole marked) (whole all)))
+
+abbrev pub count_variance : Law → Float
+count_variance (counts-Law.Poisson mean) = mean
+count_variance (counts-Law.Failures r p) = ratio_of (ratio_of (product_of r (gap_of n1 p)) p) p
+count_variance (counts-Law.Marked all marked drawn) =
+  let n = whole all in
+  let part = product_of (ratio_of (whole marked) n) (ratio_of (gap_of n (whole marked)) n) in
+  cond (leb all 1) n0
+    (product_of (product_of (whole drawn) part) (ratio_of (gap_of n (whole drawn)) (gap_of n n1)))
+
+abbrev pub count_draw : Law → Random → ℕ × Random
+count_draw law r =
+  let u = inside_from r in
+  (count_search law u.0 40 0, u.1)

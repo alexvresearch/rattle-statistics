@@ -1,0 +1,153 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Counting {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+use Rattle.statistics.specs as specs
+from Rattle.statistics.specs.Counting use chance, count_tails, failures_mass, marked_mass, marked_sum, marked_sum_from, marked_tails, tries
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.statistics.crate.proofs.Countdown use peel
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleIeee.Float use Float
+from Prim.Native.Nat use suc, zero, ◌≤◌, ◌-◌, ◌+◌, ◌^◌, ◌*◌, ◌%◌
+from std.Bool use cond
+from RattleIeee.Compare use lt
+from Rattle.statistics.types use counts-Law
+from std.Logic use inl, inr
+from std.Path use ap, ap₂, refl, sym, ◌≡◌, ◌∙◌
+
+the : (A : Type 0) → A → A
+the A a = a
+
+twice : (n : ℕ) → 2 ^ suc n ≡ 2 ^ n + 2 ^ n
+twice n = grind
+
+halved : (law : counts-Law) (p : Float) (left low : ℕ) → 0 < left
+  → specs.count_search law p left low
+    ≡ specs.count_search law p (left - 1)
+        (cond (lt (specs.count_tails law (low + (2 ^ (left - 1) - 1))).0 p) (low + 2 ^ (left - 1)) low)
+halved law p zero low more = absurd (omega only more)
+halved law p (suc n) low more =
+  ap (λ m. specs.count_search law p m (cond (lt (specs.count_tails law (low + (2 ^ m - 1))).0 p) (low + 2 ^ m) low))
+    (the (n ≡ suc n - 1) omega)
+
+doubled : (n : ℕ) → 0 < n → 2 ^ n ≡ 2 ^ (n - 1) + 2 ^ (n - 1)
+doubled zero more = absurd (omega only more)
+doubled (suc n) more = twice n ∙ ap (λ m. 2 ^ m + 2 ^ m) (the (n ≡ suc n - 1) omega)
+
+pub counts-impl-Counts-tails-returns : needs.counts-impl-Counts-tails-returns-goal
+unfolding count_tails
+counts-impl-Counts-tails-returns known =
+  grind auto
+
+half-is : (n m r low : ℕ) → 0 < n → m ≡ n - 1 → r ≡ (1 * 2 ^ m) % 2 ^ 64 → low + 2 ^ n ≤ 2 ^ 40 → r ≡ 2 ^ (n - 1)
+half-is n m r low more down is inside =
+  let two = doubled n more in
+  let same = ap (λ it. 2 ^ it) down in
+  omega only (two, same, is, inside)
+
+pub counts-impl-Counts-search-loop-left-preserved : needs.counts-impl-Counts-search-loop-left-preserved-goal
+counts-impl-Counts-search-loop-left-preserved known =
+  let it = known.loop-left in
+  let more = known.loop-left-test.is in
+  let law = known.args.self.now.law in
+  let few = it.invariant.0 in
+  let inside = it.invariant.1 in
+  let down = known.left.is in
+  let half = half-is it.left known.left.result known.half.result it.low more down known.half.is inside in
+  let two = doubled it.left more in
+  let size = ap (λ n. 2 ^ n) down in
+  let tails = ap (λ h. (specs.count_tails law (it.low + (h - 1))).0) half in
+  let seen = ap (λ t. t.0) known.tails.ensures.value ∙ tails in
+  let test = λ (n : ℕ). cond (lt (specs.count_tails law (it.low + (2 ^ (it.left - 1) - 1))).0 known.args.probability) (it.low + n) it.low in
+  let picked : known.if-tails-probability.low ≡ test (2 ^ (it.left - 1)) =
+    elim known.if-tails-probability.branch [
+      inl way ↦ grind only (way, half, seen)
+    | inr way ↦ grind only (way, half, seen)
+    ] in
+  let bound : known.if-tails-probability.low + 2 ^ known.left.result ≤ 2 ^ 40 =
+    elim known.if-tails-probability.branch [
+      inl way ↦ grind only (way, half, size, two, inside)
+    | inr way ↦ grind only (way, half, size, two, inside)
+    ] in
+  (omega only (few, down), bound,
+    ap₂ (λ n low. specs.count_search law known.args.probability n low) down picked
+      ∙ sym (halved law known.args.probability it.left it.low more) ∙ it.invariant.2)
+
+pub counts-failures_mass-returns-then-count-eq0 : needs.counts-failures_mass-returns-then-count-eq0-goal
+unfolding failures_mass
+counts-failures_mass-returns-then-count-eq0 known =
+  grind auto
+
+pub counts-failures_mass-returns : needs.counts-failures_mass-returns-goal
+unfolding failures_mass
+counts-failures_mass-returns known =
+  grind auto
+
+pub counts-chance-returns-then-x-eq0 : needs.counts-chance-returns-then-x-eq0-goal
+unfolding chance
+counts-chance-returns-then-x-eq0 known =
+  grind auto
+
+pub counts-chance-returns-then-x-size : needs.counts-chance-returns-then-x-size-goal
+unfolding chance
+counts-chance-returns-then-x-size known =
+  grind auto
+
+pub counts-chance-returns : needs.counts-chance-returns-goal
+unfolding chance
+counts-chance-returns known =
+  grind auto
+
+pub counts-marked_mass-returns-then-drawn-saturating_sub : needs.counts-marked_mass-returns-then-drawn-saturating_sub-goal
+unfolding marked_mass
+counts-marked_mass-returns-then-drawn-saturating_sub known =
+  grind auto
+
+pub counts-marked_mass-returns-then-drawn-all : needs.counts-marked_mass-returns-then-drawn-all-goal
+unfolding marked_mass
+counts-marked_mass-returns-then-drawn-all known =
+  grind auto
+
+pub counts-marked_mass-returns : needs.counts-marked_mass-returns-goal
+unfolding marked_mass
+counts-marked_mass-returns known =
+  grind auto
+
+pub counts-marked_sum-loop-left-init : needs.counts-marked_sum-loop-left-init-goal
+unfolding marked_sum tries
+counts-marked_sum-loop-left-init known =
+  grind auto
+
+pub counts-marked_sum-loop-left-preserved : needs.counts-marked_sum-loop-left-preserved-goal
+unfolding marked_sum_from
+counts-marked_sum-loop-left-preserved known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.sum it.part it.i)
+    (peel (specs.marked_sum_from known.args.marked known.args.drawn known.args.free known.args.up) (specs.marked_sum_next known.args.marked known.args.drawn known.args.free known.args.up) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.marked_sum_from known.args.marked known.args.drawn known.args.free known.args.up n it.sum it.part it.i) out in
+  grind (auto, step, same, none)
+
+pub counts-marked_sum-returns : needs.counts-marked_sum-returns-goal
+unfolding marked_sum_from
+counts-marked_sum-returns known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.sum it.part it.i)
+    (peel (specs.marked_sum_from known.args.marked known.args.drawn known.args.free known.args.up) (specs.marked_sum_next known.args.marked known.args.drawn known.args.free known.args.up) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.marked_sum_from known.args.marked known.args.drawn known.args.free known.args.up n it.sum it.part it.i) out in
+  grind (auto, step, same, none)
+
+pub counts-marked_tails-returns-then-count-drawn : needs.counts-marked_tails-returns-then-count-drawn-goal
+unfolding marked_tails
+counts-marked_tails-returns-then-count-drawn known =
+  grind auto
+
+pub counts-marked_tails-returns-then-k-times : needs.counts-marked_tails-returns-then-k-times-goal
+unfolding marked_tails
+counts-marked_tails-returns-then-k-times known =
+  grind auto
+
+pub counts-marked_tails-returns : needs.counts-marked_tails-returns-goal
+unfolding marked_tails
+counts-marked_tails-returns known =
+  grind auto

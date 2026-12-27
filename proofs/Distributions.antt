@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod Distributions {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.statistics.crate.needs {𝓁} as needs
 use Rattle.statistics.specs as specs
-from Rattle.statistics.specs.Distributions use beta_density, beta_guess, bound, center, edge, fisher_density, fisher_tails, gamma_guess, grown_mean, grown_spread, guess, halfway, lower, mirrored, near_tail, normal_tail, part_of, place, power_spread, search, search_from, shape_density, shape_mean, shape_variance, slope, student_density, student_tail, tails, upper, value_at
+from Rattle.statistics.specs.Distributions use beta_density, beta_guess, bound, center, draw_from, edge, fisher_density, fisher_tails, gamma_guess, grown_mean, grown_spread, guess, halfway, lower, mirrored, near_tail, normal_tail, pair_from, part_of, place, place_from, power_spread, search, search_from, shape_density, shape_mean, shape_variance, slope, student_density, student_tail, tails, upper, value_at
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.statistics.crate.proofs.Countdown use peel_counted
 from Prim.Native.Nat use ℕ, ◌<◌
@@ -222,4 +222,24 @@ distribution-fisher_density-returns-then-not-z-gt0 known =
 pub distribution-fisher_density-returns : needs.distribution-fisher_density-returns-goal
 unfolding fisher_density
 distribution-fisher_density-returns known =
+  grind auto
+
+pub distribution-impl-Distribution-draw-returns : needs.distribution-impl-Distribution-draw-returns-goal
+unfolding draw_from
+distribution-impl-Distribution-draw-returns known =
+  grind auto
+
+pub distribution-pair-returns-then-y-gt0 : needs.distribution-pair-returns-then-y-gt0-goal
+unfolding pair_from
+distribution-pair-returns-then-y-gt0 known =
+  grind auto
+
+pub distribution-pair-returns : needs.distribution-pair-returns-goal
+unfolding pair_from
+distribution-pair-returns known =
+  grind auto
+
+pub distribution-impl-Shape-draw-returns : needs.distribution-impl-Shape-draw-returns-goal
+unfolding place_from
+distribution-impl-Shape-draw-returns known =
   grind auto

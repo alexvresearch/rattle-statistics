@@ -2,6 +2,7 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod counts;
 mod distribution;
 mod number;
 mod random;
@@ -10,6 +11,7 @@ mod special;
 use std::num::MaybeNan;
 use std::num::casts::FloatCast;
 
+pub use counts::Counts;
 pub use distribution::Distribution;
 pub use random::Random;
 pub use special::{beta_regularized, erf, erfc, gamma_regularized, ln_gamma};

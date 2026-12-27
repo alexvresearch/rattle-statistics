@@ -1,0 +1,112 @@
+//! Counts and random numbers against exact values worked out elsewhere, and
+//! drawn samples against the means and tails they should have.
+
+use statistics::{Counts, Distribution, Error, Moments, Random};
+
+fn off(value: f64, exact: f64) -> f64 {
+    if value == exact { 0.0 } else { ((value - exact) / exact).abs() }
+}
+
+fn check(name: &str, counts: Counts, k: u64, mass: f64, below: f64, above: f64) {
+    let error = off(counts.exactly(k), mass).max(off(counts.at_most(k), below)).max(off(counts.at_least(k + 1), above));
+    if error > 2e-12 {
+        println!("{name} at {k}: {:e} {:e} {:e} for {mass:e} {below:e} {above:e}", counts.exactly(k), counts.at_most(k), counts.at_least(k + 1));
+        panic!();
+    }
+}
+
+fn main() {
+    for (mean, k, mass, below, above) in [
+        (0.25, 0, 0.7788007830714049, 0.7788007830714049, 0.22119921692859512),
+        (0.25, 3, 0.00202812703924845, 0.999866630349486, 0.0001333696505140624),
+        (4.0, 4, 0.1953668148131646, 0.6288369351798735, 0.37116306482012645),
+        (100.0, 150, 6.511160468786342e-07, 0.9999987669055809, 1.2330944191600357e-06),
+        (100.0, 40, 4.559389991093687e-12, 7.519646690906752e-12, 0.9999999999924803),
+    ] {
+        check("poisson", Counts::poisson(mean).unwrap(), k, mass, below, above);
+    }
+    for (r, p, k, mass, below, above) in [
+        (1.0, 0.25, 0, 0.25, 0.25, 0.75),
+        (1.0, 0.25, 9, 0.01877117156982422, 0.9436864852905273, 0.056313514709472656),
+        (5.0, 0.5, 3, 0.13671875, 0.36328125, 0.63671875),
+        (40.0, 0.0625, 900, 7.69523870686169e-05, 0.9968093002945584, 0.003190699705441605),
+    ] {
+        check("negative binomial", Counts::negative_binomial(r, p).unwrap(), k, mass, below, above);
+    }
+    for (all, marked, drawn, k, mass, below, above) in [
+        (50, 5, 10, 3, 0.04417678264645358, 0.9959164794502445, 0.004083520549755517),
+        (1000, 300, 200, 75, 0.0025769432905017914, 0.9958348143472727, 0.004165185652727299),
+        (1000, 300, 200, 30, 3.089066533882281e-08, 4.65032273817785e-08, 0.9999999534967726),
+        (20, 7, 12, 7, 0.01021671826625387, 1.0, 0.0),
+        (4000, 2000, 300, 150, 0.047856888143770995, 0.5239284440718855, 0.4760715559281145),
+        (10, 4, 8, 2, 0.13333333333333333, 0.13333333333333333, 0.8666666666666667),
+    ] {
+        check("hypergeometric", Counts::hypergeometric(all, marked, drawn).unwrap(), k, mass, below, above);
+    }
+    println!("ok masses and tails of counts");
+
+    let laws = [
+        Counts::poisson(0.1).unwrap(), Counts::poisson(17.5).unwrap(), Counts::poisson(1e6).unwrap(), Counts::geometric(0.3).unwrap(), Counts::geometric(1.0).unwrap(),
+        Counts::negative_binomial(2.5, 0.01).unwrap(), Counts::hypergeometric(500, 60, 90).unwrap(), Counts::hypergeometric(9, 9, 4).unwrap(), Counts::hypergeometric(0, 0, 0).unwrap(),
+        Counts::hypergeometric(4294967295, 2000000000, 1000000).unwrap(),
+    ];
+    for law in laws {
+        for p in [0.0, 1e-9, 0.01, 0.3, 0.5, 0.9, 0.999999] {
+            let k = law.quantile(p).unwrap();
+            assert!(law.at_most(k) >= p && (k == 0 || law.at_most(k - 1) < p));
+        }
+        assert!(law.at_least(0) == 1.0);
+        for p in [1.0, -0.1, f64::NAN] { assert_eq!(law.quantile(p), Err(Error::InvalidProbability)); }
+        let mut random = Random::new(7);
+        let mut seen = Moments::new();
+        for _ in 0..4000 { seen = seen.push(law.draw(&mut random) as f64).unwrap(); }
+        let mean = seen.mean().unwrap().unwrap();
+        if (mean - law.mean()).abs() > 4.5 * (law.variance() / 4000.0).sqrt() { println!("{law:?} drew a mean of {mean}"); panic!(); }
+    }
+    for bad in [Counts::poisson(0.0), Counts::poisson(2e9), Counts::poisson(f64::NAN), Counts::geometric(0.0), Counts::geometric(1.1), Counts::geometric(1e-10), Counts::hypergeometric(5, 6, 1), Counts::hypergeometric(5, 1, 6), Counts::hypergeometric(1 << 33, 1, 1)] {
+        assert_eq!(bad, Err(Error::InvalidParameter));
+    }
+    println!("ok quantiles, draws and refusals of counts");
+
+    for (seed, first, fifth) in [(0, 5987356902031041503u64, 9136120204379184874u64), (42, 15021278609987233951, 14637574242682825331), (u64::MAX, 6254647548650071986, 12093889312535503841)] {
+        let mut random = Random::new(seed);
+        assert_eq!(random.next(), first);
+        for _ in 0..3 { random.next(); }
+        assert_eq!(random.next(), fifth);
+    }
+    let mut random = Random::new(1);
+    let mut seen = [0usize; 7];
+    for _ in 0..70000 { seen[random.below(7)] += 1; }
+    for count in seen { assert!(count > 9500 && count < 10500); }
+    assert_eq!(random.below(0), 0);
+    assert_eq!(random.below(1), 0);
+    for count in [0usize, 1, 2, 50] {
+        let mut order = random.permutation(count);
+        order.sort();
+        for (i, row) in order.iter().enumerate() { assert_eq!(i, *row); }
+        assert_eq!(order.len(), count);
+        assert_eq!(random.resample(count).len(), count);
+    }
+    assert!(random.resample(9).iter().all(|row| *row < 9));
+    assert_eq!(random.choose(10, 4).unwrap().len(), 4);
+    assert_eq!(random.choose(3, 4), Err(Error::InvalidResampleSize));
+    println!("ok the generator, orders and choices");
+
+    let laws = [
+        Distribution::normal(3.0, 2.0), Distribution::log_normal(0.0, 0.5), Distribution::uniform(-1.0, 4.0), Distribution::exponential(0.25), Distribution::gamma(0.05, 2.0), Distribution::gamma(0.8, 2.0), Distribution::gamma(1.0, 2.0),
+        Distribution::gamma(40.0, 2.0), Distribution::chi_squared(3.0), Distribution::beta(0.3, 0.6), Distribution::beta(2.0, 5.0), Distribution::student(6.0), Distribution::fisher(4.0, 12.0), Distribution::weibull(1.5, 2.0), Distribution::pareto(5.0, 1.0),
+        Distribution::cauchy(1.0, 2.0), Distribution::logistic(1.0, 2.0), Distribution::laplace(1.0, 2.0),
+    ];
+    for law in laws {
+        let law = law.unwrap();
+        let values = law.sample(20000, &mut random);
+        assert_eq!(values.len(), 20000);
+        // The largest gap between the sample's and the distribution's parts below.
+        for p in [0.05, 0.25, 0.5, 0.75, 0.95] {
+            let place = law.quantile(p).unwrap();
+            let part = values.iter().filter(|x| **x <= place).count() as f64 / 20000.0;
+            if (part - p).abs() > 0.015 { println!("{law:?} has {part} below the place of {p}"); panic!(); }
+        }
+    }
+    println!("ok samples of every distribution");
+}

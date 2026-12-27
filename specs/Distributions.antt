@@ -1,6 +1,7 @@
 -- Continuous distributions: a standard shape, and the scale that a value has on it.
 from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌/◌, ◌%◌
 from Rattle.statistics.specs.Numbers use exp_m1_of, exp_of, gap_of, ln_1p_of, ln_of, number, product_of, ratio_of, root_of, sum_of
+from Rattle.statistics.specs.Randoms use Random, exponential_from, gamma_from, inside_from, normal_from, uniform_from
 from Rattle.statistics.specs.Special use beta_parts, binomial_mass, deviance, gamma_parts, is_shape, ln_ratio, log_gamma, poisson_mass, stirling
 from Rattle.statistics.types use Error, distribution-Distribution, distribution-Scale, distribution-Shape
 from Rattle.core.specs.Numbers.F64 use abs, from_bits, to_bits
@@ -11,6 +12,7 @@ from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, canonical_nan, inf, is_nan
 from native.Bool use eqb, ltb
 from std.Bool use Bool, beq, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌
 
 abbrev Shape : Type 0
 Shape = distribution-Shape
@@ -296,6 +298,50 @@ lower distribution-Shape.Logistic tail = opposite (upper distribution-Shape.Logi
 lower distribution-Shape.Laplace tail = opposite (upper distribution-Shape.Laplace tail)
 lower distribution-Shape.Normal tail = opposite (upper distribution-Shape.Normal tail)
 lower (distribution-Shape.Student v) tail = opposite (upper (distribution-Shape.Student v) tail)
+
+-- ---- Drawing
+
+-- Two gamma values of which one is above zero.
+unfoldable pub pair_from : Float → Float → Random → (Float × Float) × Random
+pair_from a b r =
+  let x = gamma_from a r in
+  let y = gamma_from b x.1 in
+  let u = inside_from y.1 in
+  cond (lt n0 x.0 || lt n0 y.0) ((x.0, y.0), y.1) (cond (lt u.0 (ratio_of a (sum_of a b))) (n1, n0) (n0, n1), u.1)
+
+unfoldable pub place_from : Shape → Random → Float × Random
+place_from distribution-Shape.Normal r = normal_from r
+place_from (distribution-Shape.Gamma a) r = cond (eq a n1) (exponential_from r) (gamma_from a r)
+place_from (distribution-Shape.Beta a b) r =
+  let it = pair_from a b r in
+  (ratio_of it.0.0 (sum_of it.0.0 it.0.1), it.1)
+place_from (distribution-Shape.Student v) r =
+  let height = normal_from r in
+  let half_freedom = product_of v half in
+  let width = gamma_from half_freedom height.1 in
+  (ratio_of height.0 (root_of (ratio_of width.0 half_freedom)), width.1)
+place_from (distribution-Shape.Fisher m n) r =
+  let it = pair_from (product_of m half) (product_of n half) r in
+  (ratio_of (product_of it.0.0 n) (product_of it.0.1 m), it.1)
+place_from distribution-Shape.Logistic r =
+  let u = inside_from r in
+  (gap_of (ln_of u.0) (ln_of (gap_of n1 u.0)), u.1)
+place_from distribution-Shape.Laplace r =
+  let u = inside_from r in
+  (cond (lt u.0 half) (ln_of (product_of n2 u.0)) (opposite (ln_of (product_of n2 (gap_of n1 u.0)))), u.1)
+place_from distribution-Shape.Uniform r = uniform_from r
+
+unfoldable pub draw_from : Law → Random → Float × Random
+draw_from law r =
+  let place = place_from law.shape r in
+  (value_at law.scale place.0, place.1)
+
+-- So many more values after the ones that are there.
+abbrev pub sample_from : Law → ℕ → List Float → Random → List Float × Random
+sample_from law zero values r = (values, r)
+sample_from law (suc left) values r =
+  let value = draw_from law r in
+  sample_from law left (values ++ value.0 ∷ []) value.1
 
 -- ---- Means and variances
 

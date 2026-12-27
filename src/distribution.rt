@@ -3,9 +3,11 @@
 
 use crate::Error;
 use crate::number::{exp, exp_m1, ln, ln_1p, minus, over, plus, root, times};
+use crate::random::Random;
 use crate::special::{beta_parts, binomial_mass, deviance, gamma_parts, is_shape, ln_ratio, log_gamma, poisson_mass, stirling};
 
 ghost { from Prim.Native.Nat use ◌-◌ };
+ghost { from std.List use [] };
 ghost { from std.Path use ◌≡◌ };
 
 /// A standard shape, without a place or a size.
@@ -231,6 +233,26 @@ impl Distribution {
         }
     }
 
+    /// One value at random.
+    pub fn draw(&self, random: &mut Random) -> f64
+        ensures { (result, random.new) ≡ specs.draw_from self.now random.old }
+    {
+        self.scale.value(self.shape.draw(random))
+    }
+
+    /// So many values at random.
+    pub fn sample(&self, count: usize, random: &mut Random) -> Vec<f64>
+        ensures { (result, random.new) ≡ specs.sample_from self.now count [] random.old }
+    {
+        let mut values = Vec::with_capacity(count);
+        let mut left = count;
+        while left > 0 {
+            values.push(self.draw(random));
+            left -= 1;
+        }
+        values
+    }
+
     /// The mean, or something that is not finite.
     fn center(&self) -> f64
         ensures { result ≡ specs.center self.now }
@@ -348,7 +370,49 @@ fn halfway(low: f64, high: f64) -> f64
     f64::from_bits(low.to_bits() / 2 + high.to_bits() / 2)
 }
 
+/// Two gamma values of which one is above zero.
+fn pair(a: f64, b: f64, random: &mut Random) -> (f64, f64)
+    ensures { (result, random.new) ≡ specs.pair_from a b random.old }
+{
+    let x = random.gamma(a);
+    let y = random.gamma(b);
+    if x > 0.0 || y > 0.0 { return (x, y); }
+    if random.inside() < over(a, plus(a, b)) { (1.0, 0.0) } else { (0.0, 1.0) }
+}
+
 impl Shape {
+    /// A place at random.
+    fn draw(self, random: &mut Random) -> f64
+        ensures { (result, random.new) ≡ specs.place_from self random.old }
+    {
+        match self {
+            Shape::Normal => random.normal(),
+            Shape::Gamma(a) => if a == 1.0 { random.exponential() } else { random.gamma(a) },
+            Shape::Beta(a, b) => {
+                let (x, y) = pair(a, b, random);
+                over(x, plus(x, y))
+            }
+            Shape::Student(v) => {
+                let height = random.normal();
+                let half = times(v, 0.5);
+                over(height, root(over(random.gamma(half), half)))
+            }
+            Shape::Fisher(m, n) => {
+                let (x, y) = pair(times(m, 0.5), times(n, 0.5), random);
+                over(times(x, n), times(y, m))
+            }
+            Shape::Logistic => {
+                let u = random.inside();
+                minus(ln(u), ln(minus(1.0, u)))
+            }
+            Shape::Laplace => {
+                let u = random.inside();
+                if u < 0.5 { ln(times(2.0, u)) } else { minus(0.0, ln(times(2.0, minus(1.0, u)))) }
+            }
+            Shape::Uniform => random.uniform(),
+        }
+    }
+
     fn density(self, z: f64) -> f64
         ensures { result ≡ specs.shape_density self z }
     {
