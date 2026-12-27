@@ -1,0 +1,225 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Distributions {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+use Rattle.statistics.specs as specs
+from Rattle.statistics.specs.Distributions use beta_density, beta_guess, bound, center, edge, fisher_density, fisher_tails, gamma_guess, grown_mean, grown_spread, guess, halfway, lower, mirrored, near_tail, normal_tail, part_of, place, power_spread, search, search_from, shape_density, shape_mean, shape_variance, slope, student_density, student_tail, tails, upper, value_at
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.statistics.crate.proofs.Countdown use peel_counted
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleIeee.Float use Float
+from std.Path use ap, refl, ◌≡◌
+
+pub distribution-impl-Distribution-center-returns : needs.distribution-impl-Distribution-center-returns-goal
+unfolding center
+distribution-impl-Distribution-center-returns known =
+  grind auto
+
+pub distribution-power_spread-returns : needs.distribution-power_spread-returns-goal
+unfolding power_spread
+distribution-power_spread-returns known =
+  grind auto
+
+pub distribution-impl-Scale-place-returns : needs.distribution-impl-Scale-place-returns-goal
+unfolding place
+distribution-impl-Scale-place-returns known =
+  grind auto
+
+pub distribution-impl-Scale-value-returns : needs.distribution-impl-Scale-value-returns-goal
+unfolding value_at
+distribution-impl-Scale-value-returns known =
+  grind auto
+
+pub distribution-impl-Scale-slope-returns : needs.distribution-impl-Scale-slope-returns-goal
+unfolding slope
+distribution-impl-Scale-slope-returns known =
+  grind auto
+
+pub distribution-edge-returns : needs.distribution-edge-returns-goal
+unfolding edge
+distribution-edge-returns known =
+  grind auto
+
+pub distribution-bound-returns : needs.distribution-bound-returns-goal
+unfolding bound
+distribution-bound-returns known =
+  grind auto
+
+pub distribution-gamma_guess-returns-then-cube-gt : needs.distribution-gamma_guess-returns-then-cube-gt-goal
+unfolding gamma_guess
+distribution-gamma_guess-returns-then-cube-gt known =
+  grind auto
+
+pub distribution-gamma_guess-returns : needs.distribution-gamma_guess-returns-goal
+unfolding gamma_guess
+distribution-gamma_guess-returns known =
+  grind auto
+
+pub distribution-beta_guess-returns-then-b-gt : needs.distribution-beta_guess-returns-then-b-gt-goal
+unfolding beta_guess
+distribution-beta_guess-returns-then-b-gt known =
+  grind auto
+
+pub distribution-beta_guess-returns : needs.distribution-beta_guess-returns-goal
+unfolding beta_guess
+distribution-beta_guess-returns known =
+  grind auto
+
+pub distribution-halfway-returns : needs.distribution-halfway-returns-goal
+unfolding halfway
+distribution-halfway-returns known =
+  grind auto
+
+pub distribution-impl-Shape-density-returns : needs.distribution-impl-Shape-density-returns-goal
+unfolding shape_density
+distribution-impl-Shape-density-returns known =
+  grind auto
+
+pub distribution-impl-Shape-tails-returns : needs.distribution-impl-Shape-tails-returns-goal
+unfolding tails
+distribution-impl-Shape-tails-returns known =
+  grind auto
+
+pub distribution-impl-Shape-lower-returns : needs.distribution-impl-Shape-lower-returns-goal
+unfolding lower
+distribution-impl-Shape-lower-returns known =
+  grind auto
+
+pub distribution-impl-Shape-upper-returns : needs.distribution-impl-Shape-upper-returns-goal
+unfolding upper
+distribution-impl-Shape-upper-returns known =
+  grind auto
+
+pub distribution-impl-Shape-guess-returns : needs.distribution-impl-Shape-guess-returns-goal
+unfolding guess
+distribution-impl-Shape-guess-returns known =
+  grind auto
+
+pub distribution-impl-Shape-search-returns-then-not-tail-gt0 : needs.distribution-impl-Shape-search-returns-then-not-tail-gt0-goal
+unfolding search
+distribution-impl-Shape-search-returns-then-not-tail-gt0 known =
+  grind auto
+
+pub distribution-impl-Shape-search-loop-left-init : needs.distribution-impl-Shape-search-loop-left-init-goal
+unfolding search
+distribution-impl-Shape-search-loop-left-init known =
+  grind auto
+
+pub distribution-impl-Shape-search-loop-left-preserved : needs.distribution-impl-Shape-search-loop-left-preserved-goal
+unfolding search_from
+distribution-impl-Shape-search-loop-left-preserved known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.low it.high it.z)
+    (peel_counted (specs.search_from known.args.self known.args.tail known.args.upper) (specs.search_next known.args.self known.args.tail known.args.upper) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.search_from known.args.self known.args.tail known.args.upper n it.low it.high it.z) out in
+  grind (auto, step, same, none)
+
+pub distribution-impl-Shape-search-returns : needs.distribution-impl-Shape-search-returns-goal
+unfolding search_from
+distribution-impl-Shape-search-returns known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.low it.high it.z)
+    (peel_counted (specs.search_from known.args.self known.args.tail known.args.upper) (specs.search_next known.args.self known.args.tail known.args.upper) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.search_from known.args.self known.args.tail known.args.upper n it.low it.high it.z) out in
+  grind (auto, step, same, none)
+
+pub distribution-impl-Shape-mean-returns : needs.distribution-impl-Shape-mean-returns-goal
+unfolding shape_mean
+distribution-impl-Shape-mean-returns known =
+  grind auto
+
+pub distribution-impl-Shape-variance-returns : needs.distribution-impl-Shape-variance-returns-goal
+unfolding shape_variance
+distribution-impl-Shape-variance-returns known =
+  grind auto
+
+pub distribution-impl-Shape-grown_mean-returns : needs.distribution-impl-Shape-grown_mean-returns-goal
+unfolding grown_mean
+distribution-impl-Shape-grown_mean-returns known =
+  grind auto
+
+pub distribution-impl-Shape-grown_spread-returns : needs.distribution-impl-Shape-grown_spread-returns-goal
+unfolding grown_spread
+distribution-impl-Shape-grown_spread-returns known =
+  grind auto
+
+pub distribution-part_of-returns : needs.distribution-part_of-returns-goal
+unfolding part_of
+distribution-part_of-returns known =
+  grind auto
+
+pub distribution-mirrored-returns : needs.distribution-mirrored-returns-goal
+unfolding mirrored
+distribution-mirrored-returns known =
+  grind auto
+
+pub distribution-normal_tail-returns : needs.distribution-normal_tail-returns-goal
+unfolding normal_tail
+distribution-normal_tail-returns known =
+  grind auto
+
+pub distribution-student_tail-returns-then-size-gt : needs.distribution-student_tail-returns-then-size-gt-goal
+unfolding student_tail
+distribution-student_tail-returns-then-size-gt known =
+  grind auto
+
+pub distribution-student_tail-returns : needs.distribution-student_tail-returns-goal
+unfolding student_tail
+distribution-student_tail-returns known =
+  grind auto
+
+pub distribution-near_tail-returns : needs.distribution-near_tail-returns-goal
+unfolding near_tail
+distribution-near_tail-returns known =
+  grind auto
+
+pub distribution-student_density-returns : needs.distribution-student_density-returns-goal
+unfolding student_density
+distribution-student_density-returns known =
+  grind auto
+
+pub distribution-beta_density-returns-else-z-ge0 : needs.distribution-beta_density-returns-else-z-ge0-goal
+unfolding beta_density
+distribution-beta_density-returns-else-z-ge0 known =
+  grind auto
+
+pub distribution-beta_density-returns-then-z-eq0 : needs.distribution-beta_density-returns-then-z-eq0-goal
+unfolding beta_density
+distribution-beta_density-returns-then-z-eq0 known =
+  grind auto
+
+pub distribution-beta_density-returns-then-z-eq : needs.distribution-beta_density-returns-then-z-eq-goal
+unfolding beta_density
+distribution-beta_density-returns-then-z-eq known =
+  grind auto
+
+pub distribution-beta_density-returns : needs.distribution-beta_density-returns-goal
+unfolding beta_density
+distribution-beta_density-returns known =
+  grind auto
+
+pub distribution-fisher_tails-returns-then-not-z-gt0 : needs.distribution-fisher_tails-returns-then-not-z-gt0-goal
+unfolding fisher_tails
+distribution-fisher_tails-returns-then-not-z-gt0 known =
+  grind auto
+
+pub distribution-fisher_tails-returns : needs.distribution-fisher_tails-returns-goal
+unfolding fisher_tails
+distribution-fisher_tails-returns known =
+  grind auto
+
+pub distribution-fisher_density-returns-then-z-eq0 : needs.distribution-fisher_density-returns-then-z-eq0-goal
+unfolding fisher_density
+distribution-fisher_density-returns-then-z-eq0 known =
+  grind auto
+
+pub distribution-fisher_density-returns-then-not-z-gt0 : needs.distribution-fisher_density-returns-then-not-z-gt0-goal
+unfolding fisher_density
+distribution-fisher_density-returns-then-not-z-gt0 known =
+  grind auto
+
+pub distribution-fisher_density-returns : needs.distribution-fisher_density-returns-goal
+unfolding fisher_density
+distribution-fisher_density-returns known =
+  grind auto

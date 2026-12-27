@@ -85,5 +85,12 @@ special-gamma_fraction = record {
 abbrev pub special-beta_fraction : goal.special-beta_fraction-given {0}
 special-beta_fraction = record {
   loop-left-measure = λ now. now.left;
-  loop-left = λ now. specs.beta_fraction_from now.a now.b now.x now.left now.upper now.lower now.value now.m ≡ specs.beta_fraction now.a now.b now.x;
+  loop-left = λ now. specs.beta_fraction_from now.a now.b now.x now.apart now.left now.upper now.lower now.value now.m ≡ specs.beta_fraction now.a now.b now.x now.y;
+}
+
+abbrev pub distribution-impl-Shape-search : goal.distribution-impl-Shape-search-given {0}
+distribution-impl-Shape-search = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. now.left ≤ 300 ×
+    specs.search_from now.self now.tail now.upper now.left now.low now.high now.z ≡ specs.search now.self now.tail now.upper;
 }

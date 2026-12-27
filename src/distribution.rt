@@ -1,0 +1,615 @@
+//! Continuous distributions. Each is one of a few standard shapes on a
+//! straight, logarithmic or power scale.
+
+use crate::Error;
+use crate::number::{exp, exp_m1, ln, ln_1p, minus, over, plus, root, times};
+use crate::special::{beta_parts, binomial_mass, deviance, gamma_parts, is_shape, ln_ratio, log_gamma, poisson_mass, stirling};
+
+ghost { from Prim.Native.Nat use ◌-◌ };
+ghost { from std.Path use ◌≡◌ };
+
+/// A standard shape, without a place or a size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Shape {
+    Normal,
+    Gamma(f64),
+    Beta(f64, f64),
+    Student(f64),
+    Fisher(f64, f64),
+    Logistic,
+    Laplace,
+    Uniform,
+}
+
+/// How a value becomes a place on the standard shape.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Scale {
+    /// `(x - start) / unit`
+    Straight(f64, f64),
+    /// `(ln x - start) / unit`
+    Log(f64, f64),
+    /// `(x / unit)^power`
+    Power(f64, f64),
+}
+
+/// A continuous distribution.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Distribution {
+    shape: Shape,
+    scale: Scale,
+}
+
+/// Whether a number can be a unit: above zero and finite.
+#[inline(always)]
+pub(crate) fn is_unit(value: f64) -> bool
+    ensures { result ≡ specs.is_unit value }
+{
+    value > 0.0 && value < f64::INFINITY
+}
+
+#[inline(always)]
+fn make(good: bool, shape: Shape, scale: Scale) -> Result<Distribution, Error>
+    ensures { result ≡ specs.made good shape scale }
+{
+    if good { Ok(Distribution { shape, scale }) } else { Err(Error::InvalidParameter) }
+}
+
+impl Distribution {
+    /// The normal distribution with this mean and standard deviation.
+    pub fn normal(mean: f64, deviation: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.normal mean deviation }
+    {
+        make(mean.is_finite() && is_unit(deviation), Shape::Normal, Scale::Straight(mean, deviation))
+    }
+
+    /// The distribution of a value whose logarithm is normal with this mean
+    /// and standard deviation.
+    pub fn log_normal(mean: f64, deviation: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.log_normal mean deviation }
+    {
+        make(mean.is_finite() && is_unit(deviation), Shape::Normal, Scale::Log(mean, deviation))
+    }
+
+    /// Every value from `low` to `high` alike.
+    pub fn uniform(low: f64, high: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.uniform low high }
+    {
+        let width = minus(high, low);
+        make(low.is_finite() && high.is_finite() && is_unit(width), Shape::Uniform, Scale::Straight(low, width))
+    }
+
+    /// The waiting time for an event that comes this often per unit of time.
+    pub fn exponential(rate: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.exponential rate }
+    {
+        let unit = over(1.0, rate);
+        make(is_unit(rate) && is_unit(unit), Shape::Gamma(1.0), Scale::Straight(0.0, unit))
+    }
+
+    /// The gamma distribution. Its mean is `shape * scale`.
+    pub fn gamma(shape: f64, scale: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.gamma shape scale }
+    {
+        make(is_shape(shape) && is_unit(scale), Shape::Gamma(shape), Scale::Straight(0.0, scale))
+    }
+
+    /// The sum of the squares of so many standard normal values.
+    pub fn chi_squared(freedom: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.chi_squared freedom }
+    {
+        make(is_shape(freedom), Shape::Gamma(times(freedom, 0.5)), Scale::Straight(0.0, 2.0))
+    }
+
+    /// The beta distribution, from 0 to 1.
+    pub fn beta(a: f64, b: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.beta a b }
+    {
+        make(is_shape(a) && is_shape(b), Shape::Beta(a, b), Scale::Straight(0.0, 1.0))
+    }
+
+    /// Student's t distribution with so many degrees of freedom.
+    pub fn student(freedom: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.student freedom }
+    {
+        make(is_shape(freedom), Shape::Student(freedom), Scale::Straight(0.0, 1.0))
+    }
+
+    /// Fisher's F distribution, the ratio of two mean squares.
+    pub fn fisher(above: f64, below: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.fisher above below }
+    {
+        make(is_shape(above) && is_shape(below), Shape::Fisher(above, below), Scale::Straight(0.0, 1.0))
+    }
+
+    /// The Weibull distribution of lifetimes. The part above `x` is
+    /// `exp(-(x / scale)^shape)`.
+    pub fn weibull(shape: f64, scale: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.weibull shape scale }
+    {
+        make(is_shape(shape) && is_unit(scale), Shape::Gamma(1.0), Scale::Power(shape, scale))
+    }
+
+    /// The Pareto distribution. The part above `x` is `(least / x)^shape`.
+    pub fn pareto(shape: f64, least: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.pareto shape least }
+    {
+        make(is_shape(shape) && is_unit(least), Shape::Gamma(1.0), Scale::Log(ln(least), over(1.0, shape)))
+    }
+
+    /// The Cauchy distribution, which has no mean.
+    pub fn cauchy(center: f64, scale: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.cauchy center scale }
+    {
+        make(center.is_finite() && is_unit(scale), Shape::Student(1.0), Scale::Straight(center, scale))
+    }
+
+    /// The logistic distribution.
+    pub fn logistic(center: f64, scale: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.logistic center scale }
+    {
+        make(center.is_finite() && is_unit(scale), Shape::Logistic, Scale::Straight(center, scale))
+    }
+
+    /// The Laplace distribution, exponential on both sides of its center.
+    pub fn laplace(center: f64, scale: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.laplace center scale }
+    {
+        make(center.is_finite() && is_unit(scale), Shape::Laplace, Scale::Straight(center, scale))
+    }
+
+    /// The probability density at `x`.
+    pub fn density(&self, x: f64) -> f64
+        ensures { result ≡ specs.density self.now x }
+    {
+        if x.is_nan() { return f64::NAN; }
+        let place = self.scale.place(x);
+        let density = self.shape.density(place);
+        if density == 0.0 { return 0.0; }
+        times(density, self.scale.slope(x, place))
+    }
+
+    /// The probability of at most `x`.
+    pub fn below(&self, x: f64) -> f64
+        ensures { result ≡ specs.below self.now x }
+    {
+        if x.is_nan() { return f64::NAN; }
+        self.shape.tails(self.scale.place(x)).0
+    }
+
+    /// The probability of more than `x`. It stays exact where it is tiny.
+    pub fn above(&self, x: f64) -> f64
+        ensures { result ≡ specs.above self.now x }
+    {
+        if x.is_nan() { return f64::NAN; }
+        self.shape.tails(self.scale.place(x)).1
+    }
+
+    /// The value with this probability below it.
+    pub fn quantile(&self, probability: f64) -> Result<f64, Error>
+        ensures { result ≡ specs.quantile_below self.now probability }
+    {
+        if !(probability >= 0.0 && probability <= 1.0) { return Err(Error::InvalidProbability); }
+        let place = if probability <= 0.5 { self.shape.lower(probability) } else { self.shape.upper(minus(1.0, probability)) };
+        Ok(self.scale.value(place))
+    }
+
+    /// The value with this probability above it, also for a tiny one.
+    pub fn quantile_above(&self, probability: f64) -> Result<f64, Error>
+        ensures { result ≡ specs.quantile_above self.now probability }
+    {
+        if !(probability >= 0.0 && probability <= 1.0) { return Err(Error::InvalidProbability); }
+        let place = if probability <= 0.5 { self.shape.upper(probability) } else { self.shape.lower(minus(1.0, probability)) };
+        Ok(self.scale.value(place))
+    }
+
+    /// The mean, if there is a finite one.
+    pub fn mean(&self) -> Option<f64>
+        ensures { result ≡ specs.mean_of self.now }
+    {
+        finite(self.center())
+    }
+
+    /// The variance, if there is a finite one.
+    pub fn variance(&self) -> Option<f64>
+        ensures { result ≡ specs.variance_of self.now }
+    {
+        let (part, unit) = match self.scale {
+            Scale::Straight(_, unit) => (self.shape.variance(), unit),
+            Scale::Log(_, unit) => (self.shape.grown_spread(unit), self.center()),
+            Scale::Power(power, _) => (power_spread(power), self.center()),
+        };
+        finite(times(times(part, unit), unit))
+    }
+
+    /// The standard deviation, if there is a finite one.
+    pub fn deviation(&self) -> Option<f64>
+        ensures { result ≡ specs.deviation_of self.now }
+    {
+        match self.variance() {
+            Some(variance) => Some(root(variance)),
+            None => None,
+        }
+    }
+
+    /// The mean, or something that is not finite.
+    fn center(&self) -> f64
+        ensures { result ≡ specs.center self.now }
+    {
+        match self.scale {
+            Scale::Straight(start, unit) => plus(start, times(unit, self.shape.mean())),
+            Scale::Log(start, unit) => times(exp(start), self.shape.grown_mean(unit)),
+            Scale::Power(power, unit) => times(unit, exp(log_gamma(plus(1.0, over(1.0, power))))),
+        }
+    }
+}
+
+/// The variance of a Weibull distribution as a part of its squared mean.
+fn power_spread(power: f64) -> f64
+    ensures { result ≡ specs.power_spread power }
+{
+    let one = log_gamma(plus(1.0, over(1.0, power)));
+    exp_m1(minus(log_gamma(plus(1.0, over(2.0, power))), times(2.0, one)))
+}
+
+#[inline(always)]
+fn finite(value: f64) -> Option<f64>
+    ensures { result ≡ specs.finite value }
+{
+    if value.is_finite() { Some(value) } else { None }
+}
+
+impl Scale {
+    /// The place of a value on the standard shape.
+    fn place(self, x: f64) -> f64
+        ensures { result ≡ specs.place self x }
+    {
+        match self {
+            Scale::Straight(start, unit) => over(minus(x, start), unit),
+            Scale::Log(start, unit) => if x > 0.0 { over(minus(ln(x), start), unit) } else { f64::NEG_INFINITY },
+            Scale::Power(power, unit) => if x > 0.0 { exp(times(power, ln(over(x, unit)))) } else { 0.0 },
+        }
+    }
+
+    /// The value at a place on the standard shape.
+    fn value(self, place: f64) -> f64
+        ensures { result ≡ specs.value_at self place }
+    {
+        match self {
+            Scale::Straight(start, unit) => plus(start, times(unit, place)),
+            Scale::Log(start, unit) => exp(plus(start, times(unit, place))),
+            Scale::Power(power, unit) => times(unit, exp(over(ln(place), power))),
+        }
+    }
+
+    /// How fast the place moves with the value.
+    fn slope(self, x: f64, place: f64) -> f64
+        ensures { result ≡ specs.slope self x place }
+    {
+        match self {
+            Scale::Straight(_, unit) => over(1.0, unit),
+            Scale::Log(_, unit) => if x > 0.0 { over(over(1.0, unit), x) } else { 0.0 },
+            Scale::Power(power, unit) => {
+                if x > 0.0 { over(times(power, place), x) } else if x == 0.0 { edge(power, over(1.0, unit)) } else { 0.0 }
+            }
+        }
+    }
+}
+
+/// The density at an end where it goes with `x^(shape - 1)`.
+#[inline(always)]
+fn edge(shape: f64, one: f64) -> f64
+    ensures { result ≡ specs.edge shape one }
+{
+    if shape < 1.0 { f64::INFINITY } else if shape == 1.0 { one } else { 0.0 }
+}
+
+/// The start of the search for a normal value with this tail above it. It is never below that.
+#[inline(always)]
+fn bound(tail: f64) -> f64
+    ensures { result ≡ specs.bound tail }
+{
+    root(times(-2.0, ln(times(2.0, tail))))
+}
+
+/// A guess for the gamma value with this tail, by the cube root of Wilson and Hilferty.
+fn gamma_guess(a: f64, tail: f64, upper: bool) -> f64
+    ensures { result ≡ specs.gamma_guess a tail upper }
+{
+    let part = over(bound(tail), times(3.0, root(a)));
+    let middle = minus(1.0, over(1.0, times(9.0, a)));
+    let cube = if upper { plus(middle, part) } else { minus(middle, part) };
+    if cube > 0.3 { return times(a, times(times(cube, cube), cube)); }
+    if upper { minus(0.0, ln(tail)) } else { exp(over(plus(ln(tail), log_gamma(plus(a, 1.0))), a)) }
+}
+
+/// A guess for `x / (1 - x)` where the beta distribution has this lower tail.
+fn beta_guess(a: f64, b: f64, tail: f64) -> f64
+    ensures { result ≡ specs.beta_guess a b tail }
+{
+    if a > 1.0 && b > 1.0 {
+        let w = bound(tail);
+        let l = over(minus(times(w, w), 3.0), 6.0);
+        let p = over(1.0, minus(times(2.0, a), 1.0));
+        let q = over(1.0, minus(times(2.0, b), 1.0));
+        let h = over(2.0, plus(p, q));
+        let side = times(minus(q, p), minus(plus(l, over(5.0, 6.0)), over(2.0, times(3.0, h))));
+        let away = minus(over(times(w, root(plus(l, h))), h), side);
+        return times(over(a, b), exp(times(-2.0, away)));
+    }
+    let whole = minus(plus(log_gamma(plus(a, 1.0)), log_gamma(b)), log_gamma(plus(a, b)));
+    exp(over(plus(ln(tail), whole), a))
+}
+
+/// The float halfway between two that are not negative, counted in floats.
+#[inline(always)]
+fn halfway(low: f64, high: f64) -> f64
+    ensures { result ≡ specs.halfway low high }
+{
+    f64::from_bits(low.to_bits() / 2 + high.to_bits() / 2)
+}
+
+impl Shape {
+    fn density(self, z: f64) -> f64
+        ensures { result ≡ specs.shape_density self z }
+    {
+        match self {
+            Shape::Normal => times(0.3989422804014327, exp(times(-0.5, times(z, z)))),
+            Shape::Gamma(a) => {
+                if z > 0.0 { over(times(poisson_mass(a, z), a), z) } else if z == 0.0 { edge(a, 1.0) } else { 0.0 }
+            }
+            Shape::Beta(a, b) => beta_density(a, b, z),
+            Shape::Student(v) => student_density(v, z),
+            Shape::Fisher(m, n) => fisher_density(m, n, z),
+            Shape::Logistic => {
+                let small = exp(minus(0.0, z.abs()));
+                let both = plus(1.0, small);
+                over(over(small, both), both)
+            }
+            Shape::Laplace => times(0.5, exp(minus(0.0, z.abs()))),
+            Shape::Uniform => if z >= 0.0 && z <= 1.0 { 1.0 } else { 0.0 },
+        }
+    }
+
+    /// The part below a place and the part above.
+    fn tails(self, z: f64) -> (f64, f64)
+        ensures { result ≡ specs.tails self z }
+    {
+        match self {
+            Shape::Normal => mirrored(z, normal_tail(z)),
+            Shape::Gamma(a) => gamma_parts(a, z),
+            Shape::Beta(a, b) => beta_parts(a, b, z, minus(1.0, z)),
+            Shape::Student(v) => mirrored(z, student_tail(v, z)),
+            Shape::Fisher(m, n) => fisher_tails(m, n, z),
+            Shape::Logistic => {
+                let small = exp(minus(0.0, z.abs()));
+                mirrored(z, over(small, plus(1.0, small)))
+            }
+            Shape::Laplace => mirrored(z, times(0.5, exp(minus(0.0, z.abs())))),
+            Shape::Uniform => if z <= 0.0 { (0.0, 1.0) } else if z >= 1.0 { (1.0, 0.0) } else { (z, minus(1.0, z)) },
+        }
+    }
+
+    /// The place with this part below it, of at most a half.
+    fn lower(self, tail: f64) -> f64
+        ensures { result ≡ specs.lower self tail }
+    {
+        match self {
+            Shape::Gamma(a) => if a == 1.0 { minus(0.0, ln_1p(minus(0.0, tail))) } else { self.search(tail, false) },
+            Shape::Beta(..) | Shape::Fisher(..) => self.search(tail, false),
+            Shape::Uniform => tail,
+            Shape::Normal | Shape::Student(_) | Shape::Logistic | Shape::Laplace => minus(0.0, self.upper(tail)),
+        }
+    }
+
+    /// The place with this part above it, of at most a half.
+    fn upper(self, tail: f64) -> f64
+        ensures { result ≡ specs.upper self tail }
+    {
+        match self {
+            Shape::Gamma(a) => if a == 1.0 { minus(0.0, ln(tail)) } else { self.search(tail, true) },
+            Shape::Beta(..) => self.search(tail, true),
+            Shape::Fisher(m, n) => over(1.0, Shape::Fisher(n, m).search(tail, false)),
+            Shape::Uniform => minus(1.0, tail),
+            Shape::Logistic => minus(ln_1p(minus(0.0, tail)), ln(tail)),
+            Shape::Laplace => minus(0.0, ln(times(2.0, tail))),
+            Shape::Normal | Shape::Student(_) => if tail == 0.5 { 0.0 } else { self.search(tail, true) },
+        }
+    }
+
+    /// Where the search for a tail starts.
+    fn guess(self, tail: f64, upper: bool) -> f64
+        ensures { result ≡ specs.guess self tail upper }
+    {
+        match self {
+            Shape::Gamma(a) => gamma_guess(a, tail, upper),
+            Shape::Beta(a, b) => {
+                if upper { over(1.0, plus(1.0, beta_guess(b, a, tail))) } else { part_of(beta_guess(a, b, tail)) }
+            }
+            Shape::Fisher(m, n) => times(beta_guess(times(m, 0.5), times(n, 0.5), tail), over(n, m)),
+            Shape::Student(v) => {
+                let w = bound(tail);
+                root(times(v, exp_m1(over(times(w, w), v))))
+            }
+            Shape::Normal | Shape::Logistic | Shape::Laplace | Shape::Uniform => bound(tail),
+        }
+    }
+
+    /// The largest place that the search looks at.
+    #[inline(always)]
+    fn end(self) -> f64
+        ensures { result ≡ specs.end self }
+    {
+        match self {
+            Shape::Beta(..) => 1.0,
+            _ => f64::MAX,
+        }
+    }
+
+    /// The place above zero whose tail is this one. Newton's method on the
+    /// logarithms does most of the work, and halving catches what it misses.
+    fn search(self, tail: f64, upper: bool) -> f64
+        ensures { result ≡ specs.search self tail upper }
+    {
+        if !(tail > 0.0) { return if upper { f64::INFINITY } else { 0.0 }; }
+        let mut low = 0.0f64;
+        let mut high = self.end();
+        let mut z = self.guess(tail, upper);
+        if !(z > low && z < high) { z = 1.0; }
+        let mut left = 300usize;
+        while left > 0 {
+            let (below, above) = self.tails(z);
+            let part = if upper { above } else { below };
+            if part == tail { break; }
+            if (part < tail) == upper { high = z; } else { low = z; }
+            let step = over(times(ln_ratio(tail, part), part), times(self.density(z), z));
+            if step.abs() <= 4e-16 && step != 0.0 { break; }
+            let middle = halfway(low, high);
+            if !(middle > low && middle < high) { break; }
+            let next = times(z, exp(if upper { minus(0.0, step) } else { step }));
+            z = if next > low && next < high && (left > 270 || left % 2 == 0) { next } else { middle };
+            left -= 1;
+        }
+        z
+    }
+
+    /// The mean, or something that is not finite.
+    fn mean(self) -> f64
+        ensures { result ≡ specs.shape_mean self }
+    {
+        match self {
+            Shape::Normal | Shape::Logistic | Shape::Laplace => 0.0,
+            Shape::Gamma(a) => a,
+            Shape::Beta(a, b) => over(a, plus(a, b)),
+            Shape::Student(v) => if v > 1.0 { 0.0 } else { f64::NAN },
+            Shape::Fisher(_, n) => if n > 2.0 { over(n, minus(n, 2.0)) } else { f64::NAN },
+            Shape::Uniform => 0.5,
+        }
+    }
+
+    /// The variance, or something that is not finite.
+    fn variance(self) -> f64
+        ensures { result ≡ specs.shape_variance self }
+    {
+        match self {
+            Shape::Normal => 1.0,
+            Shape::Gamma(a) => a,
+            Shape::Beta(a, b) => {
+                let both = plus(a, b);
+                over(times(over(a, both), over(b, both)), plus(both, 1.0))
+            }
+            Shape::Student(v) => if v > 2.0 { over(v, minus(v, 2.0)) } else { f64::NAN },
+            Shape::Fisher(m, n) => {
+                if n > 4.0 {
+                    let mean = over(n, minus(n, 2.0));
+                    times(times(mean, mean), over(times(2.0, minus(plus(m, n), 2.0)), times(m, minus(n, 4.0))))
+                } else {
+                    f64::NAN
+                }
+            }
+            Shape::Logistic => 3.289868133696453,
+            Shape::Laplace => 2.0,
+            Shape::Uniform => over(1.0, 12.0),
+        }
+    }
+
+    /// The mean of e to the power `unit * z`.
+    fn grown_mean(self, unit: f64) -> f64
+        ensures { result ≡ specs.grown_mean self unit }
+    {
+        match self {
+            Shape::Normal => exp(times(0.5, times(unit, unit))),
+            _ => if unit < 1.0 { over(1.0, minus(1.0, unit)) } else { f64::NAN },
+        }
+    }
+
+    /// The variance of e to the power `unit * z`, as a part of the squared mean.
+    fn grown_spread(self, unit: f64) -> f64
+        ensures { result ≡ specs.grown_spread self unit }
+    {
+        match self {
+            Shape::Normal => exp_m1(times(unit, unit)),
+            _ => if unit < 0.5 { over(times(unit, unit), minus(1.0, times(2.0, unit))) } else { f64::NAN },
+        }
+    }
+}
+
+/// `r / (1 + r)`, for any size of `r`.
+#[inline(always)]
+fn part_of(r: f64) -> f64
+    ensures { result ≡ specs.part_of r }
+{
+    if r > 1.0 { over(1.0, plus(1.0, over(1.0, r))) } else { over(r, plus(1.0, r)) }
+}
+
+/// Both parts, from the one beyond a place on its own side of zero.
+#[inline(always)]
+fn mirrored(z: f64, tail: f64) -> (f64, f64)
+    ensures { result ≡ specs.mirrored z tail }
+{
+    if z < 0.0 { (tail, minus(1.0, tail)) } else { (minus(1.0, tail), tail) }
+}
+
+fn normal_tail(z: f64) -> f64
+    ensures { result ≡ specs.normal_tail z }
+{
+    times(0.5, gamma_parts(0.5, times(0.5, times(z, z))).1)
+}
+
+/// The part of Student's distribution beyond a place, on its side of zero.
+/// Far out it falls like a power, where the square would overflow.
+fn student_tail(v: f64, z: f64) -> f64
+    ensures { result ≡ specs.student_tail v z }
+{
+    let size = z.abs();
+    if size > 1e100 { return times(near_tail(v, 1e100), exp(times(v, ln_ratio(1e100, size)))); }
+    near_tail(v, size)
+}
+
+fn near_tail(v: f64, size: f64) -> f64
+    ensures { result ≡ specs.near_tail v size }
+{
+    let r = over(times(size, size), v);
+    times(0.5, beta_parts(times(v, 0.5), 0.5, over(1.0, plus(1.0, r)), part_of(r)).0)
+}
+
+fn student_density(v: f64, z: f64) -> f64
+    ensures { result ≡ specs.student_density v z }
+{
+    let half = times(v, 0.5);
+    let more = plus(half, 0.5);
+    let top = minus(minus(stirling(more), stirling(half)), deviance(half, more));
+    let size = z.abs();
+    let l = if size > 1e100 { minus(ln(size), times(0.5, ln(v))) } else { times(0.5, ln_1p(over(times(size, size), v))) };
+    times(0.3989422804014327, exp(minus(top, times(plus(v, 1.0), l))))
+}
+
+fn beta_density(a: f64, b: f64, z: f64) -> f64
+    ensures { result ≡ specs.beta_density a b z }
+{
+    if !(z >= 0.0 && z <= 1.0) { return 0.0; }
+    if z == 0.0 { return edge(a, b); }
+    if z == 1.0 { return edge(b, a); }
+    let y = minus(1.0, z);
+    let mass = times(binomial_mass(a, b, z, y), times(over(a, plus(a, b)), b));
+    over(over(mass, z), y)
+}
+
+fn fisher_tails(m: f64, n: f64, z: f64) -> (f64, f64)
+    ensures { result ≡ specs.fisher_tails m n z }
+{
+    if !(z > 0.0) { return (0.0, 1.0); }
+    let r = times(over(m, n), z);
+    beta_parts(times(m, 0.5), times(n, 0.5), part_of(r), over(1.0, plus(1.0, r)))
+}
+
+fn fisher_density(m: f64, n: f64, z: f64) -> f64
+    ensures { result ≡ specs.fisher_density m n z }
+{
+    if z == 0.0 { return edge(times(m, 0.5), 1.0); }
+    if !(z > 0.0) { return 0.0; }
+    let a = times(m, 0.5);
+    let b = times(n, 0.5);
+    let r = times(over(m, n), z);
+    let mass = binomial_mass(a, b, part_of(r), over(1.0, plus(1.0, r)));
+    over(times(mass, times(over(a, plus(a, b)), b)), z)
+}

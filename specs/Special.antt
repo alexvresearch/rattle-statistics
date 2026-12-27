@@ -167,37 +167,40 @@ gamma_parts a x =
 abbrev pub Crossing : Type 0
 Crossing = Float → Float → Float → Float → Float
 
-abbrev pub beta_fraction_next : Float → Float → Float → Crossing → Crossing
-beta_fraction_next a b x go upper lower value m =
-  let far = sum_of a (product_of n2 m) in
-  let even = ratio_of (product_of (product_of m (gap_of b m)) x) (product_of (gap_of far n1) far) in
-  let down = ratio_of n1 (apart_from_zero (sum_of n1 (product_of even lower))) in
-  let up = apart_from_zero (sum_of n1 (ratio_of even upper)) in
-  let odd = ratio_of (product_of (product_of (gap_of n0 (sum_of a m)) (sum_of (sum_of a b) m)) x) (product_of far (sum_of far n1)) in
-  let lower2 = ratio_of n1 (apart_from_zero (sum_of n1 (product_of odd down))) in
-  let upper2 = apart_from_zero (sum_of n1 (ratio_of odd up)) in
-  let factor = product_of upper2 lower2 in
-  let next = product_of (product_of value (product_of up down)) factor in
-  cond (is_settled factor) next (go upper2 lower2 next (sum_of m n1))
+abbrev pub beta_fraction_next : Float → Float → Float → Float → Crossing → Crossing
+beta_fraction_next a b x apart go upper lower value m =
+  let far = gap_of (sum_of a (product_of n2 m)) n1 in
+  let near = product_of m (gap_of b m) in
+  let both = product_of (ratio_of (gap_of (sum_of a m) n1) far) (ratio_of (gap_of (sum_of (sum_of a b) m) n1) far) in
+  let top = product_of (product_of both near) (product_of x x) in
+  let first = sum_of m (ratio_of (product_of near x) far) in
+  let base = sum_of first (product_of (ratio_of (sum_of a m) (sum_of far n2)) (sum_of apart (product_of m (gap_of n2 x)))) in
+  let down = ratio_of n1 (apart_from_zero (sum_of base (product_of top lower))) in
+  let up = apart_from_zero (sum_of base (ratio_of top upper)) in
+  let factor = product_of up down in
+  let next = product_of value factor in
+  cond (is_settled factor) next (go up down next (sum_of m n1))
 
-unfoldable pub beta_fraction_from : Float → Float → Float → ℕ → Crossing
-beta_fraction_from a b x zero = λ upper lower value m. value
-beta_fraction_from a b x (suc left) = beta_fraction_next a b x (beta_fraction_from a b x left)
+unfoldable pub beta_fraction_from : Float → Float → Float → Float → ℕ → Crossing
+beta_fraction_from a b x apart zero = λ upper lower value m. value
+beta_fraction_from a b x apart (suc left) = beta_fraction_next a b x apart (beta_fraction_from a b x apart left)
 
-unfoldable pub beta_fraction : Float → Float → Float → Float
-beta_fraction a b x =
-  let lower = ratio_of n1 (apart_from_zero (gap_of n1 (ratio_of (product_of (sum_of a b) x) (sum_of a n1)))) in
-  beta_fraction_from a b x parts n1 lower lower n1
+-- `apart` is a y - b x + 1, where y is one less x.
+unfoldable pub beta_fraction : Float → Float → Float → Float → Float
+beta_fraction a b x y =
+  let apart = sum_of (gap_of (product_of a y) (product_of b x)) n1 in
+  let start = apart_from_zero (ratio_of (product_of a apart) (sum_of a n1)) in
+  beta_fraction_from a b x apart parts start n0 start n1
 
 unfoldable pub beta_parts : Float → Float → Float → Float → Float × Float
 beta_parts a b x y =
   let both = sum_of a b in
-  let mass = ratio_of (binomial_mass a b x y) both in
+  let mass = product_of (product_of (binomial_mass a b x y) (ratio_of a both)) b in
   cond (lt n0 x)
     (cond (lt n0 y)
       (cond (lt x (ratio_of (sum_of a n1) (sum_of both n2)))
-        (lower_first (share (product_of (product_of mass b) (beta_fraction a b x))))
-        (upper_first (share (product_of (product_of mass a) (beta_fraction b a y)))))
+        (lower_first (share (ratio_of mass (beta_fraction a b x y))))
+        (upper_first (share (ratio_of mass (beta_fraction b a y x)))))
       (n1, n0))
     (n0, n1)
 
@@ -206,10 +209,12 @@ beta_parts a b x y =
 abbrev pub is_shape : Float → Bool
 is_shape value = lt n0 value && le value (of_bits binary64 4741671816366391296)
 
+unfoldable pub log_gamma : Float → Float
+log_gamma x = sum_of (sum_of (gap_of (product_of (gap_of x half) (ln_of x)) x) (of_bits binary64 4606452282016710325)) (stirling x)
+
 abbrev pub ln_gamma : Float → Result Float Error
 ln_gamma x =
-  let near = sum_of (gap_of (product_of (gap_of x half) (ln_of x)) x) (of_bits binary64 4606452282016710325) in
-  let value = sum_of near (stirling x) in
+  let value = log_gamma x in
   cond (lt n0 x) (cond (is_finite value) (Ok value) (Err Error.Overflow)) (Err Error.InvalidParameter)
 
 abbrev pub erf : Float → Float

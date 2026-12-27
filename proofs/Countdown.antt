@@ -10,3 +10,9 @@ pub peel : {A : Type 0} (rest : ℕ → A) (next : A → A) → ((n : ℕ) → r
   → (n : ℕ) → 0 < n → rest n ≡ next (rest (n - 1))
 peel rest next round zero more = absurd (omega only more)
 peel rest next round (suc n) more = round n ∙ ap (λ m. next (rest m)) (one-less n)
+
+-- The same, where a round knows how many are left.
+pub peel_counted : {A : Type 0} (rest : ℕ → A) (next : ℕ → A → A) → ((n : ℕ) → rest (suc n) ≡ next (suc n) (rest n))
+  → (n : ℕ) → 0 < n → rest n ≡ next n (rest (n - 1))
+peel_counted rest next round zero more = absurd (omega only more)
+peel_counted rest next round (suc n) more = round n ∙ ap (λ m. next (suc n) (rest m)) (one-less n)

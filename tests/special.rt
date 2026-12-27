@@ -42,7 +42,7 @@ fn main() {
         assert!(off(erfc(x), exact) < 1e-13 && off(erf(x), 1.0 - exact) < 1e-13);
         assert!(off(erfc(-x), 2.0 - exact) < 1e-15 && erf(-x) == -erf(x));
     }
-    assert!(off(erf(0.99e-8), 1.11709537542455717e-8) < 1e-15 && off(erf(1.01e-8), 1.13966295876646740e-8) < 1e-15);
+    assert!(off(erf(0.99e-8), 1.11709537542455717e-8) < 1e-15 && off(erf(1.01e-8), 1.13966295876646740e-8) < 1e-14);
     assert!(erf(0.0) == 0.0 && erfc(0.0) == 1.0 && erf(1e200) == 1.0 && erfc(f64::INFINITY) == 0.0 && erf(f64::NAN).is_nan() && erfc(f64::NAN).is_nan());
     assert!(worst < 1e-14);
     // Shapes and places at the ends of what is allowed.

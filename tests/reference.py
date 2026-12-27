@@ -49,7 +49,7 @@ def beta_lower(a, b, x):
 
 def text(value):
     value = D(value)
-    value = float(value) if value > D(10) ** -95 or value < -1 else 0.0  # Below that, the subtraction ran out of digits.
+    value = float(value) if abs(value) > D(10) ** -95 else 0.0  # Below that, the subtraction ran out of digits.
     return repr(value) if "." in repr(value) or "e" in repr(value) else repr(value) + ".0"
 
 
@@ -64,6 +64,98 @@ for a, b in [(0.01, 0.5), (0.5, 0.5), (1.0, 1.0), (1.0, 7.0), (2.5, 0.75), (5.0,
     for x in [1e-6, 0.001, 0.05, 0.2, 0.39, 0.5, 0.625, 0.8, 0.9375, 0.96875]:
         BETA.append((a, b, x))
 GAMMAS = [1e-10, 0.01, 0.5, 1.5, 2.5, 7.0, 15.75, 16.0, 100.5, 12345.0, 1e10, 1e200]
+
+HALF = D("0.5")
+
+
+def both(low, high=None):
+    return (low, 1 - low if high is None else high)
+
+
+def beta_both(a, b, x):
+    """The side whose own sum is quick, and the other as its complement."""
+    if x < HALF:
+        return both(beta_lower(a, b, x))
+    high = beta_lower(b, a, 1 - x)
+    return both(1 - high, high)
+
+
+def beta_height(a, b, x):
+    return ((a - 1) * x.ln() + (b - 1) * (1 - x).ln() + ln_gamma(a + b) - ln_gamma(a) - ln_gamma(b)).exp()
+
+
+def gamma_height(a, x):
+    return ((a - 1) * x.ln() - x - ln_gamma(a)).exp()
+
+
+def standard(name, a, b, z):
+    """The density, the part below and the part above, at a place of the standard shape."""
+    if name == "normal":
+        low, high = both(gamma_lower(HALF, z * z / 2)) if z else (D(0), D(1))
+        parts = (HALF + low / 2, high / 2) if z >= 0 else (high / 2, HALF + low / 2)
+        return ((-z * z / 2).exp() / (2 * PI).sqrt(), *parts)
+    if name == "gamma":
+        return (gamma_height(a, z), *both(gamma_lower(a, z)))
+    if name == "beta":
+        return (beta_height(a, b, z), *beta_both(a, b, z))
+    if name == "student":
+        height = (ln_gamma((a + 1) / 2) - ln_gamma(a / 2) - (a + 1) / 2 * (1 + z * z / a).ln()).exp() / (a * PI).sqrt()
+        tail = beta_both(a / 2, HALF, a / (a + z * z))[0] / 2
+        return (height, tail, 1 - tail) if z < 0 else (height, 1 - tail, tail)
+    if name == "fisher":
+        p = a * z / (a * z + b)
+        return (beta_height(a / 2, b / 2, p) * p * (1 - p) / z, *beta_both(a / 2, b / 2, p))
+    if name == "logistic":
+        e = (-z).exp()
+        return (e / (1 + e) ** 2, 1 / (1 + e), e / (1 + e))
+    if name == "laplace":
+        e = (-abs(z)).exp() / 2
+        return (e, 1 - e, e) if z > 0 else (e, e, 1 - e)
+    raise ValueError(name)
+
+
+def law(name, a, b, x):
+    a, b, x = D(a), D(b), D(x)
+    if name in ("normal", "logistic", "laplace"):
+        d, low, high = standard(name, a, b, (x - a) / b)
+        return d / b, low, high
+    if name == "cauchy":
+        d, low, high = standard("student", D(1), b, (x - a) / b)
+        return d / b, low, high
+    if name == "log_normal":
+        d, low, high = standard("normal", a, b, (x.ln() - a) / b)
+        return d / b / x, low, high
+    if name == "gamma":
+        d, low, high = standard("gamma", a, b, x / b)
+        return d / b, low, high
+    if name == "chi_squared":
+        d, low, high = standard("gamma", a / 2, b, x / 2)
+        return d / 2, low, high
+    if name == "exponential":
+        return a * (-a * x).exp(), 1 - (-a * x).exp(), (-a * x).exp()
+    if name == "weibull":
+        z = (a * (x / b).ln()).exp()
+        return a * z / x * (-z).exp(), 1 - (-z).exp(), (-z).exp()
+    if name == "pareto":
+        high = (a * (b / x).ln()).exp()
+        return a * high / x, 1 - high, high
+    if name == "uniform":
+        return 1 / (b - a), (x - a) / (b - a), (b - x) / (b - a)
+    return standard(name, a, b, x)
+
+
+LAWS = [("normal", 3.0, 2.0, [-60.0, -3.5, 1.0, 3.0, 3.25, 9.0, 40.0]),
+        ("log_normal", 0.5, 0.75, [0.001, 0.5, 1.5, 10.0, 1000.0]),
+        ("uniform", -1.0, 4.0, [-0.75, 1.5, 3.9375]),
+        ("exponential", 0.25, 0.0, [1e-9, 0.5, 4.0, 100.0]),
+        ("gamma", 2.5, 3.0, [0.001, 1.0, 7.5, 20.0, 200.0]), ("gamma", 0.125, 1.0, [1e-12, 0.01, 1.0, 9.0]), ("gamma", 5000.0, 0.5, [2300.0, 2500.0, 2650.0]),
+        ("chi_squared", 1.0, 0.0, [0.0001, 3.84, 60.0]), ("chi_squared", 2.0, 0.0, [0.5, 5.99]), ("chi_squared", 47.0, 0.0, [20.0, 47.0, 90.0]),
+        ("beta", 0.5, 0.5, [1e-10, 0.25, 0.875]), ("beta", 2.0, 5.5, [0.001, 0.3, 0.75, 0.99]), ("beta", 300.0, 800.0, [0.22, 0.27, 0.35]),
+        ("student", 1.0, 0.0, [-1000.0, 0.5, 40.0]), ("student", 3.5, 0.0, [-20.0, -1.0, 0.001, 2.0, 100.0]), ("student", 5000.0, 0.0, [-6.0, 0.25, 2.0]),
+        ("fisher", 3.0, 10.0, [0.01, 1.0, 3.7, 50.0]), ("fisher", 1.0, 1.0, [0.0001, 160.0]), ("fisher", 200.0, 350.0, [0.7, 1.0, 1.5]),
+        ("weibull", 1.5, 2.0, [0.01, 1.7, 9.0]), ("weibull", 0.5, 1.0, [0.001, 1.0, 400.0]),
+        ("pareto", 2.5, 2.0, [2.5, 10.0, 1e6]), ("cauchy", 1.0, 2.0, [-50.0, 1.5, 1e5]),
+        ("logistic", 1.0, 2.0, [-40.0, 0.5, 30.0]), ("laplace", 1.0, 2.0, [-40.0, 0.5, 30.0])]
 
 print("//! Exact values, written by `reference.py`.\n")
 print("/// Shape, x, the part below, the part above.")
@@ -82,4 +174,11 @@ print("];\n\n/// x and the logarithm of the gamma function.")
 print("pub const LN_GAMMA: &[(f64, f64)] = &[")
 for x in GAMMAS:
     print(f"    ({text(x)}, {text(ln_gamma(D(x)))}),")
+print("];")
+print("\n/// A distribution and its two numbers, x, the density, the part below, the part above.")
+print("pub const LAWS: &[(&str, f64, f64, f64, f64, f64, f64)] = &[")
+for name, a, b, places in LAWS:
+    for x in places:
+        d, low, high = law(name, a, b, x)
+        print(f'    ("{name}", {text(a)}, {text(b)}, {text(x)}, {text(d)}, {text(low)}, {text(high)}),')
 print("];")

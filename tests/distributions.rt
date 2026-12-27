@@ -1,0 +1,91 @@
+//! Distributions against exact values from `reference.py`, their quantiles,
+//! and what happens at the ends.
+
+mod reference;
+
+use statistics::{Distribution, Error};
+
+fn off(value: f64, exact: f64) -> f64 {
+    if value == exact { 0.0 } else { ((value - exact) / exact).abs() }
+}
+
+fn law(name: &str, a: f64, b: f64) -> Distribution {
+    match name {
+        "normal" => Distribution::normal(a, b),
+        "log_normal" => Distribution::log_normal(a, b),
+        "uniform" => Distribution::uniform(a, b),
+        "exponential" => Distribution::exponential(a),
+        "gamma" => Distribution::gamma(a, b),
+        "chi_squared" => Distribution::chi_squared(a),
+        "beta" => Distribution::beta(a, b),
+        "student" => Distribution::student(a),
+        "fisher" => Distribution::fisher(a, b),
+        "weibull" => Distribution::weibull(a, b),
+        "pareto" => Distribution::pareto(a, b),
+        "cauchy" => Distribution::cauchy(a, b),
+        "logistic" => Distribution::logistic(a, b),
+        _ => Distribution::laplace(a, b),
+    }.unwrap()
+}
+
+fn main() {
+    let mut worst = 0.0f64;
+    for &(name, a, b, x, density, below, above) in reference::LAWS {
+        let law = law(name, a, b);
+        let error = off(law.density(x), density).max(off(law.below(x), below)).max(off(law.above(x), above));
+        worst = worst.max(error);
+        assert!(error < 1e-12, "{name} {a} {b} at {x}: {:e} {:e} {:e} for {density:e} {below:e} {above:e}", law.density(x), law.below(x), law.above(x));
+        // A quantile leads back to its probability, from the side that is known best.
+        let place = if below < 0.5 { law.quantile(below) } else { law.quantile_above(above) }.unwrap();
+        let back = if below < 0.5 { off(law.below(place), below) } else { off(law.above(place), above) };
+        assert!(back < 1e-12, "{name} {a} {b}: {below:e} {above:e} gave {place:e}, off {back:e}");
+    }
+    println!("ok densities and tails, at most {worst:e} off, and their quantiles");
+
+    let close = |value: Option<f64>, exact: f64| { let value = value.unwrap(); assert!(off(value, exact) < 1e-13, "{value} for {exact}"); };
+    close(law("gamma", 2.5, 3.0).mean(), 7.5);
+    close(law("gamma", 2.5, 3.0).variance(), 22.5);
+    close(law("log_normal", 0.5, 0.5).mean(), 1.86824595743222241);
+    close(law("log_normal", 0.5, 0.5).variance(), 0.991341194093201693);
+    close(law("beta", 2.0, 6.0).variance(), 1.0 / 48.0);
+    close(law("student", 5.0, 0.0).variance(), 5.0 / 3.0);
+    close(law("fisher", 3.0, 10.0).mean(), 1.25);
+    close(law("fisher", 3.0, 10.0).variance(), 1.90972222222222222);
+    close(law("weibull", 1.0, 2.0).mean(), 2.0);
+    close(law("weibull", 0.5, 1.0).variance(), 20.0);
+    close(law("pareto", 2.5, 2.0).mean(), 10.0 / 3.0);
+    close(law("pareto", 2.5, 2.0).variance(), 80.0 / 9.0);
+    close(law("uniform", -1.0, 4.0).variance(), 25.0 / 12.0);
+    close(law("logistic", 1.0, 1.0).deviation(), 1.81379936423421785);
+    close(law("laplace", 1.0, 2.0).variance(), 8.0);
+    for without in [law("cauchy", 0.0, 1.0), law("student", 1.0, 0.0), law("fisher", 3.0, 2.0), law("pareto", 1.0, 1.0)] {
+        assert!(without.mean().is_none() && without.variance().is_none());
+    }
+    println!("ok means and variances");
+
+    for (name, a, b, low, high) in [("normal", 0.0, 1.0, f64::NEG_INFINITY, f64::INFINITY), ("gamma", 2.0, 1.0, 0.0, f64::INFINITY), ("beta", 2.0, 3.0, 0.0, 1.0), ("fisher", 3.0, 4.0, 0.0, f64::INFINITY), ("uniform", 2.0, 5.0, 2.0, 5.0), ("log_normal", 0.0, 1.0, 0.0, f64::INFINITY), ("weibull", 1.5, 1.0, 0.0, f64::INFINITY), ("student", 4.0, 0.0, f64::NEG_INFINITY, f64::INFINITY)] {
+        let law = law(name, a, b);
+        assert_eq!(law.quantile(0.0), Ok(low), "{name}");
+        assert_eq!(law.quantile_above(1.0), Ok(low));
+        assert!((law.quantile(1.0).unwrap() - high).abs() < 1e-15 || law.quantile(1.0).unwrap() == high);
+        assert!(law.below(low) == 0.0 && law.above(high) == 0.0 && law.below(high) == 1.0 && law.above(low) == 1.0);
+        for x in [f64::NEG_INFINITY, f64::INFINITY] { assert_eq!(law.density(x), 0.0, "{name}"); }
+        assert!(law.density(f64::NAN).is_nan() && law.below(f64::NAN).is_nan() && law.above(f64::NAN).is_nan());
+        for p in [-0.1, 1.1, f64::NAN] {
+            assert_eq!(law.quantile(p), Err(Error::InvalidProbability));
+            assert_eq!(law.quantile_above(p), Err(Error::InvalidProbability));
+        }
+        let mut last = low;
+        for step in 1..200 {
+            let next = law.quantile(step as f64 / 200.0).unwrap();
+            assert!(next > last, "{name} at {step}");
+            last = next;
+        }
+    }
+    assert!(Distribution::chi_squared(2.0).unwrap().density(0.0) == 0.5 && Distribution::chi_squared(1.0).unwrap().density(0.0) == f64::INFINITY);
+    assert!(Distribution::exponential(4.0).unwrap().density(0.0) == 4.0 && Distribution::weibull(1.0, 4.0).unwrap().density(0.0) == 0.25);
+    for bad in [Distribution::normal(0.0, 0.0), Distribution::normal(f64::NAN, 1.0), Distribution::log_normal(0.0, -1.0), Distribution::uniform(1.0, 1.0), Distribution::exponential(0.0), Distribution::exponential(1e-320), Distribution::gamma(0.0, 1.0), Distribution::gamma(1e10, 1.0), Distribution::chi_squared(-1.0), Distribution::beta(1.0, f64::NAN), Distribution::student(0.0), Distribution::fisher(1.0, 0.0), Distribution::weibull(1.0, f64::INFINITY), Distribution::pareto(1.0, 0.0), Distribution::cauchy(f64::INFINITY, 1.0), Distribution::logistic(0.0, 0.0), Distribution::laplace(0.0, f64::NAN)] {
+        assert_eq!(bad, Err(Error::InvalidParameter));
+    }
+    println!("ok ends and refusals");
+}

@@ -37,3 +37,6 @@ ln_of value = number (log_model.ln64 value)
 
 unfoldable pub ln_1p_of : Float → Float
 ln_1p_of value = number (log_model.ln_1p value)
+
+unfoldable pub exp_m1_of : Float → Float
+exp_m1_of value = number (exp_model.exp_m1 value)

@@ -1,6 +1,8 @@
+pub mod Distributions
 pub mod Numbers
 pub mod Samples
 pub mod Special
+pub from Rattle.statistics.specs.Distributions use *
 pub from Rattle.statistics.specs.Numbers use *
 pub from Rattle.statistics.specs.Samples use *
 pub from Rattle.statistics.specs.Special use *

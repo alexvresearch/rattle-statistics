@@ -1,0 +1,404 @@
+-- Continuous distributions: a standard shape, and the scale that a value has on it.
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌/◌, ◌%◌
+from Rattle.statistics.specs.Numbers use exp_m1_of, exp_of, gap_of, ln_1p_of, ln_of, number, product_of, ratio_of, root_of, sum_of
+from Rattle.statistics.specs.Special use beta_parts, binomial_mass, deviance, gamma_parts, is_shape, ln_ratio, log_gamma, poisson_mass, stirling
+from Rattle.statistics.types use Error, distribution-Distribution, distribution-Scale, distribution-Shape
+from Rattle.core.specs.Numbers.F64 use abs, from_bits, to_bits
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use eq, le, lt
+from RattleIeee.Float use Float, binary64, canonical_nan, inf, is_nan
+from native.Bool use eqb, ltb
+from std.Bool use Bool, beq, cond, false, not, true, ◌&&◌, ◌||◌
+
+abbrev Shape : Type 0
+Shape = distribution-Shape
+
+abbrev Scale : Type 0
+Scale = distribution-Scale
+
+abbrev Law : Type 0
+Law = distribution-Distribution
+
+abbrev n0 : Float
+n0 = (of_bits binary64 0)
+
+abbrev n1 : Float
+n1 = (of_bits binary64 4607182418800017408)
+
+abbrev n2 : Float
+n2 = (of_bits binary64 4611686018427387904)
+
+abbrev half : Float
+half = (of_bits binary64 4602678819172646912)
+
+abbrev top : Float
+top = inf false
+
+abbrev opposite : Float → Float
+opposite = gap_of n0
+
+abbrev pub is_unit : Float → Bool
+is_unit value = lt n0 value && lt value top
+
+-- ---- Making one
+
+abbrev pub made : Bool → Shape → Scale → Result Law Error
+made good shape scale = cond good (Ok (record { shape = shape; scale = scale; })) (Err Error.InvalidParameter)
+
+abbrev pub normal : Float → Float → Result Law Error
+normal mean deviation = made (is_finite mean && is_unit deviation) distribution-Shape.Normal (distribution-Scale.Straight mean deviation)
+
+abbrev pub log_normal : Float → Float → Result Law Error
+log_normal mean deviation = made (is_finite mean && is_unit deviation) distribution-Shape.Normal (distribution-Scale.Log mean deviation)
+
+abbrev pub uniform : Float → Float → Result Law Error
+uniform low high =
+  let width = gap_of high low in
+  made (is_finite low && is_finite high && is_unit width) distribution-Shape.Uniform (distribution-Scale.Straight low width)
+
+abbrev pub exponential : Float → Result Law Error
+exponential rate =
+  let unit = ratio_of n1 rate in
+  made (is_unit rate && is_unit unit) (distribution-Shape.Gamma n1) (distribution-Scale.Straight n0 unit)
+
+abbrev pub gamma : Float → Float → Result Law Error
+gamma shape scale = made (is_shape shape && is_unit scale) (distribution-Shape.Gamma shape) (distribution-Scale.Straight n0 scale)
+
+abbrev pub chi_squared : Float → Result Law Error
+chi_squared freedom = made (is_shape freedom) (distribution-Shape.Gamma (product_of freedom half)) (distribution-Scale.Straight n0 n2)
+
+abbrev pub beta : Float → Float → Result Law Error
+beta a b = made (is_shape a && is_shape b) (distribution-Shape.Beta a b) (distribution-Scale.Straight n0 n1)
+
+abbrev pub student : Float → Result Law Error
+student freedom = made (is_shape freedom) (distribution-Shape.Student freedom) (distribution-Scale.Straight n0 n1)
+
+abbrev pub fisher : Float → Float → Result Law Error
+fisher above below = made (is_shape above && is_shape below) (distribution-Shape.Fisher above below) (distribution-Scale.Straight n0 n1)
+
+abbrev pub weibull : Float → Float → Result Law Error
+weibull shape scale = made (is_shape shape && is_unit scale) (distribution-Shape.Gamma n1) (distribution-Scale.Power shape scale)
+
+abbrev pub pareto : Float → Float → Result Law Error
+pareto shape least = made (is_shape shape && is_unit least) (distribution-Shape.Gamma n1) (distribution-Scale.Log (ln_of least) (ratio_of n1 shape))
+
+abbrev pub cauchy : Float → Float → Result Law Error
+cauchy center scale = made (is_finite center && is_unit scale) (distribution-Shape.Student n1) (distribution-Scale.Straight center scale)
+
+abbrev pub logistic : Float → Float → Result Law Error
+logistic center scale = made (is_finite center && is_unit scale) distribution-Shape.Logistic (distribution-Scale.Straight center scale)
+
+abbrev pub laplace : Float → Float → Result Law Error
+laplace center scale = made (is_finite center && is_unit scale) distribution-Shape.Laplace (distribution-Scale.Straight center scale)
+
+-- ---- Scales
+
+unfoldable pub place : Scale → Float → Float
+place (distribution-Scale.Straight start unit) x = ratio_of (gap_of x start) unit
+place (distribution-Scale.Log start unit) x = cond (lt n0 x) (ratio_of (gap_of (ln_of x) start) unit) (inf true)
+place (distribution-Scale.Power power unit) x = cond (lt n0 x) (exp_of (product_of power (ln_of (ratio_of x unit)))) n0
+
+unfoldable pub value_at : Scale → Float → Float
+value_at (distribution-Scale.Straight start unit) z = sum_of start (product_of unit z)
+value_at (distribution-Scale.Log start unit) z = exp_of (sum_of start (product_of unit z))
+value_at (distribution-Scale.Power power unit) z = product_of unit (exp_of (ratio_of (ln_of z) power))
+
+unfoldable pub edge : Float → Float → Float
+edge shape one = cond (lt shape n1) top (cond (eq shape n1) one n0)
+
+unfoldable pub slope : Scale → Float → Float → Float
+slope (distribution-Scale.Straight start unit) x z = ratio_of n1 unit
+slope (distribution-Scale.Log start unit) x z = cond (lt n0 x) (ratio_of (ratio_of n1 unit) x) n0
+slope (distribution-Scale.Power power unit) x z =
+  cond (lt n0 x) (ratio_of (product_of power z) x) (cond (eq x n0) (edge power (ratio_of n1 unit)) n0)
+
+-- ---- Densities
+
+-- r / (1 + r)
+unfoldable pub part_of : Float → Float
+part_of r = cond (lt n1 r) (ratio_of n1 (sum_of n1 (ratio_of n1 r))) (ratio_of r (sum_of n1 r))
+
+unfoldable pub beta_density : Float → Float → Float → Float
+beta_density a b z =
+  let y = gap_of n1 z in
+  let mass = product_of (binomial_mass a b z y) (product_of (ratio_of a (sum_of a b)) b) in
+  cond (le n0 z && le z n1)
+    (cond (eq z n0) (edge a b) (cond (eq z n1) (edge b a) (ratio_of (ratio_of mass z) y)))
+    n0
+
+unfoldable pub student_density : Float → Float → Float
+student_density v z =
+  let middle = product_of v half in
+  let more = sum_of middle half in
+  let height = gap_of (gap_of (stirling more) (stirling middle)) (deviance middle more) in
+  let size = abs z in
+  let l = cond (lt (of_bits binary64 6103021453049119613) size) (gap_of (ln_of size) (product_of half (ln_of v))) (product_of half (ln_1p_of (ratio_of (product_of size size) v))) in
+  product_of (of_bits binary64 4600858325139338833) (exp_of (gap_of height (product_of (sum_of v n1) l)))
+
+unfoldable pub fisher_density : Float → Float → Float → Float
+fisher_density m n z =
+  let a = product_of m half in
+  let b = product_of n half in
+  let r = product_of (ratio_of m n) z in
+  let mass = binomial_mass a b (part_of r) (ratio_of n1 (sum_of n1 r)) in
+  cond (eq z n0) (edge a n1)
+    (cond (lt n0 z) (ratio_of (product_of mass (product_of (ratio_of a (sum_of a b)) b)) z) n0)
+
+-- e to the power -|z|.
+abbrev falling : Float → Float
+falling z = exp_of (opposite (abs z))
+
+unfoldable pub shape_density : Shape → Float → Float
+shape_density distribution-Shape.Normal z = product_of (of_bits binary64 4600858325139338833) (exp_of (product_of (of_bits binary64 13826050856027422720) (product_of z z)))
+shape_density (distribution-Shape.Gamma a) z =
+  cond (lt n0 z) (ratio_of (product_of (poisson_mass a z) a) z) (cond (eq z n0) (edge a n1) n0)
+shape_density (distribution-Shape.Beta a b) z = beta_density a b z
+shape_density (distribution-Shape.Student v) z = student_density v z
+shape_density (distribution-Shape.Fisher m n) z = fisher_density m n z
+shape_density distribution-Shape.Logistic z =
+  let both = sum_of n1 (falling z) in
+  ratio_of (ratio_of (falling z) both) both
+shape_density distribution-Shape.Laplace z = product_of half (falling z)
+shape_density distribution-Shape.Uniform z = cond (le n0 z && le z n1) n1 n0
+
+-- ---- Tails: the part below and the part above
+
+unfoldable pub mirrored : Float → Float → Float × Float
+mirrored z tail = cond (lt z n0) (tail, gap_of n1 tail) (gap_of n1 tail, tail)
+
+unfoldable pub normal_tail : Float → Float
+normal_tail z = product_of half (gamma_parts half (product_of half (product_of z z))).1
+
+unfoldable pub near_tail : Float → Float → Float
+near_tail v size =
+  let r = ratio_of (product_of size size) v in
+  product_of half (beta_parts (product_of v half) half (ratio_of n1 (sum_of n1 r)) (part_of r)).0
+
+unfoldable pub student_tail : Float → Float → Float
+student_tail v z =
+  let size = abs z in
+  cond (lt (of_bits binary64 6103021453049119613) size)
+    (product_of (near_tail v (of_bits binary64 6103021453049119613)) (exp_of (product_of v (ln_ratio (of_bits binary64 6103021453049119613) size))))
+    (near_tail v size)
+
+unfoldable pub fisher_tails : Float → Float → Float → Float × Float
+fisher_tails m n z =
+  let r = product_of (ratio_of m n) z in
+  cond (lt n0 z)
+    (beta_parts (product_of m half) (product_of n half) (part_of r) (ratio_of n1 (sum_of n1 r)))
+    (n0, n1)
+
+unfoldable pub tails : Shape → Float → Float × Float
+tails distribution-Shape.Normal z = mirrored z (normal_tail z)
+tails (distribution-Shape.Gamma a) z = gamma_parts a z
+tails (distribution-Shape.Beta a b) z = beta_parts a b z (gap_of n1 z)
+tails (distribution-Shape.Student v) z = mirrored z (student_tail v z)
+tails (distribution-Shape.Fisher m n) z = fisher_tails m n z
+tails distribution-Shape.Logistic z = mirrored z (ratio_of (falling z) (sum_of n1 (falling z)))
+tails distribution-Shape.Laplace z = mirrored z (product_of half (falling z))
+tails distribution-Shape.Uniform z = cond (le z n0) (n0, n1) (cond (le n1 z) (n1, n0) (z, gap_of n1 z))
+
+-- ---- The place with a tail
+
+unfoldable pub bound : Float → Float
+bound tail = root_of (product_of (of_bits binary64 13835058055282163712) (ln_of (product_of n2 tail)))
+
+unfoldable pub gamma_guess : Float → Float → Bool → Float
+gamma_guess a tail upper =
+  let part = ratio_of (bound tail) (product_of (of_bits binary64 4613937818241073152) (root_of a)) in
+  let middle = gap_of n1 (ratio_of n1 (product_of (of_bits binary64 4621256167635550208) a)) in
+  let cube = cond upper (sum_of middle part) (gap_of middle part) in
+  cond (lt (of_bits binary64 4599075939470750515) cube) (product_of a (product_of (product_of cube cube) cube))
+    (cond upper (opposite (ln_of tail)) (exp_of (ratio_of (sum_of (ln_of tail) (log_gamma (sum_of a n1))) a)))
+
+unfoldable pub beta_guess : Float → Float → Float → Float
+beta_guess a b tail =
+  let w = bound tail in
+  let l = ratio_of (gap_of (product_of w w) (of_bits binary64 4613937818241073152)) (of_bits binary64 4618441417868443648) in
+  let p = ratio_of n1 (gap_of (product_of n2 a) n1) in
+  let q = ratio_of n1 (gap_of (product_of n2 b) n1) in
+  let h = ratio_of n2 (sum_of p q) in
+  let side = product_of (gap_of q p) (gap_of (sum_of l (ratio_of (of_bits binary64 4617315517961601024) (of_bits binary64 4618441417868443648))) (ratio_of n2 (product_of (of_bits binary64 4613937818241073152) h))) in
+  let away = gap_of (ratio_of (product_of w (root_of (sum_of l h))) h) side in
+  let total = gap_of (sum_of (log_gamma (sum_of a n1)) (log_gamma b)) (log_gamma (sum_of a b)) in
+  cond (lt n1 a && lt n1 b) (product_of (ratio_of a b) (exp_of (product_of (of_bits binary64 13835058055282163712) away)))
+    (exp_of (ratio_of (sum_of (ln_of tail) total) a))
+
+unfoldable pub guess : Shape → Float → Bool → Float
+guess (distribution-Shape.Gamma a) tail upper = gamma_guess a tail upper
+guess (distribution-Shape.Beta a b) tail upper =
+  cond upper (ratio_of n1 (sum_of n1 (beta_guess b a tail))) (part_of (beta_guess a b tail))
+guess (distribution-Shape.Fisher m n) tail upper = product_of (beta_guess (product_of m half) (product_of n half) tail) (ratio_of n m)
+guess (distribution-Shape.Student v) tail upper =
+  let w = bound tail in
+  root_of (product_of v (exp_m1_of (ratio_of (product_of w w) v)))
+guess distribution-Shape.Normal tail upper = bound tail
+guess distribution-Shape.Logistic tail upper = bound tail
+guess distribution-Shape.Laplace tail upper = bound tail
+guess distribution-Shape.Uniform tail upper = bound tail
+
+unfoldable pub halfway : Float → Float → Float
+halfway low high = from_bits (to_bits low / 2 + to_bits high / 2)
+
+abbrev pub Seeking : Type 0
+Seeking = Float → Float → Float → Float
+
+-- One round: look at the tail here, narrow the place from the side that is
+-- off, and go on from Newton's next place or from halfway.
+abbrev pub search_next : Shape → Float → Bool → ℕ → Seeking → Seeking
+search_next shape tail upper left go low high z =
+  let both = tails shape z in
+  let part = cond upper both.1 both.0 in
+  let less = beq (lt part tail) upper in
+  let floor = cond less low z in
+  let ceiling = cond less z high in
+  let step = ratio_of (product_of (ln_ratio tail part) part) (product_of (shape_density shape z) z) in
+  let middle = halfway floor ceiling in
+  let next = product_of z (exp_of (cond upper (opposite step) step)) in
+  let quick = lt floor next && lt next ceiling && (ltb 270 left || eqb (left % 2) 0) in
+  cond (eq part tail) z
+    (cond (le (abs step) (of_bits binary64 4376604602390841788) && not (eq step n0)) z
+      (cond (lt floor middle && lt middle ceiling) (go floor ceiling (cond quick next middle)) z))
+
+unfoldable pub search_from : Shape → Float → Bool → ℕ → Seeking
+search_from shape tail upper zero = λ low high z. z
+search_from shape tail upper (suc left) = search_next shape tail upper (suc left) (search_from shape tail upper left)
+
+abbrev pub end : Shape → Float
+end (distribution-Shape.Beta a b) = n1
+end _ = (of_bits binary64 9218868437227405311)
+
+unfoldable pub search : Shape → Float → Bool → Float
+search shape tail upper =
+  let start = guess shape tail upper in
+  let most = end shape in
+  cond (lt n0 tail) (search_from shape tail upper 300 n0 most (cond (lt n0 start && lt start most) start n1))
+    (cond upper top n0)
+
+unfoldable pub upper : Shape → Float → Float
+upper (distribution-Shape.Gamma a) tail = cond (eq a n1) (opposite (ln_of tail)) (search (distribution-Shape.Gamma a) tail true)
+upper (distribution-Shape.Beta a b) tail = search (distribution-Shape.Beta a b) tail true
+upper (distribution-Shape.Fisher m n) tail = ratio_of n1 (search (distribution-Shape.Fisher n m) tail false)
+upper distribution-Shape.Uniform tail = gap_of n1 tail
+upper distribution-Shape.Logistic tail = gap_of (ln_1p_of (opposite tail)) (ln_of tail)
+upper distribution-Shape.Laplace tail = opposite (ln_of (product_of n2 tail))
+upper distribution-Shape.Normal tail = cond (eq tail half) n0 (search distribution-Shape.Normal tail true)
+upper (distribution-Shape.Student v) tail = cond (eq tail half) n0 (search (distribution-Shape.Student v) tail true)
+
+unfoldable pub lower : Shape → Float → Float
+lower (distribution-Shape.Gamma a) tail = cond (eq a n1) (opposite (ln_1p_of (opposite tail))) (search (distribution-Shape.Gamma a) tail false)
+lower (distribution-Shape.Beta a b) tail = search (distribution-Shape.Beta a b) tail false
+lower (distribution-Shape.Fisher m n) tail = search (distribution-Shape.Fisher m n) tail false
+lower distribution-Shape.Uniform tail = tail
+lower distribution-Shape.Logistic tail = opposite (upper distribution-Shape.Logistic tail)
+lower distribution-Shape.Laplace tail = opposite (upper distribution-Shape.Laplace tail)
+lower distribution-Shape.Normal tail = opposite (upper distribution-Shape.Normal tail)
+lower (distribution-Shape.Student v) tail = opposite (upper (distribution-Shape.Student v) tail)
+
+-- ---- Means and variances
+
+abbrev pub finite : Float → Option Float
+finite value = cond (is_finite value) (Some value) None
+
+unfoldable pub shape_mean : Shape → Float
+shape_mean distribution-Shape.Normal = n0
+shape_mean (distribution-Shape.Gamma a) = a
+shape_mean (distribution-Shape.Beta a b) = ratio_of a (sum_of a b)
+shape_mean (distribution-Shape.Student v) = cond (lt n1 v) n0 canonical_nan
+shape_mean (distribution-Shape.Fisher m n) = cond (lt n2 n) (ratio_of n (gap_of n n2)) canonical_nan
+shape_mean distribution-Shape.Logistic = n0
+shape_mean distribution-Shape.Laplace = n0
+shape_mean distribution-Shape.Uniform = half
+
+unfoldable pub shape_variance : Shape → Float
+shape_variance distribution-Shape.Normal = n1
+shape_variance (distribution-Shape.Gamma a) = a
+shape_variance (distribution-Shape.Beta a b) =
+  let both = sum_of a b in
+  ratio_of (product_of (ratio_of a both) (ratio_of b both)) (sum_of both n1)
+shape_variance (distribution-Shape.Student v) = cond (lt n2 v) (ratio_of v (gap_of v n2)) canonical_nan
+shape_variance (distribution-Shape.Fisher m n) =
+  let mean = ratio_of n (gap_of n n2) in
+  cond (lt (of_bits binary64 4616189618054758400) n)
+    (product_of (product_of mean mean) (ratio_of (product_of n2 (gap_of (sum_of m n) n2)) (product_of m (gap_of n (of_bits binary64 4616189618054758400)))))
+    canonical_nan
+shape_variance distribution-Shape.Logistic = (of_bits binary64 4614590543250524115)
+shape_variance distribution-Shape.Laplace = n2
+shape_variance distribution-Shape.Uniform = ratio_of n1 (of_bits binary64 4622945017495814144)
+
+-- On a logarithmic scale the shape is normal or exponential.
+abbrev is_normal : Shape → Bool
+is_normal distribution-Shape.Normal = true
+is_normal _ = false
+
+unfoldable pub grown_mean : Shape → Float → Float
+grown_mean shape unit =
+  cond (is_normal shape) (exp_of (product_of half (product_of unit unit)))
+    (cond (lt unit n1) (ratio_of n1 (gap_of n1 unit)) canonical_nan)
+
+unfoldable pub grown_spread : Shape → Float → Float
+grown_spread shape unit =
+  cond (is_normal shape) (exp_m1_of (product_of unit unit))
+    (cond (lt unit half) (ratio_of (product_of unit unit) (gap_of n1 (product_of n2 unit))) canonical_nan)
+
+unfoldable pub power_spread : Float → Float
+power_spread power =
+  let one = log_gamma (sum_of n1 (ratio_of n1 power)) in
+  exp_m1_of (gap_of (log_gamma (sum_of n1 (ratio_of n2 power))) (product_of n2 one))
+
+abbrev pub center_on : Scale → Shape → Float
+center_on (distribution-Scale.Straight start unit) shape = sum_of start (product_of unit (shape_mean shape))
+center_on (distribution-Scale.Log start unit) shape = product_of (exp_of start) (grown_mean shape unit)
+center_on (distribution-Scale.Power power unit) shape = product_of unit (exp_of (log_gamma (sum_of n1 (ratio_of n1 power))))
+
+unfoldable pub center : Law → Float
+center law = center_on law.scale law.shape
+
+abbrev spread_on : Scale → Law → Float × Float
+spread_on (distribution-Scale.Straight start unit) law = (shape_variance law.shape, unit)
+spread_on (distribution-Scale.Log start unit) law = (grown_spread law.shape unit, center law)
+spread_on (distribution-Scale.Power power unit) law = (power_spread power, center law)
+
+abbrev pub mean_of : Law → Option Float
+mean_of law = finite (center law)
+
+abbrev pub variance_of : Law → Option Float
+variance_of law =
+  let parts = spread_on law.scale law in
+  finite (product_of (product_of parts.0 parts.1) parts.1)
+
+abbrev root_inside : Option Float → Option Float
+root_inside (Some value) = Some (root_of value)
+root_inside None = None
+
+abbrev pub deviation_of : Law → Option Float
+deviation_of law = root_inside (variance_of law)
+
+-- ---- What callers see
+
+abbrev pub density : Law → Float → Float
+density law x =
+  let z = place law.scale x in
+  let height = shape_density law.shape z in
+  cond (is_nan x) canonical_nan (cond (eq height n0) n0 (product_of height (slope law.scale x z)))
+
+abbrev pub below : Law → Float → Float
+below law x = cond (is_nan x) canonical_nan (tails law.shape (place law.scale x)).0
+
+abbrev pub above : Law → Float → Float
+above law x = cond (is_nan x) canonical_nan (tails law.shape (place law.scale x)).1
+
+abbrev is_part : Float → Bool
+is_part probability = le n0 probability && le probability n1
+
+abbrev pub quantile_below : Law → Float → Result Float Error
+quantile_below law probability =
+  let z = cond (le probability half) (lower law.shape probability) (upper law.shape (gap_of n1 probability)) in
+  cond (is_part probability) (Ok (value_at law.scale z)) (Err Error.InvalidProbability)
+
+abbrev pub quantile_above : Law → Float → Result Float Error
+quantile_above law probability =
+  let z = cond (le probability half) (upper law.shape probability) (lower law.shape (gap_of n1 probability)) in
+  cond (is_part probability) (Ok (value_at law.scale z)) (Err Error.InvalidProbability)

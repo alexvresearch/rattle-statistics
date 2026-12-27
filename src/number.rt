@@ -75,6 +75,14 @@ pub(crate) fn exp(value: f64) -> f64
     keep(read(value.exp()))
 }
 
+/// One less than e to this power.
+#[inline(always)]
+pub(crate) fn exp_m1(value: f64) -> f64
+    ensures { result ≡ specs.exp_m1_of value }
+{
+    keep(read(value.exp_m1()))
+}
+
 /// The natural logarithm.
 #[inline(always)]
 pub(crate) fn ln(value: f64) -> f64

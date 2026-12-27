@@ -2,12 +2,14 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod distribution;
 mod number;
 mod special;
 
 use std::num::MaybeNan;
 use std::num::casts::FloatCast;
 
+pub use distribution::Distribution;
 pub use special::{beta_regularized, erf, erfc, gamma_regularized, ln_gamma};
 
 ghost { from std.Path use ◌≡◌ };
