@@ -1,0 +1,27 @@
+//! How long a queue gets, by drawing days at random with a seed.
+
+use statistics::ranks::distribution_test;
+use statistics::{Counts, Distribution, Quantiles, Random, Smooth};
+
+fn main() {
+    let mut random = Random::new(2026);
+    let guests = Counts::poisson(12.0).unwrap();
+    let service = Distribution::gamma(2.0, 3.0).unwrap();
+    println!("More than 20 guests in an hour: {:.2}% of all hours", 100.0 * guests.at_least(21));
+
+    // The minutes of work that arrive in an hour, over 5,000 hours.
+    let mut work = Vec::new();
+    for _ in 0..5000 {
+        let mut minutes = 0.0f64;
+        for _ in 0..guests.draw(&mut random) { minutes += service.draw(&mut random); }
+        work.push(minutes);
+    }
+    let hours = Quantiles::new(&work).unwrap();
+    println!("Half of the hours bring {:.0} minutes of work, one in 20 brings over {:.0}", hours.median().unwrap().unwrap(), hours.quantile(19, 20).unwrap().unwrap());
+
+    let smooth = Smooth::new(&work).unwrap();
+    println!("Over 120 minutes: {:.2}%", 100.0 * (1.0 - smooth.below(120.0)));
+    // The sum has a mean of 72 and a variance of 648, but it leans to the right.
+    let normal = Distribution::normal(72.0, 648.0f64.sqrt()).unwrap();
+    println!("Is it just a normal distribution? p = {:.1e}", distribution_test(&work, &normal).unwrap().p);
+}

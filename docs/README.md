@@ -1,0 +1,108 @@
+# Guide
+
+[Installation](install.md) · [API reference](../API.md) · [How summaries are calculated](summaries.md) · [Roadmap](../ROADMAP.md)
+
+## Describe a sample
+
+`describe::moments` reads a slice once and gives a `Moments`, with the count,
+mean and variance. Keep one for each group and `merge` them later. For medians and
+percentiles, `Quantiles` keeps a sorted copy.
+
+```rust
+let sample = moments(&minutes).unwrap();
+let spread = sample.std_dev(1).unwrap();   // 1 for a sample, 0 for everyone there is
+let slow = Quantiles::new(&minutes).unwrap().quantile(9, 10).unwrap();
+```
+
+A few wild values can pull a mean far away. `trimmed_mean` leaves out the ends,
+and `median_deviation` measures the spread without them.
+
+An `Option` is empty when there is no answer, like the mean of nothing. NaN and
+infinity give `Error::NonFinite`.
+
+## Work with a distribution
+
+```rust
+let height = Distribution::normal(170.0, 8.0).unwrap();
+let tall = height.above(190.0);                 // 0.0062
+let door = height.quantile(0.999).unwrap();     // 194.7
+```
+
+Use `above(x)` instead of `1.0 - below(x)`. It keeps its digits when it is tiny:
+for a standard normal, `above(20.0)` is 2.75e-89. In the same way,
+`quantile_above(1e-20)` works where `quantile(1.0 - 1e-20)` can't.
+
+Counts work alike, with `exactly`, `at_most` and `at_least`. All of them include
+the count itself. `Binomial` is an older type that adds up weights one by one.
+`Counts::binomial` is much faster when there are many trials.
+
+## Choose a test
+
+A test asks how often luck alone gives a result at least as far out as yours.
+That is `p`. A small one speaks against luck, but it isn't the chance that you are right.
+
+| Question | Test |
+| --- | --- |
+| Is the mean different from a number? | `t_test` |
+| Did the same subjects change? | `t_test` of the differences with 0, or `signed_rank_test` |
+| Do two groups have different means? | `welch_t_test` |
+| Does one group tend to have larger values? | `rank_sum_test` |
+| Do several groups differ? | `anova`, or `rank_anova` |
+| Do two quantities rise together? | `correlation_test`, or `rank_correlation_test` |
+| Do two samples come from the same distribution? | `same_distribution_test` |
+| Does a sample come from this distribution? | `distribution_test` |
+| Is a probability different from a number? | `binomial_test` |
+| Do two groups succeed equally often? | `fisher_exact_test` |
+| Do the rows of a table of counts differ? | `independence_test` |
+| Do counts fit what was expected? | `fit_test` |
+
+The tests with means suppose that the means are close to normal, which holds for
+large samples, or for small ones from a normal distribution. The rank tests
+don't, but they need independent values too. Their probabilities are
+approximations, good from about ten values on. For `fit_test` and
+`independence_test`, expect five or more in each cell.
+
+Choose the direction before you look. `Alternative::Greater` asks whether the
+first is larger, and `TwoSided` takes both directions.
+
+## Give a range
+
+A 95% interval comes from a method that holds the true value in 95% of all
+samples. It says more than a test: how large the effect may be.
+
+```rust
+let range = proportion_interval(74, 1000, 0.95).unwrap();   // 0.059 to 0.092
+```
+
+`exact_proportion_interval` never holds the value less often than it says, so it
+is wider. For the mean of a sample that isn't normal, use a bootstrap.
+
+```rust
+let means = bootstrap(&minutes, 10_000, &mut Random::new(1)).unwrap();
+let range = means.central_interval(1, 40).unwrap();         // 2.5% off each side
+```
+
+## Draw at random
+
+`Random::new(seed)` gives the same numbers for the same seed on every machine.
+Anyone who sees a few of them can work out the rest, so never use it for secrets.
+
+```rust
+let mut random = Random::new(7);
+let waits = Distribution::exponential(0.2).unwrap().sample(1000, &mut random);
+let winners = random.choose(entries.len(), 3).unwrap();     // three different rows
+```
+
+## Draw a smooth curve
+
+`Smooth::new` puts a small normal curve on each value and adds them up. If there are
+several humps, the width it chooses hides them. Try a smaller one with `with_width`.
+
+## Where digits get lost
+
+- `above` and `below` add up to one. The one that is close to one can't show how far it is.
+- With a gamma or beta shape far below 1, the smaller of the two tails keeps
+  fewer correct digits.
+- The variance of a Weibull distribution loses digits when its shape is very large,
+  because it subtracts two numbers that are almost the same.
+- `random.below(limit)` prefers some numbers by at most `limit / 2^64`.

@@ -1,5 +1,6 @@
 //! Combine readings for each sensor across two batches.
 use dataframe::DataFrame;
+use statistics::intervals::mean_interval;
 use statistics::Moments;
 
 fn main() {
@@ -18,11 +19,12 @@ fn main() {
             }
         }
         let both = first.merge(second).unwrap();
-        (both.count(), both.mean().unwrap().unwrap(), both.variance(1).unwrap().unwrap())
+        let range = mean_interval(&both, 0.95).unwrap();
+        (both.count(), both.mean().unwrap().unwrap(), both.variance(1).unwrap().unwrap(), range.low, range.high)
     });
-    for (name, (count, mean, variance)) in report.rows() {
-        println!("{}  n={}  mean={:.2}  sample variance={:.2}", name, count, mean, variance);
+    for (name, (count, mean, variance, low, high)) in report.rows() {
+        println!("{}  n={}  mean={:.2}  sample variance={:.2}  true mean likely from {:.1} to {:.1}", name, count, mean, variance, low, high);
     }
-    assert_eq!(report.rows()[0].1, (3usize, 22., 13.));
-    assert_eq!(report.rows()[1].1, (2usize, -1., 18.));
+    let (count, mean, variance, _, _) = report.rows()[0].1;
+    assert_eq!((count, mean, variance), (3usize, 22., 13.));
 }

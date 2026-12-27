@@ -1,0 +1,32 @@
+# Roadmap
+
+[scipy.stats](https://docs.scipy.org/doc/scipy/reference/stats.html) is the
+reference for what a statistics library covers.
+
+## Available today
+
+| Area | Supported | Limits |
+| --- | --- | --- |
+| Continuous distributions | Normal, log-normal, uniform, exponential, gamma, chi-squared, beta, Student, F, Weibull, Pareto, Cauchy, logistic, Laplace | SciPy has about a hundred. Shapes go up to 1e9 |
+| Counts | Binomial, Poisson, geometric, negative binomial, hypergeometric | Means up to 1e9 |
+| Summaries | Mean, variance, covariance, correlation, a fitted line, all mergeable | One explaining variable |
+| Shape | Quantiles, skewness, kurtosis, trimmed, weighted, geometric and harmonic means, median deviation, histograms | |
+| Tests of means and variances | t for one sample, pairs and two samples, F, analysis of variance | |
+| Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
+| Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher's test takes two rows and two columns |
+| Intervals | Mean, difference, variance, proportion, correlation, bootstrap of the mean | |
+| Density | One small normal curve for each value | One dimension |
+| Random numbers | Every distribution, permutations, choices, resamples | Not for secrets |
+
+## Next
+
+1. Exact probabilities of the rank tests for small samples.
+2. Finding the parameters of a distribution from a sample.
+3. A bootstrap for any function of a sample, and permutation tests.
+4. Corrections for many tests at once, and comparisons of pairs after an analysis of variance.
+5. Shapiro-Wilk and Anderson-Darling tests of normality.
+6. Kendall's correlation.
+7. How large a sample a test needs.
+8. Several variables: covariance matrices and the multivariate normal, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
+9. More distributions: triangular, truncated normal, von Mises, Gumbel.
+10. A comparison with SciPy's speed.

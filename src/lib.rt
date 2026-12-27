@@ -1,4 +1,4 @@
-//! Mergeable moments, sample quantiles, binomial probabilities and paired sign tests.
+//! Distributions, summaries, tests, intervals and random samples.
 #![targets("x86_64-linux")]
 #![total]
 

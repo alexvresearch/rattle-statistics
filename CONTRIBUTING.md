@@ -1,0 +1,52 @@
+# Contributing to Rattle Statistics
+
+## Run the checks
+
+Use Docker with Linux x86-64 and AVX2. On Apple silicon it runs under
+translation. The [runner](run) pins the Rattle image and streams the source
+into it. To use your own build of the compiler instead, set
+[`RATTLE_SOURCE`](docs/install.md#use-a-compiler-that-you-built).
+
+| Command | What it checks |
+| --- | --- |
+| `./run test` | [Distributions](tests/distributions.rt) and [special functions](tests/special.rt) against exact values, [tests and intervals](tests/hypotheses.rt) against exact fractions and in 2,000 random trials, and the rest |
+| `./run prove` | The proofs of the whole library |
+| `./run check` | Tests, examples and proofs |
+| `./run benches/speed.rt` | [Times of common tasks](benches/README.md) |
+
+Tests, examples and benchmarks are built without proofs, and the compiler
+prints a note about it. Check the exit status of `./run prove` for the library.
+
+[reference.py](tests/reference.py) and [exact_reference.py](tests/exact_reference.py)
+work out the exact values with Python's own `decimal` and `fractions`.
+
+## Change or add something
+
+1. Write what it returns in [specs](specs) first. Every function has a contract, without exceptions.
+2. Add it to the [tests](tests), with values from somewhere else. A contract names a formula, and only a test shows that it is the right one.
+3. Try extreme parameters. That is where digits get lost.
+4. Update the [API reference](API.md) and the [changelog](CHANGELOG.md).
+
+The code is plain Rattle. No file uses the Rust dialect.
+
+## Proof coverage
+
+Every function has a proved contract, public or not. The proofs also rule out
+bad indices, integer overflow, endless loops and panics.
+
+| Part | What is proved |
+| --- | --- |
+| [Summaries and quantiles](specs/Samples.antt) | Every step of each update, merge and answer, and that a sorted sample holds the same values |
+| [Special functions](specs/Special.antt), [distributions](specs/Distributions.antt), [counts](specs/Counting.antt) | Every result as a chain of 64-bit operations, with the rounds of each series and search |
+| [Random numbers](specs/Randoms.antt) | Every draw and the state after it. A permutation holds each row once |
+| [Tests](specs/Hypotheses.antt), [rank tests](specs/Ranking.antt), [exact tests](specs/Exact.antt) | The statistic, the freedom, the probability and every error. Ranks count the smaller and equal values of the sample |
+| [Intervals](specs/Intervals.antt), [shapes and densities](specs/Describing.antt) | Both ends, each bin, and every step of a sum |
+
+### What is not proved
+
+- How near a rounded result is to the real one. The [tests](tests) measure it.
+- That a formula fits your question. The [guide](docs/README.md#choose-a-test) says what each test assumes.
+- That the generator's numbers look random. It is [xoshiro256++](https://prng.di.unimi.it/), which others have tested at length.
+- That a larger float has a larger key when values are ranked. The contracts name the key by its bits, and the tests check the order.
+- Which NaN a result is. The contracts treat them all as one.
+- Speed and memory. The proofs rely on the toolchain and its standard library.

@@ -1,0 +1,42 @@
+//! Times of common tasks. numpy_speed.py does those that NumPy has.
+
+use statistics::describe::{histogram, moments, skewness};
+use statistics::intervals::bootstrap;
+use statistics::ranks::{rank_sum_test, ranks};
+use statistics::{Alternative, Distribution, Quantiles, Random, Smooth};
+use std::time::Instant;
+
+fn best<F: FnMut() -> f64 + Drop>(label: &str, times: usize, mut run: F) {
+    let mut least = u128::MAX;
+    let mut sum = 0.0f64;
+    for _ in 0..times {
+        let start = Instant::now();
+        sum = run();
+        least = least.min(start.elapsed().as_micros());
+    }
+    println!("{:<44} {:>9.2} ms  {:.9e}", label, least as f64 / 1000.0, sum);
+}
+
+fn main() {
+    let normal = Distribution::normal(10.0, 3.0).unwrap();
+    let gamma = Distribution::gamma(2.5, 1.0).unwrap();
+    let student = Distribution::student(7.0).unwrap();
+    let values = normal.sample(1_000_000, &mut Random::new(1));
+    best("mean and variance of a million", 9, || moments(&values).unwrap().variance(1).unwrap().unwrap());
+    best("skewness of a million", 9, || skewness(&values).unwrap().unwrap());
+    best("sort a million and take the median", 5, || Quantiles::new(&values).unwrap().median().unwrap().unwrap());
+    best("ranks of a million", 5, || ranks(&values).unwrap()[17]);
+    best("histogram of a million in 100 bins", 9, || histogram(&values, 0.0, 20.0, 100).unwrap()[50] as f64);
+    best("draw a million normal numbers", 5, || normal.sample(1_000_000, &mut Random::new(1))[5]);
+    best("draw a million gamma numbers", 5, || gamma.sample(1_000_000, &mut Random::new(1))[5]);
+    let few = &values[..100_000];
+    best("100,000 normal probabilities", 5, || few.iter().map(|x| normal.below(*x)).sum::<f64>());
+    best("100,000 gamma probabilities", 5, || few.iter().map(|x| gamma.below(x.abs())).sum::<f64>());
+    best("100,000 Student probabilities", 5, || few.iter().map(|x| student.below(*x)).sum::<f64>());
+    best("10,000 normal quantiles", 5, || (1..10_000).map(|i| normal.quantile(i as f64 / 10_000.0).unwrap()).sum::<f64>());
+    best("10,000 gamma quantiles", 3, || (1..10_000).map(|i| gamma.quantile(i as f64 / 10_000.0).unwrap()).sum::<f64>());
+    best("rank sum test, 100,000 in each", 3, || rank_sum_test(&values[..100_000], &values[100_000..200_000], Alternative::TwoSided).unwrap().p);
+    best("10,000 bootstrap means of 1,000", 3, || bootstrap(&values[..1000], 10_000, &mut Random::new(2)).unwrap().median().unwrap().unwrap());
+    let smooth = Smooth::new(few).unwrap();
+    best("density of 100,000 at 100 places", 3, || (0..100).map(|i| smooth.density(i as f64 / 5.0)).sum::<f64>());
+}

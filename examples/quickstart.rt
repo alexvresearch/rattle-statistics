@@ -1,0 +1,24 @@
+use statistics::describe::moments;
+use statistics::hypothesis::welch_t_test;
+use statistics::intervals::{difference_interval, mean_interval};
+use statistics::{Alternative, Quantiles};
+
+fn main() {
+    // Minutes until a delivery arrives, by the old route and by the new one.
+    let old = [31.0, 28.5, 35.0, 29.0, 40.5, 33.0, 30.5, 36.0, 32.0, 38.5];
+    let new = [27.0, 25.5, 31.0, 24.0, 33.5, 28.0, 30.0, 26.5, 29.0, 27.5];
+    for (name, times) in [("old", &old), ("new", &new)] {
+        let sample = moments(times).unwrap();
+        let range = mean_interval(&sample, 0.95).unwrap();
+        println!(
+            "{name}: mean {:.2}, middle {:.2}, the true mean is likely between {:.2} and {:.2}",
+            sample.mean().unwrap().unwrap(), Quantiles::new(times).unwrap().median().unwrap().unwrap(), range.low, range.high,
+        );
+    }
+
+    let (old, new) = (moments(&old).unwrap(), moments(&new).unwrap());
+    let test = welch_t_test(&old, &new, Alternative::TwoSided).unwrap();
+    let saved = difference_interval(&old, &new, 0.95).unwrap();
+    println!("t = {:.3} with {:.1} degrees of freedom, p = {:.5}", test.statistic, test.freedom, test.p);
+    println!("The new route saves between {:.2} and {:.2} minutes", saved.low, saved.high);
+}

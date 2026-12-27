@@ -1,0 +1,18 @@
+//! Two versions of a page, and how many of its visitors signed up.
+
+use statistics::exact::{binomial_test, fisher_exact_test};
+use statistics::hypothesis::independence_test;
+use statistics::intervals::proportion_interval;
+use statistics::Alternative::{Greater, TwoSided};
+
+fn main() {
+    for (name, signed, seen) in [("first", 48, 1000), ("second", 74, 1000)] {
+        let range = proportion_interval(signed, seen, 0.95).unwrap();
+        println!("{name}: {signed} of {seen}, likely between {:.1}% and {:.1}%", 100.0 * range.low, 100.0 * range.high);
+    }
+    let quick = independence_test(&[&[48, 952], &[74, 926]]).unwrap();
+    let exact = fisher_exact_test((48, 952), (74, 926), TwoSided).unwrap();
+    println!("Chi-squared: p = {:.4}, Fisher's exact test: p = {:.4}", quick.p, exact.p);
+    let goal = binomial_test(74, 1000, 0.06, Greater).unwrap();
+    println!("The second page beats 6%: p = {:.4}", goal.p);
+}

@@ -1,0 +1,154 @@
+# API reference
+
+Import from `statistics`, or from the module that a heading names. Every number
+is an `f64` unless it is a count. The [guide](docs/README.md) helps to choose a
+test, and says which tail to use.
+
+## Distributions
+
+Each constructor returns `Error::InvalidParameter` for a parameter outside its range.
+Shapes and degrees of freedom go up to 1e9.
+
+| Call | Distribution |
+| --- | --- |
+| `Distribution::normal(mean, deviation)` | The bell curve. |
+| `log_normal(mean, deviation)` | Its logarithm is normal, with this mean and deviation. |
+| `uniform(low, high)` | Equal chances everywhere in between. |
+| `exponential(rate)` | The wait for an event that happens so often per unit of time. |
+| `gamma(shape, scale)`, `chi_squared(freedom)` | Sums of waits, sums of squares. |
+| `beta(a, b)` | A probability, between 0 and 1. |
+| `student(freedom)`, `fisher(above, below)` | Of the t and the F statistic. |
+| `weibull(shape, scale)`, `pareto(shape, least)` | Lifetimes, and sizes with a heavy tail. |
+| `cauchy(center, scale)`, `logistic(center, scale)`, `laplace(center, scale)` | Bells with heavier tails. |
+
+| Method | Result |
+| --- | --- |
+| `density(x)` | The height of the curve. |
+| `below(x)`, `above(x)` | The probability of at most, or more than, `x`. |
+| `quantile(p)`, `quantile_above(p)` | Where `below` or `above` is `p`. |
+| `mean()`, `variance()`, `deviation()` | `None` if there is none. |
+| `draw(random)`, `sample(count, random)` | One number, or many. |
+
+## Counts
+
+| Call | How many |
+| --- | --- |
+| `Counts::binomial(trials, probability)` | Of the trials succeed. |
+| `poisson(mean)` | Events happen when this many are expected. |
+| `geometric(probability)` | Trials fail before the first success. |
+| `negative_binomial(successes, probability)` | Trials fail before so many successes. |
+| `hypergeometric(population, marked, drawn)` | Marked ones are among those drawn. |
+
+| Method | Result |
+| --- | --- |
+| `exactly(k)`, `at_most(k)`, `at_least(k)` | Probabilities. All include `k`. |
+| `quantile(p)` | The smallest count with `at_most` of `p` or more. `p` is below 1. |
+| `mean()`, `variance()`, `draw(random)` | |
+
+## Summaries
+
+| Call | Result |
+| --- | --- |
+| `describe::moments(values)` | A `Moments` of a slice. |
+| `Moments::new()`, `push(value)`, `merge(other)` | Build one step by step. Each returns a new one. |
+| `count()`, `mean()`, `variance(ddof)`, `std_dev(ddof)` | `ddof` is 1 for a sample and 0 for a population. |
+| `PairedMoments::new()`, `push(x, y)`, `merge(other)` | The same for pairs. |
+| `x()`, `y()`, `covariance(ddof)`, `correlation()` | Of the pairs. |
+| `linear_fit()` | A `LinearFit` with `slope()`, `intercept()` and `predict(x)`. |
+| `Quantiles::new(values)` | A sorted copy. |
+| `median()`, `quantile(p, q)` | At the fraction `p / q`, with the default method of R and NumPy. |
+| `central_interval(p, q)` | Between the quantiles at `p / q` and `1 - p / q`. |
+| `Quantiles::bootstrap_means(values, rows)` | Sorted means of resamples that you chose. |
+
+[How they are calculated](docs/summaries.md)
+
+## Shape: `describe`
+
+| Call | Result |
+| --- | --- |
+| `skewness(values)`, `kurtosis(values)` | Of the population. A normal distribution has 0 for both. |
+| `trimmed_mean(values, part)` | Without this part of the values at each end. |
+| `median_deviation(values)` | The middle distance from the median. |
+| `weighted_mean(values, weights)` | No weight is below zero. |
+| `geometric_mean(values)`, `harmonic_mean(values)` | Of values above zero. |
+| `histogram(values, low, high, bins)` | How many lie in each bin. Those outside are left out, and so is NaN. |
+| `part_up_to(values, x)` | The part of the values that are at most `x`. |
+
+`Smooth::new(values)` and `Smooth::with_width(values, width)` make a smooth curve, with
+`density(x)`, `below(x)` and `width()`.
+
+## Tests
+
+A test returns an `Outcome` with `statistic`, `freedom`, `error_freedom` and `p`.
+A freedom is infinite if the statistic has none. `Error::Undefined` means that the
+sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` or `TwoSided`.
+
+| `hypothesis` | Statistic |
+| --- | --- |
+| `t_test(sample, mean, side)` | t, from a `Moments`. |
+| `welch_t_test(a, b, side)`, `pooled_t_test(a, b, side)` | t. The second supposes equal variances. |
+| `variance_test(a, b, side)` | F. |
+| `anova(groups)` | F, from a slice of `Moments`. |
+| `correlation_test(pairs, side)` | Pearson's correlation. |
+| `fit_test(observed, expected, fitted)` | Chi-squared. `fitted` parameters came from the data. |
+| `independence_test(table)` | Chi-squared, from rows of counts. |
+
+| `ranks` | Statistic |
+| --- | --- |
+| `rank_sum_test(a, b, side)` | Mann-Whitney's U of `a`. |
+| `signed_rank_test(differences, side)` | Wilcoxon's sum of the ranks above zero. |
+| `rank_anova(groups)` | Kruskal-Wallis's H. |
+| `rank_correlation_test(x, y, side)` | Spearman's correlation. |
+| `same_distribution_test(a, b)`, `distribution_test(values, law)` | The widest gap, by Kolmogorov and Smirnov. |
+| `ranks(values)`, `rank_correlation(x, y)` | No test: the ranks, and the correlation alone. |
+
+| `exact` | Statistic |
+| --- | --- |
+| `binomial_test(successes, trials, probability, side)` | The successes. |
+| `poisson_test(seen, expected, side)` | The events seen. |
+| `fisher_exact_test((a, b), (c, d), side)` | The first cell. |
+
+`describe::normality_test(values)` is Jarque and Bera's, for large samples. `SignTest` counts wins
+and losses with `push(x, y)` and `merge(other)`, and `p_value(side)` tests them.
+
+## Ranges: `intervals`
+
+Each returns an `Interval` with `low` and `high`. The confidence is between 0 and 1.
+
+| Call | Where this lies |
+| --- | --- |
+| `mean_interval(sample, confidence)` | The mean. |
+| `difference_interval(a, b, confidence)` | The first mean less the second. |
+| `variance_interval(sample, confidence)` | The variance of something normal. |
+| `proportion_interval(successes, trials, confidence)` | A probability, by Wilson's method. |
+| `exact_proportion_interval(successes, trials, confidence)` | The same by Clopper and Pearson's. |
+| `correlation_interval(pairs, confidence)` | A correlation. |
+
+`bootstrap(values, count, random)` returns the `Quantiles` of so many means of resamples.
+
+## Random numbers
+
+| Call | Result |
+| --- | --- |
+| `Random::new(seed)` | A generator. Not for secrets. |
+| `next()` | 64 random bits. |
+| `uniform()` | From 0 up to but not 1. |
+| `below(limit)` | A whole number below `limit`, or 0 if `limit` is 0. |
+| `normal()`, `exponential()` | With mean 0 and deviation 1, and with mean 1. |
+| `permutation(count)` | All rows from 0 in a random order. |
+| `choose(count, wanted)` | Different rows. |
+| `resample(count)` | As many rows as there are, and some more than once. |
+
+## Special functions
+
+| Call | Result |
+| --- | --- |
+| `ln_gamma(x)` | The logarithm of the gamma function, for `x` above zero. |
+| `erf(x)`, `erfc(x)` | The error function, and one less it. |
+| `gamma_regularized(shape, x)` | Both parts, the lower one first. |
+| `beta_regularized(a, b, x)` | Both parts, the lower one first. |
+
+## Exact binomial sums
+
+`Binomial::new(trials, probability)` has `pmf(k)`, `cdf(k)`, `at_least(k)` and `quantile(q)`.
+It adds up weights, so it takes longer with more trials. `Counts::binomial` is faster.
