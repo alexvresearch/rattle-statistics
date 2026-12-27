@@ -1,5 +1,7 @@
 # Welch tests across experiment panels
 
+[Latest comparison · Beta probabilities in Welch tests](workload-tuning.md)
+
 The median time for the [same workload](workload.md) fell **9.2%**
 from the [first change](workload-optimization.md). A second comparison with
 the original version measured a **62.2%** reduction in total.

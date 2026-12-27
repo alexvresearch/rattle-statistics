@@ -7,7 +7,8 @@ from Rattle.statistics.specs.Special use beta_fraction, beta_fraction_from, beta
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.statistics.crate.proofs.Countdown use peel
 from Prim.Native.Nat use ℕ, ◌<◌
-from RattleIeee.Float use Float
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Float use Float, binary64, canonicalize, fin, inf, nan
 from std.Path use ap, refl, ◌≡◌
 
 pub number-plus-returns : needs.number-plus-returns-goal
@@ -153,28 +154,80 @@ special-gamma_fraction-returns known =
   let none = λ (out : it.left ≡ 0). ap (λ n. specs.gamma_fraction_from known.args.a n it.base it.upper it.lower it.value it.i) out in
   grind (auto, step, same, none)
 
+-- The four arithmetic operations ignore the payload of a NaN operand.
+-- The fraction can therefore work on Number until the final conversion.
+add-left : (x y : Float) → add binary64 (canonicalize x) y ≡ add binary64 x y
+add-left (nan _ _ _) _ = refl
+add-left (inf _) _ = refl
+add-left (fin _ _ _) _ = refl
+
+add-right : (x y : Float) → add binary64 x (canonicalize y) ≡ add binary64 x y
+add-right (nan _ _ _) _ = refl
+add-right (inf _) (nan _ _ _) = refl
+add-right (fin _ _ _) (nan _ _ _) = refl
+add-right _ (inf _) = refl
+add-right _ (fin _ _ _) = refl
+
+sub-left : (x y : Float) → sub binary64 (canonicalize x) y ≡ sub binary64 x y
+sub-left (nan _ _ _) _ = refl
+sub-left (inf _) _ = refl
+sub-left (fin _ _ _) _ = refl
+
+sub-right : (x y : Float) → sub binary64 x (canonicalize y) ≡ sub binary64 x y
+sub-right (nan _ _ _) _ = refl
+sub-right (inf _) (nan _ _ _) = refl
+sub-right (fin _ _ _) (nan _ _ _) = refl
+sub-right _ (inf _) = refl
+sub-right _ (fin _ _ _) = refl
+
+mul-left : (x y : Float) → mul binary64 (canonicalize x) y ≡ mul binary64 x y
+mul-left (nan _ _ _) _ = refl
+mul-left (inf _) _ = refl
+mul-left (fin _ _ _) _ = refl
+
+mul-right : (x y : Float) → mul binary64 x (canonicalize y) ≡ mul binary64 x y
+mul-right (nan _ _ _) _ = refl
+mul-right (inf _) (nan _ _ _) = refl
+mul-right (fin _ _ _) (nan _ _ _) = refl
+mul-right _ (inf _) = refl
+mul-right _ (fin _ _ _) = refl
+
+div-left : (x y : Float) → div binary64 (canonicalize x) y ≡ div binary64 x y
+div-left (nan _ _ _) _ = refl
+div-left (inf _) _ = refl
+div-left (fin _ _ _) _ = refl
+
+div-right : (x y : Float) → div binary64 x (canonicalize y) ≡ div binary64 x y
+div-right (nan _ _ _) _ = refl
+div-right (inf _) (nan _ _ _) = refl
+div-right (fin _ _ _) (nan _ _ _) = refl
+div-right _ (inf _) = refl
+div-right _ (fin _ _ _) = refl
+
+ruleset fraction = (auto, add-left, add-right, sub-left, sub-right, mul-left, mul-right, div-left, div-right)
+
 pub special-beta_fraction-loop-left-init : needs.special-beta_fraction-loop-left-init-goal
-unfolding beta_fraction parts
+unfolding beta_fraction parts sum_of gap_of product_of ratio_of
 special-beta_fraction-loop-left-init known =
-  grind auto
+  grind fraction
 
 pub special-beta_fraction-loop-left-preserved : needs.special-beta_fraction-loop-left-preserved-goal
-unfolding beta_fraction_from
+unfolding beta_fraction_from sum_of gap_of product_of ratio_of
 special-beta_fraction-loop-left-preserved known =
   let it = known.loop-left in
   let step = λ (more : 0 < it.left). ap (λ go. go it.upper it.lower it.value it.m) (peel (specs.beta_fraction_from known.args.a known.args.b known.args.x known.plus-apart.result) (specs.beta_fraction_next known.args.a known.args.b known.args.x known.plus-apart.result) (λ n. refl) it.left more) in
   let same = it.invariant in
   let none = λ (out : it.left ≡ 0). ap (λ n. specs.beta_fraction_from known.args.a known.args.b known.args.x known.plus-apart.result n it.upper it.lower it.value it.m) out in
-  grind (auto, step, same, none)
+  grind (fraction, step, same, none)
 
 pub special-beta_fraction-returns : needs.special-beta_fraction-returns-goal
-unfolding beta_fraction_from
+unfolding beta_fraction_from sum_of gap_of product_of ratio_of
 special-beta_fraction-returns known =
   let it = known.loop-left in
   let step = λ (more : 0 < it.left). ap (λ go. go it.upper it.lower it.value it.m) (peel (specs.beta_fraction_from known.args.a known.args.b known.args.x known.plus-apart.result) (specs.beta_fraction_next known.args.a known.args.b known.args.x known.plus-apart.result) (λ n. refl) it.left more) in
   let same = it.invariant in
   let none = λ (out : it.left ≡ 0). ap (λ n. specs.beta_fraction_from known.args.a known.args.b known.args.x known.plus-apart.result n it.upper it.lower it.value it.m) out in
-  grind (auto, step, same, none)
+  grind (fraction, step, same, none)
 
 pub special-poisson_mass-returns-then-x-eq0 : needs.special-poisson_mass-returns-then-x-eq0-goal
 unfolding poisson_mass

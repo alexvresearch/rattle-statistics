@@ -1,6 +1,8 @@
 # Screening A/B experiments
 
-[Latest comparison · Welch tests across experiment panels](workload-followup.md)
+[Latest comparison · Beta probabilities in Welch tests](workload-tuning.md)
+
+[Previous comparison · Welch tests across experiment panels](workload-followup.md)
 
 [First optimization and replay instructions](workload-optimization.md).
 The measurements below describe the [earlier implementation](https://github.com/alexvresearch/rattle-statistics/tree/cd0eed2ba6298e12806a15e6b90f1da8dd3804d7).

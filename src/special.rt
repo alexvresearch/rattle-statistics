@@ -2,7 +2,7 @@
 //! fractions stop when a further part changes nothing.
 
 use crate::Error;
-use crate::number::{exp, ln, ln_1p, minus, over, plus, root, times};
+use crate::number::{exp, keep, ln, ln_1p, minus, over, plus, read, root, times, Number};
 
 ghost { from std.Path use ◌≡◌ };
 
@@ -177,6 +177,14 @@ pub(crate) fn share(value: f64) -> f64
     if value > 1.0 { 1.0 } else { value }
 }
 
+// The same guard as apart_from_zero, without leaving Number.
+#[inline(always)]
+fn separated(value: Number) -> Number
+    ensures { result ≡ specs.apart_from_zero value }
+{
+    if value.abs() < read(1e-300) { read(1e-300) } else { value }
+}
+
 /// The continued fraction of the beta function. It takes both `x` and one
 /// less `x`, so that it loses no digits where one of them is tiny.
 fn beta_fraction(a: f64, b: f64, x: f64, y: f64) -> f64
@@ -185,27 +193,32 @@ fn beta_fraction(a: f64, b: f64, x: f64, y: f64) -> f64
     let apart = plus(minus(times(a, y), times(b, x)), 1.0);
     let slow = minus(2.0, x);
     let square = times(x, x);
-    let mut value = apart_from_zero(over(times(a, apart), plus(a, 1.0)));
+    // Keep the recurrence in Number so that only the returned value needs
+    // a concrete NaN bit pattern. Each operation still rounds separately.
+    let mut value = separated((read(a) * read(apart)) / (read(a) + read(1.0)));
     let mut upper = value;
-    let mut lower = 0.0f64;
-    let mut m = 1.0f64;
+    let mut lower = read(0.0);
+    let mut m = read(1.0);
     let mut left = PARTS;
+    let one = read(1.0);
+    let two = read(2.0);
     while left > 0 {
-        let far = minus(plus(a, times(2.0, m)), 1.0);
-        let near = times(m, minus(b, m));
-        let both = times(over(minus(plus(a, m), 1.0), far), over(minus(plus(plus(a, b), m), 1.0), far));
-        let top = times(times(both, near), square);
-        let first = plus(m, over(times(near, x), far));
-        let base = plus(first, times(over(plus(a, m), plus(far, 2.0)), plus(apart, times(m, slow))));
-        lower = over(1.0, apart_from_zero(plus(base, times(top, lower))));
-        upper = apart_from_zero(plus(base, over(top, upper)));
-        let factor = times(upper, lower);
-        value = times(value, factor);
-        if is_settled(factor) { break; }
-        m = plus(m, 1.0);
+        let far = (read(a) + two * m) - one;
+        let near = m * (read(b) - m);
+        let shifted = read(a) + m;
+        let both = ((shifted - one) / far) * (((read(a) + read(b) + m) - one) / far);
+        let top = (both * near) * read(square);
+        let first = m + (near * read(x)) / far;
+        let base = first + (shifted / (far + two)) * (read(apart) + m * read(slow));
+        lower = one / separated(base + top * lower);
+        upper = separated(base + top / upper);
+        let factor = upper * lower;
+        value = value * factor;
+        if (factor - one).abs() <= read(1e-15) { break; }
+        m = m + one;
         left -= 1;
     }
-    value
+    keep(value)
 }
 
 /// The part of the beta function below `x` and the part above, of one

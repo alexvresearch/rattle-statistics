@@ -15,7 +15,23 @@ fn off(value: f64, exact: f64) -> f64 {
     ((value - exact) / exact).abs()
 }
 
+// Exercise both orientations of the continued fraction with closed forms.
+fn beta_fraction_tails() {
+    // The arcsine CDF at 1/4 is 2 asin(1/2) / pi.
+    let (low, high) = beta_regularized(0.5, 0.5, 0.25).unwrap();
+    assert!(off(low, 1.0 / 3.0) < 1e-12);
+    assert!(off(high, 2.0 / 3.0) < 1e-12);
+
+    // For Beta(2, 3), the upper tail at 1 - d is d^3 (4 - 3d).
+    // It remains nonzero even when the lower probability rounds to one.
+    let d = 1.0 / 1099511627776.0;
+    let (low, high) = beta_regularized(2.0, 3.0, 1.0 - d).unwrap();
+    assert_eq!(low, 1.0);
+    assert!(off(high, d * d * d * (4.0 - 3.0 * d)) < 1e-12);
+}
+
 fn main() {
+    beta_fraction_tails();
     let mut worst = 0.0f64;
     for &(a, x, low, high) in reference::GAMMA {
         let (l, h) = gamma_regularized(a, x).unwrap();

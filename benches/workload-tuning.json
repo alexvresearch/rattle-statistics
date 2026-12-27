@@ -1,0 +1,329 @@
+{
+  "workload": {
+    "peer": "SciPy",
+    "scipy": "1.18.1",
+    "numpy": "2.5.5",
+    "experiments": 24,
+    "metrics": 192,
+    "variant": 128,
+    "control": 96,
+    "seed": 7019,
+    "test": "two-sided Welch",
+    "adjustment": "Benjamini-Hochberg per experiment",
+    "alpha": 0.05
+  },
+  "check": {
+    "metrics": 4608,
+    "discoveries": 962
+  },
+  "samples": [
+    {
+      "order": [
+        "before",
+        "after",
+        "peer"
+      ],
+      "elapsed_ns": {
+        "before": 7194299,
+        "after": 6815296,
+        "peer": 7491677
+      },
+      "check": {
+        "metrics": 4608,
+        "discoveries": 962
+      },
+      "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+    },
+    {
+      "order": [
+        "after",
+        "peer",
+        "before"
+      ],
+      "elapsed_ns": {
+        "after": 6823713,
+        "peer": 7613718,
+        "before": 7179341
+      },
+      "check": {
+        "metrics": 4608,
+        "discoveries": 962
+      },
+      "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+    },
+    {
+      "order": [
+        "peer",
+        "before",
+        "after"
+      ],
+      "elapsed_ns": {
+        "peer": 7567260,
+        "before": 7201549,
+        "after": 6798755
+      },
+      "check": {
+        "metrics": 4608,
+        "discoveries": 962
+      },
+      "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+    },
+    {
+      "order": [
+        "peer",
+        "after",
+        "before"
+      ],
+      "elapsed_ns": {
+        "peer": 8139346,
+        "after": 7337299,
+        "before": 7411466
+      },
+      "check": {
+        "metrics": 4608,
+        "discoveries": 962
+      },
+      "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+    },
+    {
+      "order": [
+        "before",
+        "peer",
+        "after"
+      ],
+      "elapsed_ns": {
+        "before": 7121881,
+        "peer": 6626919,
+        "after": 6973880
+      },
+      "check": {
+        "metrics": 4608,
+        "discoveries": 962
+      },
+      "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+    },
+    {
+      "order": [
+        "after",
+        "before",
+        "peer"
+      ],
+      "elapsed_ns": {
+        "after": 6781837,
+        "before": 7229424,
+        "peer": 6806712
+      },
+      "check": {
+        "metrics": 4608,
+        "discoveries": 962
+      },
+      "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+    },
+    {
+      "order": [
+        "before",
+        "after",
+        "peer"
+      ],
+      "elapsed_ns": {
+        "before": 7155214,
+        "after": 6816129,
+        "peer": 7190465
+      },
+      "check": {
+        "metrics": 4608,
+        "discoveries": 962
+      },
+      "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+    }
+  ],
+  "summary_ns": {
+    "before": {
+      "min": 7121881,
+      "median": 7194299,
+      "max": 7411466
+    },
+    "after": {
+      "min": 6781837,
+      "median": 6816129,
+      "max": 7337299
+    },
+    "peer": {
+      "min": 6626919,
+      "median": 7491677,
+      "max": 8139346
+    }
+  },
+  "python": "3.12.16",
+  "platform": "Linux-6.8.0-117-generic-x86_64-with-glibc2.41",
+  "binary_sha256": {
+    "before": "bbb8b07175507db9d5b1694ee8ffc5559c50893e84ca5be8ecaed4849e30778f",
+    "after": "9fecc86509304f47675cdaf8a440947725e89e6afe7a8826dcdbe88e1f284678"
+  },
+  "toolchain": "ghcr.io/rattle-tools/rattle@sha256:63a26ab8cb51849f2247d9e47f4b2af3a6fcb786e558e908f761bcdba9cdddc8",
+  "driver_sha256": "8a957bd74b89ef9eae2b378fd3618a70952c0dc1af5eda9713b041568e388710",
+  "base_commit": "d169fc945d3799d0b89fb6956ec8bf949563495c",
+  "repeat": {
+    "workload": {
+      "peer": "SciPy",
+      "scipy": "1.18.1",
+      "numpy": "2.5.5",
+      "experiments": 24,
+      "metrics": 192,
+      "variant": 128,
+      "control": 96,
+      "seed": 7019,
+      "test": "two-sided Welch",
+      "adjustment": "Benjamini-Hochberg per experiment",
+      "alpha": 0.05
+    },
+    "check": {
+      "metrics": 4608,
+      "discoveries": 962
+    },
+    "samples": [
+      {
+        "order": [
+          "before",
+          "after",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "before": 7244581,
+          "after": 6964246,
+          "peer": 7688917
+        },
+        "check": {
+          "metrics": 4608,
+          "discoveries": 962
+        },
+        "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+      },
+      {
+        "order": [
+          "after",
+          "peer",
+          "before"
+        ],
+        "elapsed_ns": {
+          "after": 6879746,
+          "peer": 6731702,
+          "before": 7287498
+        },
+        "check": {
+          "metrics": 4608,
+          "discoveries": 962
+        },
+        "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+      },
+      {
+        "order": [
+          "peer",
+          "before",
+          "after"
+        ],
+        "elapsed_ns": {
+          "peer": 6787620,
+          "before": 7205080,
+          "after": 6898662
+        },
+        "check": {
+          "metrics": 4608,
+          "discoveries": 962
+        },
+        "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+      },
+      {
+        "order": [
+          "peer",
+          "after",
+          "before"
+        ],
+        "elapsed_ns": {
+          "peer": 6960746,
+          "after": 6859370,
+          "before": 7291664
+        },
+        "check": {
+          "metrics": 4608,
+          "discoveries": 962
+        },
+        "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+      },
+      {
+        "order": [
+          "before",
+          "peer",
+          "after"
+        ],
+        "elapsed_ns": {
+          "before": 7154330,
+          "peer": 7143538,
+          "after": 6885162
+        },
+        "check": {
+          "metrics": 4608,
+          "discoveries": 962
+        },
+        "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+      },
+      {
+        "order": [
+          "after",
+          "before",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "after": 6862161,
+          "before": 7218955,
+          "peer": 7018037
+        },
+        "check": {
+          "metrics": 4608,
+          "discoveries": 962
+        },
+        "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+      },
+      {
+        "order": [
+          "before",
+          "after",
+          "peer"
+        ],
+        "elapsed_ns": {
+          "before": 7452915,
+          "after": 6873745,
+          "peer": 7414414
+        },
+        "check": {
+          "metrics": 4608,
+          "discoveries": 962
+        },
+        "output_sha256": "ad0609ea1a3dec9dc4706d56c8ba6e9c487c41cc645e28cee9edb9daeca9ae0e"
+      }
+    ],
+    "summary_ns": {
+      "before": {
+        "min": 7154330,
+        "median": 7244581,
+        "max": 7452915
+      },
+      "after": {
+        "min": 6859370,
+        "median": 6879746,
+        "max": 6964246
+      },
+      "peer": {
+        "min": 6731702,
+        "median": 7018037,
+        "max": 7688917
+      }
+    },
+    "python": "3.12.16",
+    "platform": "Linux-6.8.0-117-generic-x86_64-with-glibc2.41",
+    "binary_sha256": {
+      "before": "bbb8b07175507db9d5b1694ee8ffc5559c50893e84ca5be8ecaed4849e30778f",
+      "after": "9fecc86509304f47675cdaf8a440947725e89e6afe7a8826dcdbe88e1f284678"
+    }
+  }
+}

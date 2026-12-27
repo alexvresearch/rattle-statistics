@@ -1,6 +1,8 @@
 # Screening A/B experiments
 
-[Latest comparison · Welch tests across experiment panels](workload-followup.md)
+[Latest comparison · Beta probabilities in Welch tests](workload-tuning.md)
+
+[Previous comparison · Welch tests across experiment panels](workload-followup.md)
 
 Reducing work per observation cut median screening time by **57.9%** in this run.
 The [workload](workload.md) and reference use the same inputs, timing boundaries

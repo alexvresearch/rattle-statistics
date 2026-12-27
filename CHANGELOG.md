@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Keep intermediate values in the beta continued fraction in the same
+  floating-point type. This reduces conversions during Welch tests.
+
 - Adjust a family of p-values with `ranks::bonferroni`, `ranks::holm` or
   `ranks::benjamini_hochberg`. Results stay in input order.
 - Inline the merge and pooling steps in `describe::moments` so the compiler

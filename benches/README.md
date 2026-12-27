@@ -1,6 +1,8 @@
 # Benchmarks
 
-[Latest comparison · Welch tests across experiment panels](workload-followup.md)
+[Latest comparison · Beta probabilities in Welch tests](workload-tuning.md)
+
+[Previous comparison · Welch tests across experiment panels](workload-followup.md)
 
 [First change to moment collection](workload-optimization.md)
 
