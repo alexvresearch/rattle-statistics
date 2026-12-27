@@ -1,0 +1,150 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Randoms {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+use Rattle.statistics.specs as specs
+from Rattle.statistics.specs.Randoms use below_from, exponential_from, gamma_from, gamma_tries, inside_from, large_gamma_from, mixed, next_bits, normal_from, seeded, uniform_from
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.statistics.crate.proofs.Countdown use peel
+from Rattle.statistics.crate.proofs.Orders use counted, length-counting, read, shuffled-last, shuffled-perm, shuffled-step
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌-◌
+from RattleIeee.Float use Float
+from native.List use length
+from std.List use Perm, append-nil, append_assoc
+from std.Path use ap, ap₂, refl, subst, sym, ◌≡◌, ◌∙◌
+
+pub random-mixed-returns : needs.random-mixed-returns-goal
+unfolding mixed
+random-mixed-returns known =
+  grind auto
+
+pub random-impl-Random-new-returns : needs.random-impl-Random-new-returns-goal
+unfolding seeded
+random-impl-Random-new-returns known =
+  grind auto
+
+pub random-impl-Random-next-returns : needs.random-impl-Random-next-returns-goal
+unfolding next_bits
+random-impl-Random-next-returns known =
+  grind auto
+
+pub random-impl-Random-uniform-returns : needs.random-impl-Random-uniform-returns-goal
+unfolding uniform_from
+random-impl-Random-uniform-returns known =
+  grind auto
+
+pub random-impl-Random-inside-returns : needs.random-impl-Random-inside-returns-goal
+unfolding inside_from
+random-impl-Random-inside-returns known =
+  grind auto
+
+pub random-impl-Random-below-returns : needs.random-impl-Random-below-returns-goal
+unfolding below_from
+random-impl-Random-below-returns known =
+  grind auto
+
+pub random-impl-Random-normal-returns : needs.random-impl-Random-normal-returns-goal
+unfolding normal_from
+random-impl-Random-normal-returns known =
+  grind auto
+
+pub random-impl-Random-exponential-returns : needs.random-impl-Random-exponential-returns-goal
+unfolding exponential_from
+random-impl-Random-exponential-returns known =
+  grind auto
+
+pub random-impl-Random-gamma-returns-then-shape-lt : needs.random-impl-Random-gamma-returns-then-shape-lt-goal
+unfolding gamma_from
+random-impl-Random-gamma-returns-then-shape-lt known =
+  grind auto
+
+pub random-impl-Random-gamma-returns : needs.random-impl-Random-gamma-returns-goal
+unfolding gamma_from
+random-impl-Random-gamma-returns known =
+  grind auto
+
+pub random-impl-Random-large_gamma-loop-left-init : needs.random-impl-Random-large_gamma-loop-left-init-goal
+unfolding large_gamma_from
+random-impl-Random-large_gamma-loop-left-init known =
+  grind auto
+
+pub random-impl-Random-large_gamma-loop-left-preserved : needs.random-impl-Random-large_gamma-loop-left-preserved-goal
+unfolding gamma_tries
+random-impl-Random-large_gamma-loop-left-preserved known =
+  let it = known.loop-left in
+  let d = known.minus-d.result in let c = known.over-c.result in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.self)
+    (peel (specs.gamma_tries d c) (specs.gamma_next d c) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.gamma_tries d c n it.self) out in
+  grind (auto, step, same, none)
+
+pub random-impl-Random-large_gamma-returns : needs.random-impl-Random-large_gamma-returns-goal
+unfolding gamma_tries
+random-impl-Random-large_gamma-returns known =
+  let it = known.loop-left in
+  let d = known.minus-d.result in let c = known.over-c.result in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.self)
+    (peel (specs.gamma_tries d c) (specs.gamma_next d c) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.gamma_tries d c n it.self) out in
+  grind (auto, step, same, none)
+
+pub random-impl-Random-permutation-loop-i-preserved : needs.random-impl-Random-permutation-loop-i-preserved-goal
+random-impl-Random-permutation-loop-i-preserved known =
+  let it = known.loop-i in
+  let more : it.i < known.args.count = known.loop-i-test.is in
+  let next = counted it.i (known.args.count - it.i) (omega only more) in
+  record {
+    inside = omega only (more, known.i.is);
+    done = grind (auto, next, it.invariant.done, append_assoc);
+  }
+
+pub random-impl-Random-permutation-returns : needs.random-impl-Random-permutation-returns-goal
+random-impl-Random-permutation-returns known =
+  let done = known.loop-i.invariant.done in
+  let inside = known.loop-i.invariant.inside in
+  let none = λ (out : known.args.count - known.loop-i.i ≡ 0). ap (specs.counting known.loop-i.i) out in
+  let long = length-counting 0 known.args.count in
+  grind (auto, done, inside, none, long, append-nil)
+
+pub random-impl-Random-permutation-returns-clause-once : needs.random-impl-Random-permutation-returns-clause-once-goal
+random-impl-Random-permutation-returns-clause-once known =
+  let done = known.loop-i.invariant.done in
+  let inside = known.loop-i.invariant.inside in
+  let none = λ (out : known.args.count - known.loop-i.i ≡ 0). ap (specs.counting known.loop-i.i) out in
+  let whole : known.deref_mut.result.old ≡ specs.counting 0 known.args.count = grind (auto, done, inside, none, append-nil) in
+  let kept : known.deref_mut.result.new ≡ known.borrow-deref_mut.new = grind auto in
+  subst (λ it. Perm it (specs.counting 0 known.args.count)) kept
+    (subst (Perm known.deref_mut.result.new) whole known.shuffle.ensures.once)
+
+pub random-impl-Random-shuffle-loop-left-preserved : needs.random-impl-Random-shuffle-loop-left-preserved-goal
+random-impl-Random-shuffle-loop-left-preserved known =
+  let before = known.loop-left.invariant in
+  let long = before.long in let inside = before.inside in
+  let kept = known.borrow-swap.length in
+  let down = known.left.is in
+  let swap = known.swap.ensures.value in
+  let first = read known.loop-left.order known.left.result swap.0 0 swap.2 in
+  let second = read known.loop-left.order known.below-other.result swap.1 0 swap.3 in
+  let swapped : known.borrow-swap.new ≡ specs.swapped known.loop-left.order known.left.result known.below-other.result =
+    swap.4 ∙ rw (first, second) refl in
+  let drawn = known.below-other.ensures.value in
+  record {
+    long = kept ∙ long;
+    inside = omega only (inside, kept, down);
+    same = ap₂ (λ list r. specs.shuffled known.left.result list r)
+        (swapped ∙ ap (λ it. specs.swapped known.loop-left.order known.left.result it) (ap (λ it. it.0) drawn)) (ap (λ it. it.1) drawn)
+      ∙ ap (λ n. specs.shuffled n (specs.swapped known.loop-left.order n (specs.below_from known.loop-left.left known.loop-left.self).0)
+          (specs.below_from known.loop-left.left known.loop-left.self).1) down
+      ∙ sym (shuffled-step known.loop-left.left known.loop-left.order known.loop-left.self known.loop-left-test.is)
+      ∙ before.same;
+  }
+
+pub random-impl-Random-shuffle-returns-clause-once : needs.random-impl-Random-shuffle-returns-clause-once-goal
+random-impl-Random-shuffle-returns-clause-once known =
+  let few : known.loop-left.left ≤ 1 = omega only known.loop-left-test.is in
+  let last = sym (shuffled-last known.loop-left.left known.loop-left.order known.loop-left.self few) ∙ known.loop-left.invariant.same in
+  let exact : known.args.order.new ≡ (specs.shuffled (length known.args.order.old) known.args.order.old known.args.self.old).0 =
+    grind (auto, last) in
+  subst (λ it. Perm it known.args.order.old) (sym exact)
+    (shuffled-perm (length known.args.order.old) known.args.order.old known.args.self.old omega)

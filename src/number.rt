@@ -98,3 +98,19 @@ pub(crate) fn ln_1p(value: f64) -> f64
 {
     keep(read(value.ln_1p()))
 }
+
+/// The nearest float to 64 bits as a number.
+#[inline(always)]
+pub(crate) fn float_wide(count: u64) -> f64
+    ensures { result ≡ specs.whole count }
+{
+    keep(FloatCast::cast(count))
+}
+
+/// The cosine of an angle in radians.
+#[inline(always)]
+pub(crate) fn cos(value: f64) -> f64
+    ensures { result ≡ specs.cos_of value }
+{
+    keep(read(value.cos()))
+}

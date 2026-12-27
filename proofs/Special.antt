@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod Special {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.statistics.crate.needs {𝓁} as needs
 use Rattle.statistics.specs as specs
-from Rattle.statistics.specs.Numbers use exp_m1_of, exp_of, gap_of, ln_1p_of, ln_of, product_of, ratio_of, root_of, sum_of
+from Rattle.statistics.specs.Numbers use cos_of, exp_m1_of, exp_of, gap_of, ln_1p_of, ln_of, product_of, ratio_of, root_of, sum_of
 from Rattle.statistics.specs.Special use beta_fraction, beta_fraction_from, beta_parts, binomial_mass, deviance, gamma_fraction, gamma_fraction_from, gamma_parts, gamma_sum, gamma_sum_from, ln_ratio, log_gamma, parts, poisson_mass, stirling, stirling_series
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.statistics.crate.proofs.Countdown use peel
@@ -254,4 +254,9 @@ special-log_gamma-returns known =
 pub number-exp_m1-returns : needs.number-exp_m1-returns-goal
 unfolding exp_m1_of
 number-exp_m1-returns known =
+  grind auto
+
+pub number-cos-returns : needs.number-cos-returns-goal
+unfolding cos_of
+number-cos-returns known =
   grind auto

@@ -7,6 +7,7 @@ from RattleIeee.Convert use of_int
 from RattleIeee.Float use Float, binary64, canonicalize
 use Rattle.core.specs.Numbers.Elementary.Models.Exp as exp_model
 use Rattle.core.specs.Numbers.Elementary.Models.Log as log_model
+use Rattle.core.specs.Numbers.Elementary.Models.Trig as trig_model
 
 abbrev pub number : Float → Float
 number = canonicalize
@@ -40,3 +41,6 @@ ln_1p_of value = number (log_model.ln_1p value)
 
 unfoldable pub exp_m1_of : Float → Float
 exp_m1_of value = number (exp_model.exp_m1 value)
+
+unfoldable pub cos_of : Float → Float
+cos_of value = number (trig_model.cos value)

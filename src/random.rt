@@ -1,0 +1,178 @@
+//! Random numbers that are the same for the same seed on every machine.
+//! The generator is xoshiro256++, seeded by splitmix64.
+
+use crate::Error;
+use crate::number::{cos, exp, float_wide, ln, minus, over, plus, root, times};
+
+ghost { from Prim.Native.Nat use ◌<◌ };
+ghost { from native.List use length };
+ghost { from std.Path use ◌≡◌ };
+
+/// A source of random numbers. It is fast and even, but not for secrets.
+#[derive(Clone, Debug, Drop, PartialEq)]
+pub struct Random {
+    a: u64,
+    b: u64,
+    c: u64,
+    d: u64,
+}
+
+/// The next number of splitmix64 at a place.
+fn mixed(at: u64) -> u64
+    ensures { result ≡ specs.mixed at }
+{
+    let one = (at ^ (at >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    let two = (one ^ (one >> 27)).wrapping_mul(0x94d049bb133111eb);
+    two ^ (two >> 31)
+}
+
+impl Random {
+    /// The generator that this seed stands for.
+    pub fn new(seed: u64) -> Self
+        ensures { result ≡ specs.seeded seed }
+    {
+        let a = seed.wrapping_add(0x9e3779b97f4a7c15);
+        let b = a.wrapping_add(0x9e3779b97f4a7c15);
+        let c = b.wrapping_add(0x9e3779b97f4a7c15);
+        let d = c.wrapping_add(0x9e3779b97f4a7c15);
+        Self { a: mixed(a), b: mixed(b), c: mixed(c), d: mixed(d) }
+    }
+
+    /// 64 random bits.
+    pub fn next(&mut self) -> u64
+        ensures { (result, self.new) ≡ specs.next_bits self.old }
+    {
+        let given = self.a.wrapping_add(self.d).rotate_left(23).wrapping_add(self.a);
+        let c = self.c ^ self.a;
+        let d = self.d ^ self.b;
+        let shifted = self.b.wrapping_mul(131072);
+        *self = Self { a: self.a ^ d, b: self.b ^ c, c: c ^ shifted, d: d.rotate_left(45) };
+        given
+    }
+
+    /// A number from 0 up to but not including 1, evenly.
+    pub fn uniform(&mut self) -> f64
+        ensures { (result, self.new) ≡ specs.uniform_from self.old }
+    {
+        times(float_wide(self.next() >> 11), 1.1102230246251565e-16)
+    }
+
+    /// A number between 0 and 1 that is neither.
+    pub(crate) fn inside(&mut self) -> f64
+        ensures { (result, self.new) ≡ specs.inside_from self.old }
+    {
+        times(plus(float_wide(self.next() >> 12), 0.5), 2.220446049250313e-16)
+    }
+
+    /// A whole number below the limit, or zero for a limit of zero. Each is
+    /// as likely as the others up to one part in `2^64 / limit`.
+    pub fn below(&mut self, limit: usize) -> usize
+        ensures value { (result, self.new) ≡ specs.below_from limit self.old }
+        ensures below { 0 < limit → result < limit }
+    {
+        ((self.next() as u128 * limit as u128) >> 64) as usize
+    }
+
+    /// A standard normal value.
+    pub fn normal(&mut self) -> f64
+        ensures { (result, self.new) ≡ specs.normal_from self.old }
+    {
+        let size = root(times(-2.0, ln(self.inside())));
+        times(size, cos(times(6.283185307179586, self.uniform())))
+    }
+
+    /// A waiting time with a mean of one.
+    pub fn exponential(&mut self) -> f64
+        ensures { (result, self.new) ≡ specs.exponential_from self.old }
+    {
+        minus(0.0, ln(self.inside()))
+    }
+
+    /// A value of the gamma distribution with this shape and a scale of one.
+    pub(crate) fn gamma(&mut self, shape: f64) -> f64
+        ensures { (result, self.new) ≡ specs.gamma_from shape self.old }
+    {
+        if shape < 1.0 {
+            let whole = self.large_gamma(plus(shape, 1.0));
+            return times(whole, exp(over(ln(self.inside()), shape)));
+        }
+        self.large_gamma(shape)
+    }
+
+    /// For a shape of at least one, by the way of Marsaglia and Tsang. It
+    /// takes the first value at least 19 times in 20, and gives up on luck
+    /// after a thousand.
+    fn large_gamma(&mut self, shape: f64) -> f64
+        ensures { (result, self.new) ≡ specs.large_gamma_from shape self.old }
+    {
+        let d = minus(shape, over(1.0, 3.0));
+        let c = over(1.0, root(times(9.0, d)));
+        let mut found = d;
+        let mut left = 1000usize;
+        while left > 0 {
+            let x = self.normal();
+            let base = plus(1.0, times(c, x));
+            let cube = times(times(base, base), base);
+            let u = self.inside();
+            let most = plus(times(0.5, times(x, x)), times(d, plus(minus(1.0, cube), ln(cube))));
+            if base > 0.0 && ln(u) < most {
+                found = times(d, cube);
+                break;
+            }
+            left -= 1;
+        }
+        found
+    }
+
+    /// The numbers from 0 up to the count, in a random order.
+    pub fn permutation(&mut self, count: usize) -> Vec<usize>
+        ensures value { (result, self.new) ≡ specs.permutation_from count self.old }
+        ensures once { specs.Perm result (specs.counting 0 count) }
+    {
+        let mut order = Vec::with_capacity(count);
+        let mut i = 0usize;
+        while i < count {
+            order.push(i);
+            i += 1;
+        }
+        self.shuffle(&mut order);
+        order
+    }
+
+    /// Swaps each place from the last down with one at or before it.
+    fn shuffle(&mut self, order: &mut [usize])
+        ensures value { (order.new, self.new) ≡ specs.shuffled (length order.old) order.old self.old }
+        ensures once { specs.Perm order.new order.old }
+    {
+        let mut left = order.len();
+        while left > 1 {
+            let other = self.below(left);
+            left -= 1;
+            order.swap(left, other);
+        }
+    }
+
+    /// So many different numbers below the count, in random order.
+    pub fn choose(&mut self, count: usize, wanted: usize) -> Result<Vec<usize>, Error>
+        ensures { (result, self.new) ≡ specs.choose_from count wanted self.old }
+    {
+        if wanted > count { return Err(Error::InvalidResampleSize); }
+        let mut order = self.permutation(count);
+        order.truncate(wanted);
+        Ok(order)
+    }
+
+    /// As many numbers below the count as the count, where some come again
+    /// and others not at all: the rows of one bootstrap sample.
+    pub fn resample(&mut self, count: usize) -> Vec<usize>
+        ensures { (result, self.new) ≡ specs.resample_from count self.old }
+    {
+        let mut rows = Vec::with_capacity(count);
+        let mut left = count;
+        while left > 0 {
+            rows.push(self.below(count));
+            left -= 1;
+        }
+        rows
+    }
+}

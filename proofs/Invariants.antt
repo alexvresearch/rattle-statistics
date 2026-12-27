@@ -11,7 +11,7 @@ from Rattle.statistics.specs use cutoff as search, below_cutoff, fair_steps, inv
 from RattleIeee.Float use canonicalize
 from Rattle.statistics.crate.given use left_weights-given
 from Rattle.statistics.specs use remaining, left_weights as weights
-from std.List use []
+from std.List use [], ◌++◌
 
 abbrev pub all_finite : all_finite-given {𝓁, _}
 all_finite = record {
@@ -93,4 +93,39 @@ distribution-impl-Shape-search = record {
   loop-left-measure = λ now. now.left;
   loop-left = λ now. now.left ≤ 300 ×
     specs.search_from now.self now.tail now.upper now.left now.low now.high now.z ≡ specs.search now.self now.tail now.upper;
+}
+
+-- ---- Random numbers
+
+abbrev pub random-impl-Random-large_gamma : goal.random-impl-Random-large_gamma-given {0}
+random-impl-Random-large_gamma = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. now.found ≡ now.d ×
+    specs.gamma_tries now.d now.c now.left now.self.old ≡ specs.large_gamma_from now.shape now.args.self.old;
+}
+
+abbrev pub random-impl-Random-permutation : goal.random-impl-Random-permutation-given {0}
+random-impl-Random-permutation = record {
+  loop-i-measure = λ now. now.count - now.i;
+  loop-i = λ now. record {
+    inside : now.i ≤ now.count;
+    done : now.order ++ specs.counting now.i (now.count - now.i) ≡ specs.counting 0 now.count;
+  };
+}
+
+abbrev pub random-impl-Random-shuffle : goal.random-impl-Random-shuffle-given {0}
+random-impl-Random-shuffle = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. record {
+    long : length now.order.old ≡ length now.args.order.old;
+    inside : now.left ≤ length now.order.old;
+    same : specs.shuffled now.left now.order.old now.self.old
+      ≡ specs.shuffled (length now.args.order.old) now.args.order.old now.args.self.old;
+  };
+}
+
+abbrev pub random-impl-Random-resample : goal.random-impl-Random-resample-given {0}
+random-impl-Random-resample = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.drawn_rows now.count now.left now.rows now.self.old ≡ specs.resample_from now.count now.args.self.old;
 }

@@ -1,0 +1,142 @@
+-- The random generator. Each step gives a value and the generator after it.
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use rotate_left
+from Rattle.statistics.specs.Numbers use cos_of, exp_of, gap_of, ln_of, product_of, ratio_of, root_of, sum_of, whole
+from Rattle.statistics.types use Error, random-Random
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use ltb
+from native.List use get_or, set, take
+from std.Bool use cond, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
+pub from std.List use Perm
+
+abbrev pub Random : Type 0
+Random = random-Random
+
+abbrev n0 : Float
+n0 = (of_bits binary64 0)
+
+abbrev n1 : Float
+n1 = (of_bits binary64 4607182418800017408)
+
+abbrev half : Float
+half = (of_bits binary64 4602678819172646912)
+
+-- The last 64 bits.
+abbrev wrapped : ℕ → ℕ
+wrapped n = n % 2 ^ 64
+
+unfoldable pub mixed : ℕ → ℕ
+mixed at =
+  let one = wrapped (bit_xor at (at / 2 ^ 30) * 0xbf58476d1ce4e5b9) in
+  let two = wrapped (bit_xor one (one / 2 ^ 27) * 0x94d049bb133111eb) in
+  bit_xor two (two / 2 ^ 31)
+
+abbrev golden : ℕ → ℕ
+golden at = wrapped (at + 0x9e3779b97f4a7c15)
+
+unfoldable pub seeded : ℕ → Random
+seeded seed =
+  let a = golden seed in
+  let b = golden a in
+  let c = golden b in
+  record { a = mixed a; b = mixed b; c = mixed c; d = mixed (golden c); }
+
+unfoldable pub next_bits : Random → ℕ × Random
+next_bits r =
+  let given = wrapped (rotate_left 64 (wrapped (r.a + r.d)) 23 + r.a) in
+  let c = bit_xor r.c r.a in
+  let d = bit_xor r.d r.b in
+  (given, record { a = bit_xor r.a d; b = bit_xor r.b c; c = bit_xor c (wrapped (r.b * 131072)); d = rotate_left 64 d 45; })
+
+unfoldable pub uniform_from : Random → Float × Random
+uniform_from r =
+  let bits = next_bits r in
+  (product_of (whole (bits.0 / 2 ^ 11)) (of_bits binary64 4368491638549381120), bits.1)
+
+unfoldable pub inside_from : Random → Float × Random
+inside_from r =
+  let bits = next_bits r in
+  (product_of (sum_of (whole (bits.0 / 2 ^ 12)) half) (of_bits binary64 4372995238176751616), bits.1)
+
+unfoldable pub below_from : ℕ → Random → ℕ × Random
+below_from limit r =
+  let bits = next_bits r in
+  (bits.0 * limit / 2 ^ 64, bits.1)
+
+-- By the way of Box and Muller.
+unfoldable pub normal_from : Random → Float × Random
+normal_from r =
+  let u = inside_from r in
+  let v = uniform_from u.1 in
+  (product_of (root_of (product_of (of_bits binary64 13835058055282163712) (ln_of u.0))) (cos_of (product_of (of_bits binary64 4618760256179416344) v.0)), v.1)
+
+unfoldable pub exponential_from : Random → Float × Random
+exponential_from r =
+  let u = inside_from r in
+  (gap_of n0 (ln_of u.0), u.1)
+
+abbrev pub Trying : Type 0
+Trying = Random → Float × Random
+
+abbrev pub gamma_next : Float → Float → Trying → Trying
+gamma_next d c go r =
+  let x = normal_from r in
+  let base = sum_of n1 (product_of c x.0) in
+  let cube = product_of (product_of base base) base in
+  let u = inside_from x.1 in
+  let most = sum_of (product_of half (product_of x.0 x.0)) (product_of d (sum_of (gap_of n1 cube) (ln_of cube))) in
+  cond (lt n0 base && lt (ln_of u.0) most) (product_of d cube, u.1) (go u.1)
+
+unfoldable pub gamma_tries : Float → Float → ℕ → Trying
+gamma_tries d c zero = λ r. (d, r)
+gamma_tries d c (suc left) = gamma_next d c (gamma_tries d c left)
+
+unfoldable pub large_gamma_from : Float → Random → Float × Random
+large_gamma_from shape r =
+  let d = gap_of shape (ratio_of n1 (of_bits binary64 4613937818241073152)) in
+  gamma_tries d (ratio_of n1 (root_of (product_of (of_bits binary64 4621256167635550208) d))) 1000 r
+
+unfoldable pub gamma_from : Float → Random → Float × Random
+gamma_from shape r =
+  let whole = large_gamma_from (sum_of shape n1) r in
+  let u = inside_from whole.1 in
+  cond (lt shape n1) (product_of whole.0 (exp_of (ratio_of (ln_of u.0) shape)), u.1) (large_gamma_from shape r)
+
+-- ---- Orders and choices
+
+abbrev pub counting : ℕ → ℕ → List ℕ
+counting base zero = []
+counting base (suc n) = base ∷ counting (base + 1) n
+
+abbrev pub swapped : List ℕ → ℕ → ℕ → List ℕ
+swapped list i j = set (set list i (get_or list j 0)) j (get_or list i 0)
+
+-- Swap each place from the last down to the second with one at or before it.
+abbrev pub shuffled : ℕ → List ℕ → Random → List ℕ × Random
+shuffled zero list r = (list, r)
+shuffled (suc zero) list r = (list, r)
+shuffled (suc (suc n)) list r =
+  let other = below_from (suc (suc n)) r in
+  shuffled (suc n) (swapped list (suc n) other.0) other.1
+
+abbrev pub permutation_from : ℕ → Random → List ℕ × Random
+permutation_from count r = shuffled count (counting 0 count) r
+
+abbrev pub choose_from : ℕ → ℕ → Random → Result (List ℕ) Error × Random
+choose_from count wanted r =
+  let all = permutation_from count r in
+  cond (ltb count wanted) (Err Error.InvalidResampleSize, r) (Ok (take wanted all.0), all.1)
+
+-- So many numbers below the limit, after the ones that are there.
+abbrev pub drawn_rows : ℕ → ℕ → List ℕ → Random → List ℕ × Random
+drawn_rows limit zero rows r = (rows, r)
+drawn_rows limit (suc left) rows r =
+  let row = below_from limit r in
+  drawn_rows limit left (rows ++ row.0 ∷ []) row.1
+
+abbrev pub resample_from : ℕ → Random → List ℕ × Random
+resample_from count r = drawn_rows count count [] r

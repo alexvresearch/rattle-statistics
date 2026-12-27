@@ -9,7 +9,7 @@ ghost { from Prim.Native.Nat use ◌-◌ };
 ghost { from std.Path use ◌≡◌ };
 
 /// A standard shape, without a place or a size.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
 pub(crate) enum Shape {
     Normal,
     Gamma(f64),
@@ -22,7 +22,7 @@ pub(crate) enum Shape {
 }
 
 /// How a value becomes a place on the standard shape.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
 pub(crate) enum Scale {
     /// `(x - start) / unit`
     Straight(f64, f64),
@@ -33,7 +33,7 @@ pub(crate) enum Scale {
 }
 
 /// A continuous distribution.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
 pub struct Distribution {
     shape: Shape,
     scale: Scale,

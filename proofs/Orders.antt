@@ -1,0 +1,70 @@
+-- Shuffling keeps every row once.
+mod Orders where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, swap_permutes
+from Rattle.statistics.specs use Random, counting, shuffled, swapped
+from Rattle.statistics.specs.Randoms use below_from, next_bits
+from native.Nat use mul-le-mul_right
+from RattleGenerated.Prelude use Some
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, length, length-set, set
+from std.List use List, [], ◌∷◌, Perm
+use std.List.Perm
+from std.Path use ◌≡◌, ◌∙◌, ap, refl, subst, sym
+
+pub length-counting : (base n : ℕ) → length (counting base n) ≡ n
+length-counting base zero = refl
+length-counting base (suc n) = ap suc (length-counting (base + 1) n)
+
+swapped-perm : (list : List ℕ) (i j : ℕ) → i < length list → j < length list
+    → Perm (swapped list i j) list
+swapped-perm list i j first second =
+    swap_permutes list i j (get_elem?-eq-get_or list 0 first) (get_elem?-eq-get_or list 0 second)
+
+pub swapped-length : (list : List ℕ) (i j : ℕ) → length (swapped list i j) ≡ length list
+swapped-length list i j =
+    length-set (set list i (get_or list j 0)) j (get_or list i 0) ∙ length-set list i (get_or list j 0)
+
+bits-small : (r : Random) → (next_bits r).0 ≤ 2 ^ 64 - 1
+unfolding next_bits
+bits-small r = omega
+
+pub below-small : (limit : ℕ) (r : Random) → 0 < limit → (below_from limit r).0 < limit
+unfolding below_from
+below-small limit r some = omega only (some, mul-le-mul_right limit (bits-small r))
+
+pub shuffled-step : (left : ℕ) (list : List ℕ) (r : Random) → 1 < left
+    → shuffled left list r
+      ≡ shuffled (left - 1) (swapped list (left - 1) (below_from left r).0) (below_from left r).1
+shuffled-step zero list r many = absurd (omega only many)
+shuffled-step (suc zero) list r many = absurd (omega only many)
+shuffled-step (suc (suc n)) list r _ =
+    let same : suc n ≡ suc (suc n) - 1 = omega in
+    ap (λ it. shuffled it (swapped list it (below_from (suc (suc n)) r).0) (below_from (suc (suc n)) r).1) same
+
+pub shuffled-last : (left : ℕ) (list : List ℕ) (r : Random) → left ≤ 1 → shuffled left list r ≡ (list, r)
+shuffled-last zero list r _ = refl
+shuffled-last (suc zero) list r _ = refl
+shuffled-last (suc (suc n)) list r few = absurd (omega only few)
+
+pub shuffled-perm : (left : ℕ) (list : List ℕ) (r : Random) → left ≤ length list
+    → Perm (shuffled left list r).0 list
+shuffled-perm zero list r _ = Perm.refl list
+shuffled-perm (suc zero) list r _ = Perm.refl list
+shuffled-perm (suc (suc n)) list r inside =
+    let other = below_from (suc (suc n)) r in
+    let small : other.0 < suc (suc n) = below-small (suc (suc n)) r omega in
+    Perm.trans
+      (shuffled-perm (suc n) (swapped list (suc n) other.0) other.1
+        (omega only (inside, swapped-length list (suc n) other.0)))
+      (swapped-perm list (suc n) other.0 (omega only inside) (omega only (inside, small)))
+
+pub counted : (at n : ℕ) → 0 < n → counting at n ≡ at ∷ counting (at + 1) (n - 1)
+counted at zero more = absurd (omega only more)
+counted at (suc n) more = ap (λ m. at ∷ counting (at + 1) m) (the (n ≡ suc n - 1) omega)
+  where
+    the : (A : Type 0) → A → A
+    the A a = a
+
+pub read : {A : Type 0} (list : List A) (i : ℕ) (x default : A) → get_elem? list i ≡ Some x → get_or list i default ≡ x
+read list i x default at =
+    let same = get_elem?-eq-get_or list default (at_bound list i at) in grind only (same, at)
