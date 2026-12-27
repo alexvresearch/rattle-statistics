@@ -1,6 +1,7 @@
 -- The 64-bit operations. Each rounds once, and every NaN becomes one NaN.
 from Prim.Native.Nat use ℕ
 from Rattle.core.specs.Numbers.F64 use sqrt
+from Rattle.core.specs.Numbers.Int.Conversions use float_as_unsigned
 from RattleGenerated.Prelude use pos
 from RattleIeee.Arithmetic use add, div, mul, sub
 from RattleIeee.Convert use of_int
@@ -44,3 +45,6 @@ exp_m1_of value = number (exp_model.exp_m1 value)
 
 unfoldable pub cos_of : Float → Float
 cos_of value = number (trig_model.cos value)
+
+unfoldable pub floor_of : Float → ℕ
+floor_of value = float_as_unsigned 64 value

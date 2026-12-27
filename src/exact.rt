@@ -1,0 +1,98 @@
+//! Tests that add up every outcome, for samples of any size.
+
+use crate::counts::Counts;
+use crate::hypothesis::{told, Outcome};
+use crate::number::{float_wide, floor_wide, times, plus};
+use crate::{Alternative, Error};
+
+const LARGEST: u64 = 1_099_511_627_775;
+
+ghost { from Prim.Native.Nat use ◌<◌ };
+ghost { from std.Path use ◌≡◌ };
+
+/// How surprising a count is. Looking to either side adds all counts that
+/// are no likelier than this one, up to rounding.
+fn count_test(law: &Counts, seen: u64, alternative: Alternative) -> Result<Outcome, Error>
+    requires { seen < 1099511627776 }
+    ensures { result ≡ specs.count_test law.now seen alternative }
+{
+    let p = match alternative {
+        Alternative::Greater => law.at_least(seen),
+        Alternative::Less => law.at_most(seen),
+        Alternative::TwoSided => either_way(law, seen),
+    };
+    told(float_wide(seen), f64::INFINITY, f64::INFINITY, p)
+}
+
+fn either_way(law: &Counts, seen: u64) -> f64
+    requires { seen < 1099511627776 }
+    ensures { result ≡ specs.either_way law.now.law seen }
+{
+    let middle = law.mean();
+    let mass = times(law.exactly(seen), 1.0000001);
+    let own = float_wide(seen);
+    let floor = floor_wide(middle).min(LARGEST);
+    if own < middle { return total(law.at_most(seen), upper_part(law, seen, floor, mass)); }
+    if own > middle { return total(lower_part(law, seen, floor, mass), law.at_least(seen)); }
+    1.0
+}
+
+/// The counts above the middle and this one that are no likelier than `mass`.
+fn upper_part(law: &Counts, seen: u64, floor: u64, mass: f64) -> f64
+    requires first { seen < 1099511627776 }
+    requires second { floor < 1099511627776 }
+    ensures { result ≡ specs.upper_part law.now.law seen floor mass }
+{
+    let start = if floor > seen { floor } else { seen + 1 };
+    law.at_least(start + law.unlikely(start, true, mass))
+}
+
+/// The same for those below the middle and this one.
+fn lower_part(law: &Counts, seen: u64, floor: u64, mass: f64) -> f64
+    requires first { seen < 1099511627776 }
+    requires second { floor < 1099511627776 }
+    ensures { result ≡ specs.lower_part law.now.law seen floor mass }
+{
+    let start = if floor + 1 < seen { floor + 1 } else { seen.saturating_sub(1) };
+    let away = law.unlikely(start, false, mass);
+    if away > start { 0.0 } else { law.at_most(start - away) }
+}
+
+/// Two parts of one, at most one.
+#[inline(always)]
+fn total(a: f64, b: f64) -> f64
+    ensures { result ≡ specs.both_parts a b }
+{
+    let sum = plus(a, b);
+    if sum > 1.0 { 1.0 } else { sum }
+}
+
+/// Whether trials succeed with another probability than this one. The
+/// statistic is the number of successes.
+pub fn binomial_test(successes: u64, trials: u64, probability: f64, alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.binomial_test successes trials probability alternative }
+{
+    if successes > trials { return Err(Error::InvalidParameter); }
+    count_test(&Counts::binomial(trials, probability)?, successes, alternative)
+}
+
+/// Whether events happen at another rate than expected, at most 1e9. The
+/// statistic is how many were seen, below 2^40.
+pub fn poisson_test(seen: u64, expected: f64, alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.poisson_test seen expected alternative }
+{
+    if seen > LARGEST { return Err(Error::InvalidParameter); }
+    count_test(&Counts::poisson(expected)?, seen, alternative)
+}
+
+/// Whether the rows of a table with two rows and two columns differ: Fisher's
+/// exact test, for at most 2^32 - 1 in all. The statistic is the first cell,
+/// and a greater one means that the first row leans to the first column.
+pub fn fisher_exact_test(first: (u32, u32), second: (u32, u32), alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.fisher_exact_test first.0 first.1 second.0 second.1 alternative }
+{
+    let ((a, b), (c, d)) = (first, second);
+    let row = a as u64 + b as u64;
+    let column = a as u64 + c as u64;
+    count_test(&Counts::hypergeometric(row + c as u64 + d as u64, row, column)?, a as u64, alternative)
+}

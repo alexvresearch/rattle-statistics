@@ -1,0 +1,165 @@
+//! Ranges that hold an unknown quantity with a chosen confidence, such as
+//! 0.95, if the sample is a fair one.
+
+use crate::distribution::Distribution;
+use crate::hypothesis::sizes;
+use crate::number::{exp_m1, float, float_wide, ln_1p, minus, over, plus, root, times};
+use crate::random::Random;
+use crate::{all_finite, sort_sample, resample_mean, Error, Moments, PairedMoments, Quantiles};
+
+ghost { from Prim.Native.Nat use ◌≤◌ };
+ghost { from std.List use [] };
+ghost { from std.Path use ◌≡◌ };
+
+/// A lower and an upper end.
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
+pub struct Interval {
+    pub low: f64,
+    pub high: f64,
+}
+
+/// The part left out on each side.
+fn tail(confidence: f64) -> Result<f64, Error>
+    ensures { result ≡ specs.outside confidence }
+{
+    if !(confidence > 0.0 && confidence < 1.0) { return Err(Error::InvalidProbability); }
+    Ok(times(0.5, minus(1.0, confidence)))
+}
+
+/// So many standard errors to both sides, by Student's distribution.
+fn around(center: f64, error: f64, freedom: f64, confidence: f64) -> Result<Interval, Error>
+    ensures { result ≡ specs.around center error freedom confidence }
+{
+    let tail = tail(confidence)?;
+    if !(error >= 0.0) { return Err(Error::Undefined); }
+    let reach = times(Distribution::student(freedom)?.quantile_above(tail)?, error);
+    Ok(Interval { low: minus(center, reach), high: plus(center, reach) })
+}
+
+/// Where the mean lies.
+pub fn mean_interval(sample: &Moments, confidence: f64) -> Result<Interval, Error>
+    ensures { result ≡ specs.mean_interval sample.now confidence }
+{
+    let (n, mean, variance) = sizes(sample)?;
+    around(mean, root(over(variance, n)), minus(n, 1.0), confidence)
+}
+
+/// Where the first mean less the second lies, for samples of any variances.
+pub fn difference_interval(a: &Moments, b: &Moments, confidence: f64) -> Result<Interval, Error>
+    ensures { result ≡ specs.difference_interval a.now b.now confidence }
+{
+    let (n, one, first) = sizes(a)?;
+    let (m, other, second) = sizes(b)?;
+    let x = over(first, n);
+    let y = over(second, m);
+    let both = plus(x, y);
+    if !(both > 0.0) { return Err(Error::Undefined); }
+    let p = over(x, both);
+    let q = over(y, both);
+    let freedom = over(1.0, plus(over(times(p, p), minus(n, 1.0)), over(times(q, q), minus(m, 1.0))));
+    around(minus(one, other), root(both), freedom, confidence)
+}
+
+/// Where the variance lies, for a sample that is close to normal.
+pub fn variance_interval(sample: &Moments, confidence: f64) -> Result<Interval, Error>
+    ensures { result ≡ specs.variance_interval sample.now confidence }
+{
+    let (n, _, variance) = sizes(sample)?;
+    let tail = tail(confidence)?;
+    let freedom = minus(n, 1.0);
+    let law = Distribution::chi_squared(freedom)?;
+    let squares = times(variance, freedom);
+    Ok(Interval { low: over(squares, law.quantile_above(tail)?), high: over(squares, law.quantile(tail)?) })
+}
+
+/// Where the probability of a success lies, by Wilson's method. On average
+/// it holds the probability as often as it says.
+pub fn proportion_interval(successes: u64, trials: u64, confidence: f64) -> Result<Interval, Error>
+    ensures { result ≡ specs.proportion_interval successes trials confidence }
+{
+    let tail = tail(confidence)?;
+    if trials == 0 || successes > trials { return Err(Error::InvalidParameter); }
+    let z = Distribution::normal(0.0, 1.0)?.quantile_above(tail)?;
+    let n = float_wide(trials);
+    let good = float_wide(successes);
+    let bad = float_wide(trials - successes);
+    let square = times(z, z);
+    let reach = times(z, root(plus(over(times(good, bad), n), times(0.25, square))));
+    let half = times(0.5, square);
+    // Take each end from the side where nothing cancels.
+    let low = if successes == 0 { 0.0 } else { over(times(good, over(good, n)), plus(plus(good, half), reach)) };
+    let high_rest = if successes == trials { 0.0 } else { over(times(bad, over(bad, n)), plus(plus(bad, half), reach)) };
+    Ok(Interval { low, high: minus(1.0, high_rest) })
+}
+
+/// Where the probability of a success lies, by the method of Clopper and
+/// Pearson. It never holds the probability less often than it says, so it is wider.
+/// At most 1e9 trials.
+pub fn exact_proportion_interval(successes: u64, trials: u64, confidence: f64) -> Result<Interval, Error>
+    ensures { result ≡ specs.exact_proportion_interval successes trials confidence }
+{
+    let tail = tail(confidence)?;
+    if trials == 0 || trials > 999_999_999 || successes > trials { return Err(Error::InvalidParameter); }
+    let low = exact_low(successes, trials, tail)?;
+    let high = exact_high(successes, trials, tail)?;
+    Ok(Interval { low, high })
+}
+
+/// The probability at which so many successes or more are this unlikely.
+fn exact_low(successes: u64, trials: u64, tail: f64) -> Result<f64, Error>
+    requires { successes ≤ trials }
+    ensures { result ≡ specs.exact_low successes trials tail }
+{
+    if successes == 0 { return Ok(0.0); }
+    Distribution::beta(float_wide(successes), plus(float_wide(trials - successes), 1.0))?.quantile(tail)
+}
+
+/// The probability at which so few successes or fewer are this unlikely.
+fn exact_high(successes: u64, trials: u64, tail: f64) -> Result<f64, Error>
+    requires { successes ≤ trials }
+    ensures { result ≡ specs.exact_high successes trials tail }
+{
+    if successes == trials { return Ok(1.0); }
+    Distribution::beta(plus(float_wide(successes), 1.0), float_wide(trials - successes))?.quantile_above(tail)
+}
+
+/// The hyperbolic tangent.
+fn tanh(value: f64) -> f64
+    ensures { result ≡ specs.tanh value }
+{
+    if value > 20.0 { return 1.0; }
+    let part = exp_m1(times(2.0, value));
+    over(part, plus(part, 2.0))
+}
+
+/// Where the correlation lies, by Fisher's method, for pairs that are close
+/// to normal.
+pub fn correlation_interval(pairs: &PairedMoments, confidence: f64) -> Result<Interval, Error>
+    ensures { result ≡ specs.correlation_interval pairs.now confidence }
+{
+    let tail = tail(confidence)?;
+    let Some(r) = pairs.correlation()? else { return Err(Error::Undefined); };
+    let left = minus(float(pairs.count()), 3.0);
+    if !(left > 0.0) { return Err(Error::Undefined); }
+    if r >= 1.0 || r <= -1.0 { return Ok(Interval { low: r, high: r }); }
+    let z = times(0.5, minus(ln_1p(r), ln_1p(times(-1.0, r))));
+    let reach = over(Distribution::normal(0.0, 1.0)?.quantile_above(tail)?, root(left));
+    Ok(Interval { low: tanh(minus(z, reach)), high: tanh(plus(z, reach)) })
+}
+
+/// The means of samples drawn from this one with replacement, sorted.
+pub fn bootstrap(values: &[f64], count: usize, random: &mut Random) -> Result<Quantiles, Error>
+    ensures { specs.Drawn values.now count random.old result random.new }
+{
+    if values.is_empty() { return Err(Error::Undefined); }
+    if !all_finite(values) { return Err(Error::NonFinite); }
+    let mut means = Vec::with_capacity(0);
+    let mut left = count;
+    while left > 0 {
+        let rows = random.resample(values.len());
+        means.push(resample_mean(values, &rows)?);
+        left -= 1;
+    }
+    sort_sample(&mut means);
+    Ok(Quantiles { sorted: means })
+}

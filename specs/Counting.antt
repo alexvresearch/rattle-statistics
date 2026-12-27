@@ -9,7 +9,7 @@ from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64
 from native.Bool use eqb, leb, ltb
-from std.Bool use Bool, cond, ◌&&◌, ◌||◌
+from std.Bool use Bool, cond, not, ◌&&◌, ◌||◌
 
 abbrev Law : Type 0
 Law = counts-Law
@@ -19,6 +19,11 @@ n0 = (of_bits binary64 0)
 
 abbrev n1 : Float
 n1 = (of_bits binary64 4607182418800017408)
+
+abbrev pub repeated : ℕ → Float → Result counts-Counts Error
+repeated trials p =
+  cond (ltb 1000000000 trials || not (le n0 p && le p n1)) (Err Error.InvalidParameter)
+    (Ok (record { law = counts-Law.Repeated trials p; }))
 
 abbrev pub poisson : Float → Result counts-Counts Error
 poisson mean = cond (is_shape mean) (Ok (record { law = counts-Law.Poisson mean; })) (Err Error.InvalidParameter)
@@ -45,6 +50,10 @@ unfoldable pub chance : Float → Float → Float → Float → Float
 chance x size p q =
   cond (eq x n0) (exp_of (product_of size (ln_of q)))
     (cond (eq x size) (exp_of (product_of size (ln_of p))) (binomial_mass x (gap_of size x) p q))
+
+unfoldable pub repeated_mass : ℕ → Float → ℕ → Float
+repeated_mass trials p count =
+  cond (ltb trials count) n0 (cond (eqb trials 0) n1 (chance (whole count) (whole trials) p (gap_of n1 p)))
 
 unfoldable pub marked_mass : ℕ → ℕ → ℕ → ℕ → Float
 marked_mass all marked drawn count =
@@ -89,12 +98,15 @@ marked_tails all marked drawn count =
     (cond (lt k (product_of n (ratio_of m (whole all)))) (below, gap_of n1 below) (gap_of n1 above, above))
 
 abbrev pub count_mass : Law → ℕ → Float
+count_mass (counts-Law.Repeated trials p) count = repeated_mass trials p count
 count_mass (counts-Law.Poisson mean) count = poisson_mass (whole count) mean
 count_mass (counts-Law.Failures r p) count = failures_mass r p count
 count_mass (counts-Law.Marked all marked drawn) count = marked_mass all marked drawn count
 
 -- At most this count, and more than it.
 unfoldable pub count_tails : Law → ℕ → Float × Float
+count_tails (counts-Law.Repeated trials p) count =
+  cond (leb trials count) (n1, n0) (beta_parts (whole (trials - count)) (sum_of (whole count) n1) (gap_of n1 p) p)
 count_tails (counts-Law.Poisson mean) count =
   let parts = gamma_parts (sum_of (whole count) n1) mean in
   (parts.1, parts.0)
@@ -112,17 +124,32 @@ count_search law probability (suc left) low =
   count_search law probability left
     (cond (lt (count_tails law (low + (2 ^ left - 1))).0 probability) (low + 2 ^ left) low)
 
+-- The probability of the count so far up or down from the start.
+unfoldable pub near : Law → ℕ → Bool → ℕ → Float
+near law start up away =
+  cond up (count_mass law (start + away)) (cond (ltb start away) n0 (count_mass law (start - away)))
+
+-- How far it is to the first count that is no likelier than this, among the
+-- 2 ^ left counts from `low` on.
+abbrev pub unlikely : Law → ℕ → Bool → Float → ℕ → ℕ → ℕ
+unlikely law start up mass zero low = low
+unlikely law start up mass (suc left) low =
+  unlikely law start up mass left
+    (cond (lt mass (near law start up (low + (2 ^ left - 1)))) (low + 2 ^ left) low)
+
 abbrev pub count_quantile : Law → Float → Result ℕ Error
 count_quantile law probability =
   cond (le n0 probability && lt probability n1) (Ok (count_search law probability 40 0)) (Err Error.InvalidProbability)
 
 abbrev pub count_mean : Law → Float
+count_mean (counts-Law.Repeated trials p) = product_of (whole trials) p
 count_mean (counts-Law.Poisson mean) = mean
 count_mean (counts-Law.Failures r p) = ratio_of (product_of r (gap_of n1 p)) p
 count_mean (counts-Law.Marked all marked drawn) =
   cond (eqb all 0) n0 (product_of (whole drawn) (ratio_of (whole marked) (whole all)))
 
 abbrev pub count_variance : Law → Float
+count_variance (counts-Law.Repeated trials p) = product_of (product_of (whole trials) p) (gap_of n1 p)
 count_variance (counts-Law.Poisson mean) = mean
 count_variance (counts-Law.Failures r p) = ratio_of (ratio_of (product_of r (gap_of n1 p)) p) p
 count_variance (counts-Law.Marked all marked drawn) =

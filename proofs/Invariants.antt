@@ -146,6 +146,13 @@ counts-impl-Counts-search = record {
     specs.count_search now.self.now.law now.probability now.left now.low ≡ specs.count_search now.self.now.law now.probability 40 0;
 }
 
+abbrev pub counts-impl-Counts-unlikely : goal.counts-impl-Counts-unlikely-given {0}
+counts-impl-Counts-unlikely = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. now.left ≤ 40 × now.low + 2 ^ now.left ≤ 2 ^ 40 ×
+    specs.unlikely now.self.now.law now.start now.up now.mass now.left now.low ≡ specs.unlikely now.self.now.law now.start now.up now.mass 40 0;
+}
+
 abbrev pub counts-marked_sum : goal.counts-marked_sum-given {0}
 counts-marked_sum = record {
   loop-left-measure = λ now. now.left;
@@ -290,4 +297,11 @@ abbrev pub ranks-law_gap : goal.ranks-law_gap-given {0}
 ranks-law_gap = record {
   loop-value = λ now. specs.law_gap (specs.up_to now.sorted.now) now.n now.law.now now.value-iterator now.widest
     ≡ specs.law_gap (specs.up_to now.sorted.now) now.n now.law.now now.values.now zero;
+}
+
+abbrev pub intervals-bootstrap : goal.intervals-bootstrap-given {0}
+intervals-bootstrap = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.drawn_means now.values.now now.left now.means now.random.old
+    ≡ specs.drawn_means now.values.now now.count [] now.args.random.old;
 }

@@ -49,12 +49,12 @@ unfoldable pub judge : Shape → Float → Alternative → Float
 judge shape statistic alternative = tail_of (tails shape statistic) alternative
 
 -- Go on with a value that is there.
-abbrev with_value : {A B : Type 0} → Result (Option A) Error → (A → Result B Error) → Result B Error
+abbrev pub with_value : {A B : Type 0} → Result (Option A) Error → (A → Result B Error) → Result B Error
 with_value (Err e) next = Err e
 with_value (Ok None) next = unknown
 with_value (Ok (Some value)) next = next value
 
-abbrev with_result : {A B : Type 0} → Result A Error → (A → Result B Error) → Result B Error
+abbrev pub with_result : {A B : Type 0} → Result A Error → (A → Result B Error) → Result B Error
 with_result (Err e) next = Err e
 with_result (Ok value) next = next value
 

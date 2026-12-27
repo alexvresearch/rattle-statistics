@@ -2,13 +2,13 @@ from RattleGenerated.Prelude use ThisTarget
 mod Counting {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.statistics.crate.needs {𝓁} as needs
 use Rattle.statistics.specs as specs
-from Rattle.statistics.specs.Counting use chance, count_tails, failures_mass, marked_mass, marked_sum, marked_sum_from, marked_tails, tries
+from Rattle.statistics.specs.Counting use chance, count_tails, failures_mass, marked_mass, marked_sum, marked_sum_from, marked_tails, near, repeated_mass, tries
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.statistics.crate.proofs.Countdown use peel
 from Prim.Native.Nat use ℕ, ◌<◌
 from RattleIeee.Float use Float
 from Prim.Native.Nat use suc, zero, ◌≤◌, ◌-◌, ◌+◌, ◌^◌, ◌*◌, ◌%◌
-from std.Bool use cond
+from std.Bool use Bool, cond
 from RattleIeee.Compare use lt
 from Rattle.statistics.types use counts-Law
 from std.Logic use inl, inr
@@ -27,6 +27,15 @@ halved : (law : counts-Law) (p : Float) (left low : ℕ) → 0 < left
 halved law p zero low more = absurd (omega only more)
 halved law p (suc n) low more =
   ap (λ m. specs.count_search law p m (cond (lt (specs.count_tails law (low + (2 ^ m - 1))).0 p) (low + 2 ^ m) low))
+    (the (n ≡ suc n - 1) omega)
+
+halved-unlikely : (law : counts-Law) (start : ℕ) (up : Bool) (mass : Float) (n low : ℕ) → 0 < n
+  → specs.unlikely law start up mass n low
+    ≡ specs.unlikely law start up mass (n - 1)
+        (cond (lt mass (near law start up (low + (2 ^ (n - 1) - 1)))) (low + 2 ^ (n - 1)) low)
+halved-unlikely law start up mass zero low more = absurd (omega only more)
+halved-unlikely law start up mass (suc n) low more =
+  ap (λ m. specs.unlikely law start up mass m (cond (lt mass (near law start up (low + (2 ^ m - 1)))) (low + 2 ^ m) low))
     (the (n ≡ suc n - 1) omega)
 
 doubled : (n : ℕ) → 0 < n → 2 ^ n ≡ 2 ^ (n - 1) + 2 ^ (n - 1)
@@ -150,4 +159,62 @@ counts-marked_tails-returns-then-k-times known =
 pub counts-marked_tails-returns : needs.counts-marked_tails-returns-goal
 unfolding marked_tails
 counts-marked_tails-returns known =
+  grind auto
+
+pub counts-impl-Counts-tails-returns-then-count-trials : needs.counts-impl-Counts-tails-returns-then-count-trials-goal
+unfolding count_tails
+counts-impl-Counts-tails-returns-then-count-trials known =
+  grind auto
+
+pub counts-impl-Counts-unlikely-loop-left-preserved : needs.counts-impl-Counts-unlikely-loop-left-preserved-goal
+counts-impl-Counts-unlikely-loop-left-preserved known =
+  let it = known.loop-left in
+  let more = known.loop-left-test.is in
+  let law = known.args.self.now.law in
+  let few = it.invariant.0 in
+  let inside = it.invariant.1 in
+  let down = known.left.is in
+  let half = half-is it.left known.left.result known.half.result it.low more down known.half.is inside in
+  let two = doubled it.left more in
+  let size = ap (λ n. 2 ^ n) down in
+  let tails = ap (λ h. near law known.args.start known.args.up (it.low + (h - 1))) half in
+  let seen = known.near.ensures.value ∙ tails in
+  let test = λ (n : ℕ). cond (lt known.args.mass (near law known.args.start known.args.up (it.low + (2 ^ (it.left - 1) - 1)))) (it.low + n) it.low in
+  let picked : known.if-near-mass.low ≡ test (2 ^ (it.left - 1)) =
+    elim known.if-near-mass.branch [
+      inl way ↦ grind only (way, half, seen)
+    | inr way ↦ grind only (way, half, seen)
+    ] in
+  let bound : known.if-near-mass.low + 2 ^ known.left.result ≤ 2 ^ 40 =
+    elim known.if-near-mass.branch [
+      inl way ↦ grind only (way, half, size, two, inside)
+    | inr way ↦ grind only (way, half, size, two, inside)
+    ] in
+  (omega only (few, down), bound,
+    ap₂ (λ n low. specs.unlikely law known.args.start known.args.up known.args.mass n low) down picked
+      ∙ sym (halved-unlikely law known.args.start known.args.up known.args.mass it.left it.low more) ∙ it.invariant.2)
+
+pub counts-impl-Counts-near-returns-then-up : needs.counts-impl-Counts-near-returns-then-up-goal
+unfolding near
+counts-impl-Counts-near-returns-then-up known =
+  grind auto
+
+pub counts-impl-Counts-near-returns : needs.counts-impl-Counts-near-returns-goal
+unfolding near
+counts-impl-Counts-near-returns known =
+  grind auto
+
+pub counts-repeated_mass-returns-then-count-trials : needs.counts-repeated_mass-returns-then-count-trials-goal
+unfolding repeated_mass
+counts-repeated_mass-returns-then-count-trials known =
+  grind auto
+
+pub counts-repeated_mass-returns-then-trials-eq0 : needs.counts-repeated_mass-returns-then-trials-eq0-goal
+unfolding repeated_mass
+counts-repeated_mass-returns-then-trials-eq0 known =
+  grind auto
+
+pub counts-repeated_mass-returns : needs.counts-repeated_mass-returns-goal
+unfolding repeated_mass
+counts-repeated_mass-returns known =
   grind auto

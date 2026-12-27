@@ -10,6 +10,8 @@ ghost { from std.Path use ◌≡◌ };
 
 #[derive(Clone, Copy, Debug, Drop, PartialEq)]
 pub(crate) enum Law {
+    /// The trials, and the probability of a success.
+    Repeated(u64, f64),
     /// The mean.
     Poisson(f64),
     /// The successes to wait for, and the probability of one.
@@ -25,6 +27,15 @@ pub struct Counts {
 }
 
 impl Counts {
+    /// How many of so many trials succeed, if each does with this
+    /// probability. At most 1e9 trials.
+    pub fn binomial(trials: u64, probability: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.repeated trials probability }
+    {
+        if trials > 1_000_000_000 || !(probability >= 0.0 && probability <= 1.0) { return Err(Error::InvalidParameter); }
+        Ok(Self { law: Law::Repeated(trials, probability) })
+    }
+
     /// How many events happen when this many are expected, at most 1e9.
     pub fn poisson(mean: f64) -> Result<Self, Error>
         ensures { result ≡ specs.poisson mean }
@@ -66,6 +77,7 @@ impl Counts {
         ensures { result ≡ specs.count_mass self.now.law count }
     {
         match self.law {
+            Law::Repeated(trials, p) => repeated_mass(trials, p, count),
             Law::Poisson(mean) => poisson_mass(float_wide(count), mean),
             Law::Failures(r, p) => failures_mass(r, p, count),
             Law::Marked(all, marked, drawn) => marked_mass(all, marked, drawn, count),
@@ -78,6 +90,10 @@ impl Counts {
     {
         let next = plus(float_wide(count), 1.0);
         match self.law {
+            Law::Repeated(trials, p) => {
+                if count >= trials { return (1.0, 0.0); }
+                beta_parts(float_wide(trials - count), next, minus(1.0, p), p)
+            }
             Law::Poisson(mean) => {
                 let (below, above) = gamma_parts(next, mean);
                 (above, below)
@@ -111,6 +127,33 @@ impl Counts {
         Ok(self.search(probability))
     }
 
+    /// How many counts lie from the start to the first that is no likelier
+    /// than this, going up or down. Below zero nothing is likely.
+    pub(crate) fn unlikely(&self, start: u64, up: bool, mass: f64) -> u64
+        requires { start ≤ 1099511627776 }
+        ensures value { result ≡ specs.unlikely self.now.law start up mass 40 0 }
+        ensures small { result < 1099511627776 }
+    {
+        let mut low = 0u64;
+        let mut left = 40u32;
+        while left > 0 {
+            left -= 1;
+            let half = 1u64 << left;
+            if self.near(start, up, low + (half - 1)) > mass { low += half; }
+        }
+        low
+    }
+
+    /// The probability of the count so far up or down from the start.
+    fn near(&self, start: u64, up: bool, away: u64) -> f64
+        requires first { start ≤ 1099511627776 }
+        requires second { away ≤ 1099511627776 }
+        ensures { result ≡ specs.near self.now.law start up away }
+    {
+        if up { return self.exactly(start + away); }
+        if away > start { 0.0 } else { self.exactly(start - away) }
+    }
+
     /// Halves the counts that are left until one is.
     fn search(&self, probability: f64) -> u64
         ensures { result ≡ specs.count_search self.now.law probability 40 0 }
@@ -131,6 +174,7 @@ impl Counts {
         ensures { result ≡ specs.count_mean self.now.law }
     {
         match self.law {
+            Law::Repeated(trials, p) => times(float_wide(trials), p),
             Law::Poisson(mean) => mean,
             Law::Failures(r, p) => over(times(r, minus(1.0, p)), p),
             Law::Marked(all, marked, drawn) => {
@@ -144,6 +188,7 @@ impl Counts {
         ensures { result ≡ specs.count_variance self.now.law }
     {
         match self.law {
+            Law::Repeated(trials, p) => times(times(float_wide(trials), p), minus(1.0, p)),
             Law::Poisson(mean) => mean,
             Law::Failures(r, p) => over(over(times(r, minus(1.0, p)), p), p),
             Law::Marked(all, marked, drawn) => {
@@ -179,6 +224,14 @@ fn chance(x: f64, size: f64, p: f64, q: f64) -> f64
     if x == 0.0 { return exp(times(size, ln(q))); }
     if x == size { return exp(times(size, ln(p))); }
     binomial_mass(x, minus(size, x), p, q)
+}
+
+fn repeated_mass(trials: u64, p: f64, count: u64) -> f64
+    ensures { result ≡ specs.repeated_mass trials p count }
+{
+    if count > trials { return 0.0; }
+    if trials == 0 { return 1.0; }
+    chance(float_wide(count), float_wide(trials), p, minus(1.0, p))
 }
 
 fn marked_mass(all: u64, marked: u64, drawn: u64, count: u64) -> f64

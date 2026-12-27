@@ -1,0 +1,127 @@
+//! The hypothesis tests and intervals against exact fractions
+//! (tests/exact_reference.py) and against published examples.
+
+use statistics::exact::*;
+use statistics::hypothesis::*;
+use statistics::intervals::*;
+use statistics::ranks::*;
+use statistics::Alternative::{Greater, Less, TwoSided};
+use statistics::{Distribution, Error, Moments, PairedMoments, Random};
+
+fn off(value: f64, exact: f64) -> f64 {
+    if value == exact { 0.0 } else { ((value - exact) / exact).abs() }
+}
+
+fn near(name: &str, value: f64, exact: f64) {
+    if !(off(value, exact) < 1e-12) { println!("{name}: {value:e}, not {exact:e}"); panic!(); }
+}
+
+fn of(values: &[f64]) -> Moments {
+    let mut sample = Moments::new();
+    for value in values { sample = sample.push(*value).unwrap(); }
+    sample
+}
+
+fn main() {
+    for (seen, n, p, (both, more, fewer)) in [
+        (3, 15, 0.125, (0.4217122268346998, 0.2867784130961297, 0.8922154214550346)),
+        (40, 100, 0.5, (0.05688793364098079, 0.9823998998911476, 0.028443966820490395)),
+        (2, 60, 0.25, (1.531737783004465e-05, 0.9999993302771785, 6.9417301976526e-06)),
+        (0, 9, 0.5, (0.00390625, 1.0, 0.001953125)),
+        (9, 9, 0.5, (0.00390625, 0.001953125, 1.0)),
+        (600, 1000, 0.5, (2.7284641560660184e-10, 1.3642320780330092e-10, 0.9999999999099158)),
+        (13, 100, 0.0625, (0.011095084343878245, 0.009520638814863753, 0.9962316940471827)),
+        (5, 10, 0.5, (1.0, 0.623046875, 0.623046875)),
+    ] {
+        near("binomial, either", binomial_test(seen, n, p, TwoSided).unwrap().p, both);
+        near("binomial, greater", binomial_test(seen, n, p, Greater).unwrap().p, more);
+        near("binomial, less", binomial_test(seen, n, p, Less).unwrap().p, fewer);
+    }
+    for (first, second, (both, more, fewer)) in [
+        ((6, 2), (1, 4), (0.10256410256410256, 0.08624708624708624, 0.9953379953379954)),
+        ((8, 2), (1, 5), (0.03496503496503497, 0.024475524475524476, 0.9991258741258742)),
+        ((1, 9), (11, 3), (0.0027594561852200836, 0.9999663480953022, 0.0013797280926100418)),
+        ((0, 5), (5, 0), (0.007936507936507936, 1.0, 0.003968253968253968)),
+        ((120, 80), (90, 110), (0.0036351855558814394, 0.0018175927779407197, 0.9990631732328185)),
+        ((3, 3), (3, 3), (1.0, 0.7164502164502164, 0.7164502164502164)),
+        ((30, 200), (5, 100), (0.021056335103252364, 0.013834854527296074, 0.9959598310771648)),
+    ] {
+        near("fisher, either", fisher_exact_test(first, second, TwoSided).unwrap().p, both);
+        near("fisher, greater", fisher_exact_test(first, second, Greater).unwrap().p, more);
+        near("fisher, less", fisher_exact_test(first, second, Less).unwrap().p, fewer);
+    }
+    near("poisson", poisson_test(0, 2.0, Less).unwrap().p, 0.1353352832366127);
+    assert!(poisson_test(4, 4.0, TwoSided).unwrap().p == 1.0);
+    assert!(binomial_test(3, 2, 0.5, Less) == Err(Error::InvalidParameter) && poisson_test(1 << 40, 5.0, Less) == Err(Error::InvalidParameter));
+    println!("ok tests of counts");
+
+    let a = of(&[27.5, 21.0, 19.0, 23.6, 17.0, 17.9, 16.9, 20.1, 21.9, 22.6, 23.1, 19.6, 19.0, 21.7, 21.4]);
+    let b = of(&[27.1, 22.0, 20.8, 23.4, 23.4, 23.5, 25.8, 22.0, 24.8, 20.2, 21.9, 22.1, 22.9, 30.0, 23.9]);
+    let welch = welch_t_test(&a, &b, TwoSided).unwrap();
+    near("welch", welch.p, 0.008452732437443416);
+    near("welch, its freedom", welch.freedom, 27.713625968118766);
+    // An interval of confidence 1 - p ends just where the test turns.
+    let edge = difference_interval(&a, &b, 1.0 - welch.p).unwrap();
+    assert!(edge.high.abs() < 1e-9 && edge.low < -4.0);
+    near("correlated ranks", rank_correlation_test(&[1.0, 2.0, 3.0, 4.0, 5.0], &[5.0, 6.0, 7.0, 8.0, 7.0], TwoSided).unwrap().p, 0.08858700531354381);
+    near("ranks of groups", rank_anova(&[&[1.0, 3.0, 5.0, 7.0, 9.0], &[2.0, 4.0, 6.0, 8.0, 10.0]]).unwrap().p, 0.6015081344405895);
+    near("ranks of tied groups", rank_anova(&[&[1.0, 1.0, 1.0], &[2.0, 2.0, 2.0], &[2.0, 2.0]]).unwrap().p, 0.0301973834223185);
+    near("rank sum", rank_sum_test(&[19.0, 22.0, 16.0, 29.0, 24.0], &[20.0, 11.0, 17.0, 12.0], TwoSided).unwrap().p, 0.11134688653314041);
+    assert_eq!(ranks(&[3.0, -1.0, 3.0, 0.0, -0.0, 1e300, -5e-324]).unwrap(), vec![5.5, 1.0, 5.5, 3.5, 3.5, 7.0, 2.0]);
+    println!("ok published examples");
+
+    let one = proportion_interval(3, 15, 0.95).unwrap();
+    // Each end p has (3 - 15 p)^2 = z^2 15 p (1 - p).
+    let z = Distribution::normal(0.0, 1.0).unwrap().quantile(0.975).unwrap();
+    for p in [one.low, one.high] { near("the ends of the interval", (3.0 - 15.0 * p) * (3.0 - 15.0 * p), z * z * 15.0 * p * (1.0 - p)); }
+    let sure = exact_proportion_interval(3, 15, 0.95).unwrap();
+    near("the upper end's tail", binomial_test(3, 15, sure.high, Less).unwrap().p, 0.025);
+    near("the lower end's tail", binomial_test(3, 15, sure.low, Greater).unwrap().p, 0.025);
+    assert!(sure.low < one.low && one.high < sure.high);
+    assert!(proportion_interval(0, 9, 0.9).unwrap().low == 0.0 && proportion_interval(9, 9, 0.9).unwrap().high == 1.0);
+    assert!(exact_proportion_interval(0, 9, 0.9).unwrap().low == 0.0 && exact_proportion_interval(9, 9, 0.9).unwrap().high == 1.0);
+
+    // How often the intervals hold what they should, and how often the
+    // tests cry wolf.
+    let mut random = Random::new(11);
+    let law = Distribution::normal(5.0, 2.0).unwrap();
+    let mut held = [0; 5];
+    let mut wolf = [0; 6];
+    for _ in 0..2000 {
+        let values = law.sample(20, &mut random);
+        let others = law.sample(30, &mut random);
+        let (x, y) = (of(&values), of(&others));
+        let mut pairs = PairedMoments::new();
+        for (x, y) in values.iter().zip(others.iter()) { pairs = pairs.push(*x, *x + *y).unwrap(); }
+        for (i, (range, truth)) in [
+            (mean_interval(&x, 0.9), 5.0), (difference_interval(&x, &y, 0.9), 0.0), (variance_interval(&x, 0.9), 4.0), (correlation_interval(&pairs, 0.9), 0.5f64.sqrt()),
+        ].iter().enumerate() {
+            let range = range.unwrap();
+            if range.low <= *truth && *truth <= range.high { held[i] += 1; }
+        }
+        let mut good = 0;
+        for _ in 0..200 { if random.uniform() < 0.3 { good += 1; } }
+        let range = proportion_interval(good, 200, 0.9).unwrap();
+        if range.low <= 0.3 && 0.3 <= range.high { held[4] += 1; }
+        for (i, test) in [
+            t_test(&x, 5.0, TwoSided), variance_test(&x, &y, TwoSided), rank_sum_test(&values, &others, Greater), same_distribution_test(&values, &others), distribution_test(&values, &law),
+            anova(&[x, y]),
+        ].iter().enumerate() {
+            if test.unwrap().p < 0.1 { wolf[i] += 1; }
+        }
+    }
+    println!("of 2000 intervals, about 1800 should hold: {held:?}; of 2000 tests, about 200 should cry wolf: {wolf:?}");
+    assert!(held.iter().all(|n| *n > 1750 && *n < 1850));
+    assert!(wolf.iter().all(|n| *n > 140 && *n < 255));
+
+    let values = law.sample(200, &mut random);
+    let means = bootstrap(&values, 2000, &mut random).unwrap();
+    let (low, high) = means.central_interval(1, 20).unwrap().unwrap();
+    let range = mean_interval(&of(&values), 0.9).unwrap();
+    assert!((low - range.low).abs() < 0.05 && (high - range.high).abs() < 0.05);
+    assert!(bootstrap(&[], 5, &mut random).is_err() && bootstrap(&[1.0], 0, &mut random).unwrap().median() == Ok(None));
+    for bad in [0.0, 1.0, -0.5, f64::NAN] { assert_eq!(mean_interval(&of(&values), bad), Err(Error::InvalidProbability)); }
+    assert_eq!(mean_interval(&of(&[1.0]), 0.9), Err(Error::Undefined));
+    assert_eq!(t_test(&of(&[1.0, 1.0]), 1.0, Less), Err(Error::Undefined));
+    println!("ok intervals");
+}

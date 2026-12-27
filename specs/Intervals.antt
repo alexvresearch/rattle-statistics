@@ -1,0 +1,147 @@
+-- Ranges that hold an unknown quantity.
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌
+from Rattle.statistics.specs.Distributions use beta, chi_squared, normal, quantile_above, quantile_below, student
+from Rattle.statistics.specs.Hypotheses use sizes, with_result, with_value
+from Rattle.statistics.specs.Numbers use exp_m1_of, gap_of, ln_1p_of, product_of, ratio_of, root_of, sum_of, whole
+from Rattle.statistics.specs.Randoms use Random, resample_from
+from Rattle.statistics.specs.Samples use Ordered, Reordered, all_finite, correlation, resample_mean
+from Rattle.statistics.types use Error, Moments, PairedMoments, Quantiles, intervals-Interval
+from RattleGenerated.Prelude use Err, Ok, Result, length
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use le, lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use eqb, ltb
+from std.Bool use cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌
+
+abbrev n0 : Float
+n0 = (of_bits binary64 0)
+
+abbrev n1 : Float
+n1 = (of_bits binary64 4607182418800017408)
+
+abbrev half : Float
+half = (of_bits binary64 4602678819172646912)
+
+abbrev Ranged : Type 0
+Ranged = Result intervals-Interval Error
+
+abbrev range : Float → Float → Ranged
+range low high = Ok (record { low = low; high = high; })
+
+unfoldable pub outside : Float → Result Float Error
+outside confidence =
+  cond (lt n0 confidence && lt confidence n1) (Ok (product_of half (gap_of n1 confidence))) (Err Error.InvalidProbability)
+
+unfoldable pub around : Float → Float → Float → Float → Ranged
+around center error freedom confidence =
+  with_result (outside confidence) (λ tail.
+    cond (le n0 error)
+      (with_result (student freedom) (λ law. with_result (quantile_above law tail) (λ place.
+        let reach = product_of place error in range (gap_of center reach) (sum_of center reach))))
+      (Err Error.Undefined))
+
+abbrev pub mean_interval : Moments → Float → Ranged
+mean_interval sample confidence =
+  with_result (sizes sample) (λ a. around a.1 (root_of (ratio_of a.2 a.0)) (gap_of a.0 n1) confidence)
+
+abbrev pub difference_interval : Moments → Moments → Float → Ranged
+difference_interval one other confidence =
+  with_result (sizes one) (λ a. with_result (sizes other) (λ b.
+    let x = ratio_of a.2 a.0 in
+    let y = ratio_of b.2 b.0 in
+    let both = sum_of x y in
+    let p = ratio_of x both in
+    let q = ratio_of y both in
+    let freedom = ratio_of n1 (sum_of (ratio_of (product_of p p) (gap_of a.0 n1)) (ratio_of (product_of q q) (gap_of b.0 n1))) in
+    cond (lt n0 both) (around (gap_of a.1 b.1) (root_of both) freedom confidence) (Err Error.Undefined)))
+
+abbrev pub variance_interval : Moments → Float → Ranged
+variance_interval sample confidence =
+  with_result (sizes sample) (λ a. with_result (outside confidence) (λ tail.
+    let freedom = gap_of a.0 n1 in
+    let squares = product_of a.2 freedom in
+    with_result (chi_squared freedom) (λ law.
+      with_result (quantile_above law tail) (λ up. with_result (quantile_below law tail) (λ down.
+        range (ratio_of squares up) (ratio_of squares down))))))
+
+unfoldable pub wilson : Float → ℕ → ℕ → Ranged
+wilson z successes trials =
+  let n = whole trials in
+  let good = whole successes in
+  let bad = whole (trials - successes) in
+  let square = product_of z z in
+  let reach = product_of z (root_of (sum_of (ratio_of (product_of good bad) n) (product_of (of_bits binary64 4598175219545276416) square))) in
+  let middle = product_of half square in
+  let low = cond (eqb successes 0) n0 (ratio_of (product_of good (ratio_of good n)) (sum_of (sum_of good middle) reach)) in
+  let rest = cond (eqb successes trials) n0 (ratio_of (product_of bad (ratio_of bad n)) (sum_of (sum_of bad middle) reach)) in
+  range low (gap_of n1 rest)
+
+abbrev pub proportion_interval : ℕ → ℕ → Float → Ranged
+proportion_interval successes trials confidence =
+  with_result (outside confidence) (λ tail.
+    cond (eqb trials 0 || ltb trials successes) (Err Error.InvalidParameter)
+      (with_result (normal n0 n1) (λ law. with_result (quantile_above law tail) (λ z. wilson z successes trials))))
+
+unfoldable pub exact_low : ℕ → ℕ → Float → Result Float Error
+exact_low successes trials tail =
+  cond (eqb successes 0) (Ok n0)
+    (with_result (beta (whole successes) (sum_of (whole (trials - successes)) n1)) (λ law. quantile_below law tail))
+
+unfoldable pub exact_high : ℕ → ℕ → Float → Result Float Error
+exact_high successes trials tail =
+  cond (eqb successes trials) (Ok n1)
+    (with_result (beta (sum_of (whole successes) n1) (whole (trials - successes))) (λ law. quantile_above law tail))
+
+abbrev pub exact_proportion_interval : ℕ → ℕ → Float → Ranged
+exact_proportion_interval successes trials confidence =
+  with_result (outside confidence) (λ tail.
+    cond (eqb trials 0 || ltb 999999999 trials || ltb trials successes) (Err Error.InvalidParameter)
+      (with_result (exact_low successes trials tail) (λ low.
+        with_result (exact_high successes trials tail) (λ high. range low high))))
+
+unfoldable pub tanh : Float → Float
+tanh value =
+  let part = exp_m1_of (product_of (of_bits binary64 4611686018427387904) value) in
+  cond (lt (of_bits binary64 4626322717216342016) value) n1 (ratio_of part (sum_of part (of_bits binary64 4611686018427387904)))
+
+unfoldable pub fisher_range : Float → Float → Float → Ranged
+fisher_range r left place =
+  let z = product_of half (gap_of (ln_1p_of r) (ln_1p_of (product_of (of_bits binary64 13830554455654793216) r))) in
+  let reach = ratio_of place (root_of left) in
+  range (tanh (gap_of z reach)) (tanh (sum_of z reach))
+
+abbrev pub correlation_interval : PairedMoments → Float → Ranged
+correlation_interval pairs confidence =
+  with_result (outside confidence) (λ tail.
+    with_value (correlation pairs) (λ r.
+      let left = gap_of (whole pairs.x.n) (of_bits binary64 4613937818241073152) in
+      cond (lt n0 left)
+        (cond (le n1 r || le r (of_bits binary64 13830554455654793216)) (range r r)
+          (with_result (normal n0 n1) (λ law. with_result (quantile_above law tail) (λ place. fisher_range r left place))))
+        (Err Error.Undefined)))
+
+-- The means of so many samples of the sample, in the order they are drawn.
+unfoldable pub drawn_means : List Float → ℕ → List Float → Random → Result (List Float) Error × Random
+drawn_means values zero means r = (Ok means, r)
+drawn_means values (suc left) means r =
+  let rows = resample_from (length values) r in
+  elim (resample_mean values rows.0) [
+      Err e ↦ (Err e, rows.1)
+    | Ok mean ↦ drawn_means values left (means ++ [ mean ]) rows.1
+    ]
+
+abbrev pub Drawn : List Float → ℕ → Random → Result Quantiles Error → Random → Type 0
+Drawn values count before out after =
+  let means = drawn_means values count [] before in
+  cond (eqb (length values) 0) ((out ≡ Err Error.Undefined) × (after ≡ before))
+    (cond (all_finite values)
+      ((after ≡ means.1) × elim means.0 [
+          Err e ↦ out ≡ Err e
+        | Ok done ↦ elim out [
+              Err _ ↦ ⊥
+            | Ok sample ↦ Reordered done sample.sorted × Ordered sample.sorted
+            ]
+        ])
+      ((out ≡ Err Error.NonFinite) × (after ≡ before)))

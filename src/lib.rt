@@ -4,7 +4,9 @@
 
 mod counts;
 mod distribution;
+pub mod exact;
 pub mod hypothesis;
+pub mod intervals;
 mod number;
 mod random;
 pub mod ranks;

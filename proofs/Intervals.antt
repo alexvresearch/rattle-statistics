@@ -1,0 +1,150 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Intervals {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+use Rattle.statistics.specs as specs
+from Rattle.statistics.specs.Intervals use around, drawn_means, exact_high, exact_low, fisher_range, outside, tanh, wilson
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleIeee.Float use Float
+from std.List use append-nil, append_assoc
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ◌-◌, zero, suc, ◌<◌, ℕ
+from RattleGenerated.Prelude use Err, List, Ok, length
+from std.List use [], ◌++◌, ◌∷◌
+from Rattle.statistics.specs use Random, resample_from
+from Rattle.statistics.types use Error
+from RattleGenerated.Prelude use Result
+
+the : (A : Type 0) → A → A
+the A a = a
+
+one-more : (values : List Float) (n : ℕ) (means : List Float) (r : Random) → 0 < n
+  → drawn_means values n means r ≡ (elim (specs.resample_mean values (resample_from (length values) r).0) [
+      Err e ↦ (Err e, (resample_from (length values) r).1)
+    | Ok mean ↦ drawn_means values (n - 1) (means ++ [ mean ]) (resample_from (length values) r).1
+    ])
+unfolding drawn_means
+one-more values zero means r more = absurd (omega only more)
+one-more values (suc n) means r more =
+  ap (λ m. elim (specs.resample_mean values (resample_from (length values) r).0) as (λ _. Result (List Float) Error × Random) [
+      Err e ↦ (Err e, (resample_from (length values) r).1)
+    | Ok mean ↦ drawn_means values m (means ++ [ mean ]) (resample_from (length values) r).1
+    ]) (the (n ≡ suc n - 1) omega)
+
+no-more : (values : List Float) (n : ℕ) (means : List Float) (r : Random) → n ≡ 0 → drawn_means values n means r ≡ (Ok means, r)
+unfolding drawn_means
+no-more values zero means r none = refl
+no-more values (suc n) means r none = absurd (omega only none)
+
+pub intervals-tail-returns-else-confidence-gt0 : needs.intervals-tail-returns-else-confidence-gt0-goal
+unfolding outside
+intervals-tail-returns-else-confidence-gt0 known =
+  grind auto
+
+pub intervals-tail-returns : needs.intervals-tail-returns-goal
+unfolding outside
+intervals-tail-returns known =
+  grind auto
+
+pub intervals-around-returns-in_err-tail : needs.intervals-around-returns-in_err-tail-goal
+unfolding around
+intervals-around-returns-in_err-tail known =
+  grind auto
+
+pub intervals-around-returns-then-not-error-ge0 : needs.intervals-around-returns-then-not-error-ge0-goal
+unfolding around
+intervals-around-returns-then-not-error-ge0 known =
+  grind auto
+
+pub intervals-around-returns-in_err-student : needs.intervals-around-returns-in_err-student-goal
+unfolding around
+intervals-around-returns-in_err-student known =
+  grind auto
+
+pub intervals-around-returns-in_err-quantile_above : needs.intervals-around-returns-in_err-quantile_above-goal
+unfolding around
+intervals-around-returns-in_err-quantile_above known =
+  grind auto
+
+pub intervals-around-returns : needs.intervals-around-returns-goal
+unfolding around
+intervals-around-returns known =
+  grind auto
+
+pub intervals-proportion_interval-returns : needs.intervals-proportion_interval-returns-goal
+unfolding wilson
+intervals-proportion_interval-returns known =
+  grind auto
+
+pub intervals-tanh-returns-then-value-gt : needs.intervals-tanh-returns-then-value-gt-goal
+unfolding tanh
+intervals-tanh-returns-then-value-gt known =
+  grind auto
+
+pub intervals-tanh-returns : needs.intervals-tanh-returns-goal
+unfolding tanh
+intervals-tanh-returns known =
+  grind auto
+
+pub intervals-correlation_interval-returns : needs.intervals-correlation_interval-returns-goal
+unfolding fisher_range
+intervals-correlation_interval-returns known =
+  grind auto
+
+pub intervals-bootstrap-loop-left-init : needs.intervals-bootstrap-loop-left-init-goal
+unfolding drawn_means
+intervals-bootstrap-loop-left-init known =
+  ap (λ means. drawn_means known.args.values.now known.args.count means known.args.random.old) known.with_capacity-means.ensures.value
+
+pub intervals-bootstrap-returns-in_err-resample_mean : needs.intervals-bootstrap-returns-in_err-resample_mean-goal
+unfolding drawn_means
+intervals-bootstrap-returns-in_err-resample_mean known =
+  let it = known.loop-left in
+  let step = one-more known.args.values.now it.left it.means it.random known.loop-left-test.is in
+  grind (auto, step)
+
+pub intervals-bootstrap-loop-left-preserved : needs.intervals-bootstrap-loop-left-preserved-goal
+unfolding drawn_means
+intervals-bootstrap-loop-left-preserved known =
+  let it = known.loop-left in
+  let step = one-more known.args.values.now it.left it.means it.random known.loop-left-test.is in
+  grind (auto, step)
+
+pub intervals-bootstrap-returns : needs.intervals-bootstrap-returns-goal
+unfolding drawn_means
+intervals-bootstrap-returns known =
+  let it = known.loop-left in
+  let last = no-more known.args.values.now it.left it.means it.random in
+  let out = last (omega only known.loop-left-test.is) in
+  let ends = sym it.invariant ∙ out in
+  grind (auto, ends)
+
+pub intervals-exact_low-returns-then-successes-eq0 : needs.intervals-exact_low-returns-then-successes-eq0-goal
+unfolding exact_low
+intervals-exact_low-returns-then-successes-eq0 known =
+  grind auto
+
+pub intervals-exact_low-returns-in_err-beta : needs.intervals-exact_low-returns-in_err-beta-goal
+unfolding exact_low
+intervals-exact_low-returns-in_err-beta known =
+  grind auto
+
+pub intervals-exact_low-returns : needs.intervals-exact_low-returns-goal
+unfolding exact_low
+intervals-exact_low-returns known =
+  grind auto
+
+pub intervals-exact_high-returns-then-successes-trials : needs.intervals-exact_high-returns-then-successes-trials-goal
+unfolding exact_high
+intervals-exact_high-returns-then-successes-trials known =
+  grind auto
+
+pub intervals-exact_high-returns-in_err-beta : needs.intervals-exact_high-returns-in_err-beta-goal
+unfolding exact_high
+intervals-exact_high-returns-in_err-beta known =
+  grind auto
+
+pub intervals-exact_high-returns : needs.intervals-exact_high-returns-goal
+unfolding exact_high
+intervals-exact_high-returns known =
+  grind auto

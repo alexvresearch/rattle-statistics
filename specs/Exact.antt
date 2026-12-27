@@ -1,0 +1,67 @@
+-- Tests that add up every outcome.
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌
+from Rattle.statistics.specs.Counting use count_least, count_mass, count_mean, count_tails, hypergeometric, poisson, repeated, unlikely
+from Rattle.statistics.specs.Hypotheses use Tested, told
+from Rattle.statistics.specs.Numbers use floor_of, product_of, sum_of, whole
+from Rattle.statistics.types use Alternative, Error, counts-Counts, counts-Law
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64, inf
+from native.Bool use ltb
+from std.Bool use cond, false, true
+
+abbrev Law : Type 0
+Law = counts-Law
+
+unfoldable pub both_parts : Float → Float → Float
+both_parts a b = cond (lt (of_bits binary64 4607182418800017408) (sum_of a b)) (of_bits binary64 4607182418800017408) (sum_of a b)
+
+abbrev largest : ℕ
+largest = 1099511627775
+
+unfoldable pub upper_part : Law → ℕ → ℕ → Float → Float
+upper_part law seen floor mass =
+  let start = cond (ltb seen floor) floor (seen + 1) in
+  count_least law (start + unlikely law start true mass 40 0)
+
+unfoldable pub lower_part : Law → ℕ → ℕ → Float → Float
+lower_part law seen floor mass =
+  let start = cond (ltb (floor + 1) seen) (floor + 1) (seen - 1) in
+  let away = unlikely law start false mass 40 0 in
+  cond (ltb start away) (of_bits binary64 0) (count_tails law (start - away)).0
+
+-- The counts from this one outwards and those on the other side of the mean
+-- that are no likelier.
+unfoldable pub either_way : Law → ℕ → Float
+either_way law seen =
+  let middle = count_mean law in
+  let mass = product_of (count_mass law seen) (of_bits binary64 4607182419250377371) in
+  let floor = min (floor_of middle) largest in
+  cond (lt (whole seen) middle) (both_parts (count_tails law seen).0 (upper_part law seen floor mass))
+    (cond (lt middle (whole seen)) (both_parts (lower_part law seen floor mass) (count_least law seen))
+      (of_bits binary64 4607182418800017408))
+
+abbrev count_part : Law → ℕ → Alternative → Float
+count_part law seen Alternative.Greater = count_least law seen
+count_part law seen Alternative.Less = (count_tails law seen).0
+count_part law seen Alternative.TwoSided = either_way law seen
+
+unfoldable pub count_test : counts-Counts → ℕ → Alternative → Tested
+count_test counts seen alternative = told (whole seen) (inf false) (inf false) (count_part counts.law seen alternative)
+
+abbrev tested : Result counts-Counts Error → ℕ → Alternative → Tested
+tested (Err e) seen alternative = Err e
+tested (Ok law) seen alternative = count_test law seen alternative
+
+abbrev pub binomial_test : ℕ → ℕ → Float → Alternative → Tested
+binomial_test successes trials probability alternative =
+  cond (ltb trials successes) (Err Error.InvalidParameter) (tested (repeated trials probability) successes alternative)
+
+abbrev pub poisson_test : ℕ → Float → Alternative → Tested
+poisson_test seen expected alternative =
+  cond (ltb largest seen) (Err Error.InvalidParameter) (tested (poisson expected) seen alternative)
+
+-- The cells a b in the first row and c d in the second.
+abbrev pub fisher_exact_test : ℕ → ℕ → ℕ → ℕ → Alternative → Tested
+fisher_exact_test a b c d alternative = tested (hypergeometric (a + b + c + d) (a + b) (a + c)) a alternative

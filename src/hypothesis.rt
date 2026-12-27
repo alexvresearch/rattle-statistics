@@ -45,7 +45,7 @@ pub(crate) fn judge(shape: Shape, statistic: f64, alternative: Alternative) -> f
 }
 
 /// The count, the mean and the variance with `n - 1`, of two values or more.
-fn sizes(sample: &Moments) -> Result<(f64, f64, f64), Error>
+pub(crate) fn sizes(sample: &Moments) -> Result<(f64, f64, f64), Error>
     ensures { result ≡ specs.sizes sample.now }
 {
     let Some(mean) = sample.mean()? else { return Err(Error::Undefined); };

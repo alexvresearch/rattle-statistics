@@ -114,3 +114,12 @@ pub(crate) fn cos(value: f64) -> f64
 {
     keep(read(value.cos()))
 }
+
+/// A float without its fraction, for numbers from zero to below 2^64. Others
+/// give the nearest of those, and a NaN gives zero.
+#[inline(always)]
+pub(crate) fn floor_wide(value: f64) -> u64
+    ensures { result ≡ specs.floor_of value }
+{
+    FloatCast::cast(value)
+}
