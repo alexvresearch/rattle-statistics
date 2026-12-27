@@ -7,6 +7,8 @@
 - Inline the merge and pooling steps in `describe::moments` so the compiler
   can specialize them for one observation at a time. Use a narrower conversion
   for counts that fit in 32 bits. Rounding order and count limits are unchanged.
+- Inline the Welch test and its probability calculations so the compiler
+  can specialize the beta function for Student's fixed half parameter.
 
 ## 0.1.0
 

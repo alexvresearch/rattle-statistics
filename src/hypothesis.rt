@@ -33,6 +33,7 @@ pub(crate) fn told(statistic: f64, freedom: f64, error_freedom: f64, p: f64) -> 
 }
 
 /// The probability of a statistic at least this far out.
+#[inline(always)]
 pub(crate) fn judge(shape: Shape, statistic: f64, alternative: Alternative) -> f64
     ensures { result ≡ specs.judge shape statistic alternative }
 {
@@ -45,6 +46,7 @@ pub(crate) fn judge(shape: Shape, statistic: f64, alternative: Alternative) -> f
 }
 
 /// The count, the mean and the variance with `n - 1`, of two values or more.
+#[inline(always)]
 pub(crate) fn sizes(sample: &Moments) -> Result<(f64, f64, f64), Error>
     ensures { result ≡ specs.sizes sample.now }
 {
@@ -54,6 +56,7 @@ pub(crate) fn sizes(sample: &Moments) -> Result<(f64, f64, f64), Error>
 }
 
 /// Student's t from a difference, its standard error and its freedom.
+#[inline(always)]
 fn student(difference: f64, error: f64, freedom: f64, alternative: Alternative) -> Result<Outcome, Error>
     ensures { result ≡ specs.student_test difference error freedom alternative }
 {
@@ -85,6 +88,7 @@ pub fn pooled_t_test(a: &Moments, b: &Moments, alternative: Alternative) -> Resu
 
 /// Whether two means differ, for samples of any variances. This is Welch's
 /// test, the one to use when in doubt.
+#[inline(always)]
 pub fn welch_t_test(a: &Moments, b: &Moments, alternative: Alternative) -> Result<Outcome, Error>
     ensures { result ≡ specs.welch_t_test a.now b.now alternative }
 {

@@ -1,5 +1,7 @@
 # Screening A/B experiments
 
+[Latest comparison · Welch tests across experiment panels](workload-followup.md)
+
 Reducing work per observation cut median screening time by **57.9%** in this run.
 The [workload](workload.md) and reference use the same inputs, timing boundaries
 and accuracy checks as the [previous comparison](https://github.com/alexvresearch/rattle-statistics/tree/cd0eed2ba6298e12806a15e6b90f1da8dd3804d7/benches/workload.md).

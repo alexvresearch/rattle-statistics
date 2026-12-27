@@ -1,6 +1,8 @@
 # Benchmarks
 
-[Before and after the latest change to moment collection](workload-optimization.md)
+[Latest comparison · Welch tests across experiment panels](workload-followup.md)
+
+[First change to moment collection](workload-optimization.md)
 
 See the [A/B experiment screen against SciPy](workload.md) for a complete workflow.
 

@@ -13,6 +13,7 @@ const PARTS: usize = 2_000_000;
 pub(crate) const LARGEST: f64 = 1e9;
 
 /// How far Stirling's formula for the logarithm of `x!` is from it.
+#[inline(always)]
 pub(crate) fn stirling(x: f64) -> f64
     ensures { result ≡ specs.stirling x }
 {
@@ -83,6 +84,7 @@ pub(crate) fn poisson_mass(x: f64, m: f64) -> f64
 }
 
 /// `(a + b)! / (a! b!) p^a q^b`, for `a` and `b` above zero.
+#[inline(always)]
 pub(crate) fn binomial_mass(a: f64, b: f64, p: f64, q: f64) -> f64
     ensures { result ≡ specs.binomial_mass a b p q }
 {
@@ -208,6 +210,7 @@ fn beta_fraction(a: f64, b: f64, x: f64, y: f64) -> f64
 
 /// The part of the beta function below `x` and the part above, of one
 /// together. `y` is one less `x`, which the caller may know more exactly.
+#[inline(always)]
 pub(crate) fn beta_parts(a: f64, b: f64, x: f64, y: f64) -> (f64, f64)
     ensures { result ≡ specs.beta_parts a b x y }
 {
