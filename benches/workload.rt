@@ -1,0 +1,49 @@
+//! Screen each experiment's metrics for changes in either direction.
+use statistics::describe::moments;
+use statistics::hypothesis::welch_t_test;
+use statistics::ranks::benjamini_hochberg;
+use statistics::Alternative;
+use std::time::Instant;
+
+const EXPERIMENTS: usize = 24;
+const METRICS: usize = 192;
+const VARIANT: usize = 128;
+const CONTROL: usize = 96;
+
+fn screen(values: &[f64]) -> Vec<(f64, f64, f64, f64, bool)> {
+    let mut rows = Vec::with_capacity(EXPERIMENTS * METRICS);
+    for family in values.chunks_exact(METRICS * (VARIANT + CONTROL)) {
+        let mut tests = Vec::with_capacity(METRICS);
+        let mut raw = Vec::with_capacity(METRICS);
+        for metric in family.chunks_exact(VARIANT + CONTROL) {
+            let a = moments(&metric[..VARIANT]).unwrap();
+            let b = moments(&metric[VARIANT..]).unwrap();
+            let test = welch_t_test(&a, &b, Alternative::TwoSided).unwrap();
+            raw.push(test.p);
+            tests.push(test);
+        }
+        let adjusted = benjamini_hochberg(&raw).unwrap();
+        for i in 0..METRICS {
+            let test = &tests[i];
+            let q = adjusted[i];
+            rows.push((test.statistic, test.freedom, test.p, q, q <= 0.05));
+        }
+    }
+    rows
+}
+
+fn main() {
+    let bytes = std::fs::read("experiments.bin").unwrap();
+    assert_eq!(bytes.len(), EXPERIMENTS * METRICS * (VARIANT + CONTROL) * 8);
+    let mut values = Vec::with_capacity(bytes.len() / 8);
+    for chunk in bytes.chunks_exact(8) {
+        values.push(f64::from_le_bytes(chunk.try_into().unwrap()));
+    }
+    drop(std::hint::black_box(screen(&values)));
+    let start = Instant::now();
+    let rows = std::hint::black_box(screen(&values));
+    println!("{}", start.elapsed().as_nanos());
+    for (t, df, p, q, reject) in rows {
+        println!("{:.17e} {:.17e} {:.17e} {:.17e} {}", t, df, p, q, reject);
+    }
+}

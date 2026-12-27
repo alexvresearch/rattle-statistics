@@ -1,5 +1,9 @@
 # Benchmarks
 
+See the [A/B experiment screen against SciPy](workload.md) for a complete workflow.
+
+## Individual operations
+
 Times in milliseconds on one core. Lower is faster.
 
 | Task | Rattle | NumPy |
@@ -26,7 +30,7 @@ Times in milliseconds on one core. Lower is faster.
 Each time is the best of 3 to 9 runs. NumPy 2.3.5 works on other random numbers of
 the same distributions, so the printed results differ a little. Its ranks use
 three sorts and share the places of equal values, like `scipy.stats.rankdata`.
-SciPy itself hasn't been compared yet.
+These individual timings cover NumPy only on the Python side.
 
 Both ran in Linux x86-64 Docker under Rosetta on an Apple M4 Pro, so expect other
 ratios on an x86-64 machine. NumPy may gain more from native AVX2.
