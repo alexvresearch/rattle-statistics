@@ -6,6 +6,10 @@ use statistics::{Error, beta_regularized, erf, erfc, gamma_regularized, ln_gamma
 
 /// How far a value is off, as a part of the exact one.
 fn off(value: f64, exact: f64) -> f64 {
+    if !value.is_finite() || !exact.is_finite() {
+        println!("{value:e} for {exact:e}");
+        panic!();
+    }
     if value == exact { return 0.0; }
     if exact == 0.0 { return if value.abs() < 1e-94 { 0.0 } else { 1.0 }; }
     ((value - exact) / exact).abs()

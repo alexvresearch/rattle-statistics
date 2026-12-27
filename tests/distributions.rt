@@ -6,6 +6,10 @@ mod reference;
 use statistics::{Distribution, Error};
 
 fn off(value: f64, exact: f64) -> f64 {
+    if !value.is_finite() || !exact.is_finite() {
+        println!("{value:e} for {exact:e}");
+        panic!();
+    }
     if value == exact { 0.0 } else { ((value - exact) / exact).abs() }
 }
 
@@ -38,7 +42,10 @@ fn main() {
         // A quantile leads back to its probability, from the side that is known best.
         let place = if below < 0.5 { law.quantile(below) } else { law.quantile_above(above) }.unwrap();
         let back = if below < 0.5 { off(law.below(place), below) } else { off(law.above(place), above) };
-        if back > 1e-12 { println!("{name} {a} {b}: {below:e} {above:e} gave {place:e}, off {back:e}"); }
+        if !(back <= 1e-12) {
+            println!("{name} {a} {b}: {below:e} {above:e} gave {place:e}, off {back:e}");
+            panic!();
+        }
     }
     assert!(worst < 1e-12);
     println!("ok densities and tails, at most {worst:e} off, and their quantiles");
