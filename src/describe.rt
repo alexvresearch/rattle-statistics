@@ -1,0 +1,222 @@
+//! The shape of a sample, and middles that a few wild values do not move.
+
+use crate::hypothesis::{chi_squared, Outcome};
+use crate::number::{exp, float, floor_wide, ln, minus, over, plus, times};
+use crate::{all_finite, Error, Moments, Quantiles};
+
+ghost { from Prim.Native.Nat use ◌<◌ };
+ghost { from native.List use length };
+ghost { from std.List use [] };
+ghost { from std.Path use ◌≡◌ };
+
+/// The summary of values, one after the other.
+pub fn moments(values: &[f64]) -> Result<Moments, Error>
+    ensures { result ≡ specs.collected values.now specs.empty }
+{
+    let mut sample = Moments::new();
+    for value in values { sample = sample.push(*value)?; }
+    Ok(sample)
+}
+
+/// The sums of the third and fourth powers of the distances from the mean,
+/// in standard deviations.
+fn powers(values: &[f64], mean: f64, deviation: f64) -> (f64, f64)
+    ensures { result ≡ specs.powers mean deviation values.now (specs.whole 0) (specs.whole 0) }
+{
+    let mut third = 0.0f64;
+    let mut fourth = 0.0f64;
+    for value in values {
+        let place = over(minus(*value, mean), deviation);
+        let square = times(place, place);
+        third = plus(third, times(square, place));
+        fourth = plus(fourth, times(square, square));
+    }
+    (third, fourth)
+}
+
+/// Skewness and kurtosis together.
+fn shape(values: &[f64]) -> Result<Option<(f64, f64)>, Error>
+    ensures { result ≡ specs.shape values.now }
+{
+    let sample = moments(values)?;
+    let Some(mean) = sample.mean()? else { return Ok(None); };
+    let Some(deviation) = sample.std_dev(0)? else { return Ok(None); };
+    if !(deviation > 0.0) { return Ok(None); }
+    let (third, fourth) = powers(values, mean, deviation);
+    let n = float(values.len());
+    Ok(Some((over(third, n), minus(over(fourth, n), 3.0))))
+}
+
+/// How far the sample leans: above zero if the long tail is on the right.
+/// This is the population version. A sample with no spread has none.
+pub fn skewness(values: &[f64]) -> Result<Option<f64>, Error>
+    ensures { result ≡ specs.skewness values.now }
+{
+    let Some((lean, _)) = shape(values)? else { return Ok(None); };
+    Ok(Some(lean))
+}
+
+/// How heavy the tails are: zero for a normal distribution, above zero for
+/// heavier tails. This is the population version.
+pub fn kurtosis(values: &[f64]) -> Result<Option<f64>, Error>
+    ensures { result ≡ specs.kurtosis values.now }
+{
+    let Some((_, tails)) = shape(values)? else { return Ok(None); };
+    Ok(Some(tails))
+}
+
+/// Whether a large sample, of a thousand values or more, is not normal, by
+/// its skewness and kurtosis: the Jarque-Bera test.
+pub fn normality_test(values: &[f64]) -> Result<Outcome, Error>
+    ensures { result ≡ specs.normality_test values.now }
+{
+    let Some((lean, tails)) = shape(values)? else { return Err(Error::Undefined); };
+    let sum = plus(times(lean, lean), times(0.25, times(tails, tails)));
+    chi_squared(times(over(float(values.len()), 6.0), sum), 2.0)
+}
+
+/// The mean without this part of the sorted values at each end. The part is
+/// below one half and is rounded down to whole values.
+pub fn trimmed_mean(values: &[f64], part: f64) -> Result<Option<f64>, Error>
+    ensures { specs.Trimmed values.now part result }
+{
+    if !(part >= 0.0 && part < 0.5) { return Err(Error::InvalidProbability); }
+    let sample = Quantiles::new(values)?;
+    middle_mean(&sample.sorted, part)
+}
+
+fn middle_mean(sorted: &[f64], part: f64) -> Result<Option<f64>, Error>
+    ensures { result ≡ specs.middle_mean sorted.now part }
+{
+    let n = sorted.len();
+    let cut = floor_wide(times(part, float(n))) as usize;
+    if cut > n / 2 { return Ok(None); }
+    moments(&sorted[cut..n - cut])?.mean()
+}
+
+/// How far each value is from this one.
+fn distances(values: &[f64], from: f64) -> Vec<f64>
+    ensures { result ≡ specs.distances from values.now }
+{
+    let mut output = Vec::with_capacity(values.len());
+    for value in values { output.push(minus(*value, from).abs()); }
+    output
+}
+
+/// The middle distance from the middle value. For a normal distribution it
+/// is about 0.6745 standard deviations.
+pub fn median_deviation(values: &[f64]) -> Result<Option<f64>, Error>
+    ensures { specs.MedianDeviation values.now result }
+{
+    let Some(middle) = Quantiles::new(values)?.median()? else { return Ok(None); };
+    Quantiles::new(&distances(values, middle))?.median()
+}
+
+/// The sum of the weights and of the weighted values. No weight is below zero.
+fn weigh(values: &[f64], weights: &[f64]) -> Option<(f64, f64)>
+    ensures { result ≡ specs.weigh values.now weights.now (specs.whole 0) (specs.whole 0) }
+{
+    let mut values = values;
+    let mut weights = weights;
+    let mut total = 0.0f64;
+    let mut sum = 0.0f64;
+    while let (Some((value, more)), Some((weight, others))) = (values.split_first(), weights.split_first()) {
+        if !(*weight >= 0.0) { return None; }
+        total = plus(total, *weight);
+        sum = plus(sum, times(*weight, *value));
+        values = more;
+        weights = others;
+    }
+    Some((total, sum))
+}
+
+/// The mean if each value counts as much as its weight.
+pub fn weighted_mean(values: &[f64], weights: &[f64]) -> Result<f64, Error>
+    ensures { result ≡ specs.weighted_mean values.now weights.now }
+{
+    if values.len() != weights.len() { return Err(Error::LengthMismatch); }
+    if !all_finite(values) || !all_finite(weights) { return Err(Error::NonFinite); }
+    let Some((total, sum)) = weigh(values, weights) else { return Err(Error::InvalidParameter); };
+    if !(total > 0.0) { return Err(Error::Undefined); }
+    Ok(over(sum, total))
+}
+
+/// The logarithms of values above zero.
+fn logs(values: &[f64]) -> Option<Vec<f64>>
+    ensures { result ≡ specs.logs values.now [] }
+{
+    let mut output = Vec::new();
+    for value in values {
+        if !(*value > 0.0) { return None; }
+        output.push(ln(*value));
+    }
+    Some(output)
+}
+
+/// The mean for quantities that multiply, such as growth rates. All are
+/// above zero.
+pub fn geometric_mean(values: &[f64]) -> Result<Option<f64>, Error>
+    ensures { result ≡ specs.geometric_mean values.now }
+{
+    let Some(logs) = logs(values) else { return Err(Error::InvalidParameter); };
+    let Some(mean) = moments(&logs)?.mean()? else { return Ok(None); };
+    Ok(Some(exp(mean)))
+}
+
+/// One over each of the values, which are above zero.
+fn turned(values: &[f64]) -> Option<Vec<f64>>
+    ensures { result ≡ specs.turned values.now [] }
+{
+    let mut output = Vec::new();
+    for value in values {
+        if !(*value > 0.0) { return None; }
+        output.push(over(1.0, *value));
+    }
+    Some(output)
+}
+
+/// The mean for rates over equal amounts, such as speeds over equal
+/// distances. All are above zero.
+pub fn harmonic_mean(values: &[f64]) -> Result<Option<f64>, Error>
+    ensures { result ≡ specs.harmonic_mean values.now }
+{
+    let Some(turned) = turned(values) else { return Err(Error::InvalidParameter); };
+    let Some(mean) = moments(&turned)?.mean()? else { return Ok(None); };
+    Ok(Some(over(1.0, mean)))
+}
+
+/// Count one more here.
+fn add_one(counts: &mut [usize], at: usize)
+    requires { at < length counts.old }
+    ensures { counts.new ≡ specs.one_more counts.old at }
+{
+    counts[at] = counts[at].saturating_add(1);
+}
+
+/// How many values lie in each of so many bins of equal width from `low` to
+/// `high`. Each bin holds its lower end, and the last holds its upper end
+/// too. Values outside are left out.
+pub fn histogram(values: &[f64], low: f64, high: f64, bins: usize) -> Result<Vec<usize>, Error>
+    ensures { result ≡ specs.histogram values.now low high bins }
+{
+    let width = minus(high, low);
+    if bins == 0 || !(width > 0.0 && width < f64::INFINITY) { return Err(Error::InvalidParameter); }
+    let mut counts = vec![0usize; bins];
+    for value in values {
+        if *value >= low && *value <= high {
+            let place = floor_wide(times(over(minus(*value, low), width), float(bins))) as usize;
+            add_one(&mut counts, if place < bins { place } else { bins - 1 });
+        }
+    }
+    Ok(counts)
+}
+
+/// The part of the values that are at most this one.
+pub fn part_up_to(values: &[f64], place: f64) -> Option<f64>
+    ensures { result ≡ specs.part_up_to values.now place }
+{
+    if values.is_empty() { return None; }
+    let mut count = 0.0f64;
+    for value in values { if *value <= place { count = plus(count, 1.0); } }
+    Some(over(count, float(values.len())))
+}

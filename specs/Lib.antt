@@ -1,4 +1,5 @@
 pub mod Counting
+pub mod Describing
 pub mod Distributions
 pub mod Exact
 pub mod Hypotheses
@@ -9,6 +10,7 @@ pub mod Ranking
 pub mod Samples
 pub mod Special
 pub from Rattle.statistics.specs.Counting use *
+pub from Rattle.statistics.specs.Describing use *
 pub from Rattle.statistics.specs.Distributions use *
 pub from Rattle.statistics.specs.Exact use *
 pub from Rattle.statistics.specs.Intervals use *

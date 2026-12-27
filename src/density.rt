@@ -1,0 +1,64 @@
+//! A smooth curve through a sample, made of one small normal curve for
+//! each value.
+
+use crate::describe::moments;
+use crate::distribution::Shape;
+use crate::number::{exp, float, ln, minus, over, plus, times};
+use crate::{all_finite, Error};
+
+ghost { from std.Path use ◌≡◌ };
+
+/// The density that a sample seems to come from.
+#[derive(Debug, Drop)]
+pub struct Smooth {
+    values: Vec<f64>,
+    width: f64,
+}
+
+impl Smooth {
+    /// Choose the width by Scott's rule, which suits one hump. For several
+    /// humps a smaller width shows more.
+    pub fn new(values: &[f64]) -> Result<Self, Error>
+        ensures { result ≡ specs.smooth values.now }
+    {
+        let Some(deviation) = moments(values)?.std_dev(1)? else { return Err(Error::Undefined); };
+        Self::with_width(values, times(deviation, exp(times(-0.2, ln(float(values.len()))))))
+    }
+
+    /// The width is the standard deviation of each small curve.
+    pub fn with_width(values: &[f64], width: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.smooth_with values.now width }
+    {
+        if !all_finite(values) { return Err(Error::NonFinite); }
+        if values.is_empty() || !(width > 0.0 && width < f64::INFINITY) { return Err(Error::Undefined); }
+        Ok(Self { values: values.to_vec(), width })
+    }
+
+    /// The width of each small curve.
+    pub fn width(&self) -> f64
+        ensures { result ≡ self.now.width }
+    {
+        self.width
+    }
+
+    /// The density at a place.
+    pub fn density(&self, place: f64) -> f64
+        ensures { result ≡ specs.smooth_density self.now place }
+    {
+        let mut sum = 0.0f64;
+        for value in &self.values {
+            let away = over(minus(place, *value), self.width);
+            sum = plus(sum, exp(times(-0.5, times(away, away))));
+        }
+        over(times(over(sum, float(self.values.len())), 0.3989422804014327), self.width)
+    }
+
+    /// The probability of a value of at most this one.
+    pub fn below(&self, place: f64) -> f64
+        ensures { result ≡ specs.smooth_below self.now place }
+    {
+        let mut sum = 0.0f64;
+        for value in &self.values { sum = plus(sum, Shape::Normal.tails(over(minus(place, *value), self.width)).0); }
+        over(sum, float(self.values.len()))
+    }
+}

@@ -1,0 +1,207 @@
+-- The shape of a sample, and a smooth curve through it.
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌/◌
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Sequences.Slice use between
+from Rattle.statistics.specs.Distributions use tails
+from Rattle.statistics.specs.Hypotheses use Tested, chi_squared_test, with_result
+from Rattle.statistics.specs.Numbers use exp_of, floor_of, gap_of, ln_of, product_of, ratio_of, sum_of, whole
+from Rattle.statistics.specs.Samples use Sample, all_finite, empty, mean, pushed, quantile, std_dev
+from Rattle.statistics.types use Error, Moments, Quantiles, density-Smooth, distribution-Shape
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, length
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use le, lt
+from RattleIeee.Float use Float, binary64, inf
+from native.Bool use eqb, ltb
+from native.List use get_or, replicate, set
+from std.Bool use cond, false, not, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌
+
+abbrev n0 : Float
+n0 = whole 0
+
+abbrev n1 : Float
+n1 = (of_bits binary64 4607182418800017408)
+
+unfoldable pub collected : List Float → Moments → Result Moments Error
+collected [] sample = Ok sample
+collected (value ∷ rest) sample = elim (pushed sample value) [
+    Err e ↦ Err e
+  | Ok next ↦ collected rest next
+  ]
+
+unfoldable pub powers : Float → Float → List Float → Float → Float → Float × Float
+powers middle deviation [] third fourth = (third, fourth)
+powers middle deviation (value ∷ rest) third fourth =
+  let place = ratio_of (gap_of value middle) deviation in
+  let square = product_of place place in
+  powers middle deviation rest (sum_of third (product_of square place)) (sum_of fourth (product_of square square))
+
+-- Go on with a value that is there, or stay with none.
+abbrev pub and_then : {A B : Type 0} → Result (Option A) Error → (A → Result (Option B) Error) → Result (Option B) Error
+and_then (Err e) next = Err e
+and_then (Ok None) next = Ok None
+and_then (Ok (Some value)) next = next value
+
+unfoldable pub shape : List Float → Result (Option (Float × Float)) Error
+shape values =
+  with_result (collected values empty) (λ sample.
+    and_then (mean sample) (λ middle. and_then (std_dev sample 0) (λ deviation.
+      let sums = powers middle deviation values n0 n0 in
+      let n = whole (length values) in
+      cond (lt n0 deviation) (Ok (Some (ratio_of sums.0 n, gap_of (ratio_of sums.1 n) (of_bits binary64 4613937818241073152)))) (Ok None))))
+
+abbrev pub skewness : List Float → Result (Option Float) Error
+skewness values = and_then (shape values) (λ found. Ok (Some found.0))
+
+abbrev pub kurtosis : List Float → Result (Option Float) Error
+kurtosis values = and_then (shape values) (λ found. Ok (Some found.1))
+
+abbrev pub normality_test : List Float → Tested
+normality_test values = elim (shape values) [
+    Err e ↦ Err e
+  | Ok None ↦ Err Error.Undefined
+  | Ok (Some found) ↦
+      let sum = sum_of (product_of found.0 found.0) (product_of (of_bits binary64 4598175219545276416) (product_of found.1 found.1)) in
+      chi_squared_test (product_of (ratio_of (whole (length values)) (of_bits binary64 4618441417868443648)) sum) (of_bits binary64 4611686018427387904)
+  ]
+
+unfoldable pub cut_of : Float → ℕ → ℕ
+cut_of part n = floor_of (product_of part (whole n))
+
+unfoldable pub middle_mean : List Float → Float → Result (Option Float) Error
+middle_mean sorted part =
+  let n = length sorted in
+  let cut = cut_of part n in
+  cond (ltb (n / 2) cut) (Ok None)
+    (with_result (collected (between sorted cut (n - cut)) empty) mean)
+
+-- The sample is sorted first.
+abbrev pub Trimmed : List Float → Float → Result (Option Float) Error → Type 0
+Trimmed values part out =
+  cond (le n0 part && lt part (of_bits binary64 4602678819172646912))
+    ((sample : Result Quantiles Error) × Sample values sample × elim sample [
+        Err e ↦ out ≡ Err e
+      | Ok it ↦ out ≡ middle_mean it.sorted part
+      ])
+    (out ≡ Err Error.InvalidProbability)
+
+unfoldable pub distances : Float → List Float → List Float
+distances from [] = []
+distances from (value ∷ rest) = abs (gap_of value from) ∷ distances from rest
+
+abbrev pub MedianDeviation : List Float → Result (Option Float) Error → Type 0
+MedianDeviation values out =
+  (sample : Result Quantiles Error) × Sample values sample × elim sample [
+      Err e ↦ out ≡ Err e
+    | Ok it ↦ elim (quantile it.sorted 1 2) [
+          Err e ↦ out ≡ Err e
+        | Ok None ↦ out ≡ Ok None
+        | Ok (Some middle) ↦
+            (others : Result Quantiles Error) × Sample (distances middle values) others × elim others [
+                Err e ↦ out ≡ Err e
+              | Ok away ↦ out ≡ quantile away.sorted 1 2
+              ]
+        ]
+    ]
+
+unfoldable pub weigh : List Float → List Float → Float → Float → Option (Float × Float)
+weigh [] weights total sum = Some (total, sum)
+weigh (value ∷ more) [] total sum = Some (total, sum)
+weigh (value ∷ more) (weight ∷ others) total sum =
+  cond (le n0 weight) (weigh more others (sum_of total weight) (sum_of sum (product_of weight value))) None
+
+abbrev pub weighted_mean : List Float → List Float → Result Float Error
+weighted_mean values weights =
+  cond (eqb (length values) (length weights))
+    (cond (all_finite values && all_finite weights)
+      (elim (weigh values weights n0 n0) [
+          None ↦ Err Error.InvalidParameter
+        | Some sums ↦ cond (lt n0 sums.0) (Ok (ratio_of sums.1 sums.0)) (Err Error.Undefined)
+        ])
+      (Err Error.NonFinite))
+    (Err Error.LengthMismatch)
+
+unfoldable pub logs : List Float → List Float → Option (List Float)
+logs [] done = Some done
+logs (value ∷ rest) done = cond (lt n0 value) (logs rest (done ++ [ ln_of value ])) None
+
+unfoldable pub turned : List Float → List Float → Option (List Float)
+turned [] done = Some done
+turned (value ∷ rest) done = cond (lt n0 value) (turned rest (done ++ [ ratio_of n1 value ])) None
+
+abbrev through : Option (List Float) → (Float → Float) → Result (Option Float) Error
+through None back = Err Error.InvalidParameter
+through (Some values) back = with_result (collected values empty) (λ sample. and_then (mean sample) (λ middle. Ok (Some (back middle))))
+
+abbrev pub geometric_mean : List Float → Result (Option Float) Error
+geometric_mean values = through (logs values []) exp_of
+
+abbrev pub harmonic_mean : List Float → Result (Option Float) Error
+harmonic_mean values = through (turned values []) (ratio_of n1)
+
+abbrev bin_of : Float → Float → Float → ℕ → ℕ
+bin_of value low width bins =
+  let place = floor_of (product_of (ratio_of (gap_of value low) width) (whole bins)) in
+  cond (ltb place bins) place (bins - 1)
+
+unfoldable pub one_more : List ℕ → ℕ → List ℕ
+one_more counts at = set counts at (min (get_or counts at 0 + 1) 18446744073709551615)
+
+unfoldable pub binned : Float → Float → ℕ → List Float → List ℕ → List ℕ
+binned low high bins [] counts = counts
+binned low high bins (value ∷ rest) counts =
+  binned low high bins rest
+    (cond (le low value && le value high) (one_more counts (bin_of value low (gap_of high low) bins)) counts)
+
+abbrev pub histogram : List Float → Float → Float → ℕ → Result (List ℕ) Error
+histogram values low high bins =
+  let width = gap_of high low in
+  cond (eqb bins 0 || not (lt n0 width && lt width (inf false))) (Err Error.InvalidParameter)
+    (Ok (binned low high bins values (replicate bins 0)))
+
+unfoldable pub count_up_to : Float → List Float → Float → Float
+count_up_to place [] count = count
+count_up_to place (value ∷ rest) count = count_up_to place rest (cond (le value place) (sum_of count n1) count)
+
+abbrev pub part_up_to : List Float → Float → Option Float
+part_up_to values place =
+  cond (eqb (length values) 0) None (Some (ratio_of (count_up_to place values n0) (whole (length values))))
+
+-- ---- One small normal curve for each value
+
+abbrev Smooth : Type 0
+Smooth = density-Smooth
+
+abbrev pub smooth_with : List Float → Float → Result Smooth Error
+smooth_with values width =
+  cond (all_finite values)
+    (cond (eqb (length values) 0 || not (lt n0 width && lt width (inf false))) (Err Error.Undefined)
+      (Ok (record { values = values; width = width; })))
+    (Err Error.NonFinite)
+
+abbrev pub smooth : List Float → Result Smooth Error
+smooth values = elim (with_result (collected values empty) (λ sample. std_dev sample 1)) [
+    Err e ↦ Err e
+  | Ok None ↦ Err Error.Undefined
+  | Ok (Some deviation) ↦
+      smooth_with values (product_of deviation (exp_of (product_of (of_bits binary64 13819745816549104026) (ln_of (whole (length values))))))
+  ]
+
+unfoldable pub bumps : Float → Float → List Float → Float → Float
+bumps width place [] sum = sum
+bumps width place (value ∷ rest) sum =
+  let away = ratio_of (gap_of place value) width in
+  bumps width place rest (sum_of sum (exp_of (product_of (of_bits binary64 13826050856027422720) (product_of away away))))
+
+abbrev pub smooth_density : Smooth → Float → Float
+smooth_density it place =
+  ratio_of (product_of (ratio_of (bumps it.width place it.values n0) (whole (length it.values))) (of_bits binary64 4600858325139338833)) it.width
+
+unfoldable pub steps : Float → Float → List Float → Float → Float
+steps width place [] sum = sum
+steps width place (value ∷ rest) sum =
+  steps width place rest (sum_of sum (tails distribution-Shape.Normal (ratio_of (gap_of place value) width)).0)
+
+abbrev pub smooth_below : Smooth → Float → Float
+smooth_below it place = ratio_of (steps it.width place it.values n0) (whole (length it.values))

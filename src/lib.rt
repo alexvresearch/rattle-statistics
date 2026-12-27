@@ -3,6 +3,8 @@
 #![total]
 
 mod counts;
+mod density;
+pub mod describe;
 mod distribution;
 pub mod exact;
 pub mod hypothesis;
@@ -16,6 +18,7 @@ use std::num::MaybeNan;
 use std::num::casts::FloatCast;
 
 pub use counts::Counts;
+pub use density::Smooth;
 pub use distribution::Distribution;
 pub use hypothesis::Outcome;
 pub use random::Random;

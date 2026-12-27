@@ -1,0 +1,66 @@
+//! Shapes, middles, bins and the smooth curve against answers worked out by hand.
+
+use statistics::describe::*;
+use statistics::hypothesis::correlation_test;
+use statistics::{Alternative, Distribution, Error, PairedMoments, Random, Smooth};
+
+fn near(name: &str, value: f64, exact: f64) {
+    if !((value - exact).abs() <= 1e-13 * exact.abs().max(1.0)) { println!("{name}: {value:e}, not {exact:e}"); panic!(); }
+}
+
+fn main() {
+    // Mean 5, variance 4: the third powers add to 42 and the fourth to 356.
+    let values = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0];
+    near("skewness", skewness(&values).unwrap().unwrap(), 42.0 / 8.0 / 8.0);
+    near("kurtosis", kurtosis(&values).unwrap().unwrap(), 356.0 / 8.0 / 16.0 - 3.0);
+    let shape = normality_test(&values).unwrap();
+    near("Jarque-Bera", shape.statistic, 8.0 / 6.0 * (0.65625 * 0.65625 + 0.21875 * 0.21875 / 4.0));
+    near("its probability", shape.p, (-0.5 * shape.statistic).exp());
+    assert_eq!(skewness(&[3.0, 3.0]), Ok(None));
+    assert_eq!(kurtosis(&[]), Ok(None));
+    assert_eq!(skewness(&[1.0, f64::NAN]), Err(Error::NonFinite));
+
+    near("trimmed mean", trimmed_mean(&[100.0, 1.0, 3.0, 2.0, 4.0, -50.0, 5.0, 6.0, 7.0, 8.0], 0.1).unwrap().unwrap(), 4.5);
+    near("nothing trimmed", trimmed_mean(&values, 0.12).unwrap().unwrap(), 5.0);
+    near("all but one trimmed", trimmed_mean(&[1.0, 9.0, 2.0], 0.4).unwrap().unwrap(), 2.0);
+    assert_eq!(trimmed_mean(&[], 0.1), Ok(None));
+    assert_eq!(trimmed_mean(&values, 0.5), Err(Error::InvalidProbability));
+    near("median deviation", median_deviation(&[1.0, 1.0, 2.0, 2.0, 4.0, 6.0, 9.0]).unwrap().unwrap(), 1.0);
+    near("weighted mean", weighted_mean(&[1.0, 2.0, 6.0], &[1.0, 0.0, 3.0]).unwrap(), 4.75);
+    assert_eq!(weighted_mean(&[1.0], &[-1.0]), Err(Error::InvalidParameter));
+    assert_eq!(weighted_mean(&[1.0], &[0.0]), Err(Error::Undefined));
+    assert_eq!(weighted_mean(&[1.0], &[]), Err(Error::LengthMismatch));
+    near("geometric mean", geometric_mean(&[2.0, 8.0, 4.0]).unwrap().unwrap(), 4.0);
+    near("harmonic mean", harmonic_mean(&[40.0, 60.0]).unwrap().unwrap(), 48.0);
+    assert_eq!(geometric_mean(&[2.0, 0.0]), Err(Error::InvalidParameter));
+
+    assert_eq!(histogram(&[0.0, 0.1, 0.25, 0.5, 0.99, 1.0, 1.1, -0.1, f64::NAN], 0.0, 1.0, 4), Ok(vec![2, 1, 1, 2]));
+    assert_eq!(histogram(&[1.0], 1.0, 1.0, 4), Err(Error::InvalidParameter));
+    assert_eq!(histogram(&[1.0], 0.0, 1.0, 0), Err(Error::InvalidParameter));
+    assert_eq!(part_up_to(&values, 4.0), Some(0.5));
+    assert_eq!(part_up_to(&[], 4.0), None);
+    println!("ok shapes, middles and bins");
+
+    let smooth = Smooth::with_width(&[0.0, 2.0], 0.5).unwrap();
+    let small = Distribution::normal(0.0, 0.5).unwrap();
+    near("density", smooth.density(0.3), 0.5 * (small.density(0.3) + small.density(-1.7)));
+    near("below", smooth.below(0.3), 0.5 * (small.below(0.3) + small.below(-1.7)));
+    // The deviation is 1 and there are 32 values: the width is 32^(-1/5).
+    let mut spread = vec![0.0; 32];
+    let step = (31.0f64 / 32.0).sqrt();
+    for (i, value) in spread.iter_mut().enumerate() { *value = if i % 2 == 0 { step } else { -step }; }
+    near("width", Smooth::new(&spread).unwrap().width(), 0.5);
+    let mut random = Random::new(5);
+    let law = Distribution::gamma(3.0, 1.0).unwrap();
+    let smooth = Smooth::new(&law.sample(20000, &mut random)).unwrap();
+    for place in [1.0, 2.0, 3.0, 5.0, 8.0] {
+        assert!((smooth.density(place) - law.density(place)).abs() < 0.015);
+        assert!((smooth.below(place) - law.below(place)).abs() < 0.015);
+    }
+    assert!(Smooth::new(&[1.0]).is_err() && Smooth::new(&[1.0, 1.0]).is_err() && Smooth::with_width(&[], 1.0).is_err());
+    let mut pairs = PairedMoments::new();
+    for (x, y) in [(1.0, 2.0), (2.0, 1.0), (3.0, 4.0), (4.0, 3.0), (5.0, 7.0)] { pairs = pairs.push(x, y).unwrap(); }
+    let test = correlation_test(&pairs, Alternative::TwoSided).unwrap();
+    near("correlation", test.statistic * test.statistic, 12.0 * 12.0 / (10.0 * 21.2));
+    println!("ok the smooth curve");
+}

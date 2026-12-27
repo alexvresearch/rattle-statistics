@@ -1,0 +1,204 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Describing {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+use Rattle.statistics.specs as specs
+from Rattle.statistics.specs.Describing use binned, bumps, collected, count_up_to, cut_of, distances, logs, middle_mean, one_more, powers, shape, steps, turned, weigh
+from Rattle.core.specs.Lemmas.Auto use auto
+from RattleGenerated.Prelude use length
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleIeee.Float use Float
+from std.List use append-nil, append_assoc
+from Rattle.statistics.crate.proofs.Orders use read
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+pub describe-moments-returns-in_err-sample : needs.describe-moments-returns-in_err-sample-goal
+unfolding collected
+describe-moments-returns-in_err-sample known =
+  grind auto
+
+pub describe-moments-loop-value-preserved : needs.describe-moments-loop-value-preserved-goal
+unfolding collected
+describe-moments-loop-value-preserved known =
+  grind auto
+
+pub describe-moments-returns : needs.describe-moments-returns-goal
+unfolding collected
+describe-moments-returns known =
+  grind auto
+
+pub describe-powers-loop-value-preserved : needs.describe-powers-loop-value-preserved-goal
+unfolding powers
+describe-powers-loop-value-preserved known =
+  grind auto
+
+pub describe-powers-returns : needs.describe-powers-returns-goal
+unfolding powers
+describe-powers-returns known =
+  grind auto
+
+pub describe-shape-returns-in_err-sample : needs.describe-shape-returns-in_err-sample-goal
+unfolding shape
+describe-shape-returns-in_err-sample known =
+  grind auto
+
+pub describe-shape-returns-in_err-mean : needs.describe-shape-returns-in_err-mean-goal
+unfolding shape
+describe-shape-returns-in_err-mean known =
+  grind auto
+
+pub describe-shape-returns-else-mean : needs.describe-shape-returns-else-mean-goal
+unfolding shape
+describe-shape-returns-else-mean known =
+  grind auto
+
+pub describe-shape-returns-in_err-std_dev : needs.describe-shape-returns-in_err-std_dev-goal
+unfolding shape
+describe-shape-returns-in_err-std_dev known =
+  grind auto
+
+pub describe-shape-returns-then-not-deviation-gt0 : needs.describe-shape-returns-then-not-deviation-gt0-goal
+unfolding shape
+describe-shape-returns-then-not-deviation-gt0 known =
+  grind auto
+
+pub describe-shape-returns : needs.describe-shape-returns-goal
+unfolding shape
+describe-shape-returns known =
+  grind auto
+
+pub describe-distances-loop-value-preserved : needs.describe-distances-loop-value-preserved-goal
+unfolding distances
+describe-distances-loop-value-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub describe-distances-returns : needs.describe-distances-returns-goal
+unfolding distances
+describe-distances-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub describe-weigh-returns-then-not-weight-ge0 : needs.describe-weigh-returns-then-not-weight-ge0-goal
+unfolding weigh
+describe-weigh-returns-then-not-weight-ge0 known =
+  grind auto
+
+pub describe-weigh-loop-value-preserved : needs.describe-weigh-loop-value-preserved-goal
+unfolding weigh
+describe-weigh-loop-value-preserved known =
+  grind auto
+
+pub describe-weigh-returns : needs.describe-weigh-returns-goal
+unfolding weigh
+describe-weigh-returns known =
+  grind auto
+
+pub describe-logs-returns-then-not-value-gt0 : needs.describe-logs-returns-then-not-value-gt0-goal
+unfolding logs
+describe-logs-returns-then-not-value-gt0 known =
+  grind auto
+
+pub describe-logs-loop-value-preserved : needs.describe-logs-loop-value-preserved-goal
+unfolding logs
+describe-logs-loop-value-preserved known =
+  grind auto
+
+pub describe-logs-returns : needs.describe-logs-returns-goal
+unfolding logs
+describe-logs-returns known =
+  grind auto
+
+pub describe-turned-returns-then-not-value-gt0 : needs.describe-turned-returns-then-not-value-gt0-goal
+unfolding turned
+describe-turned-returns-then-not-value-gt0 known =
+  grind auto
+
+pub describe-turned-loop-value-preserved : needs.describe-turned-loop-value-preserved-goal
+unfolding turned
+describe-turned-loop-value-preserved known =
+  grind auto
+
+pub describe-turned-returns : needs.describe-turned-returns-goal
+unfolding turned
+describe-turned-returns known =
+  grind auto
+
+pub describe-histogram-loop-value-preserved : needs.describe-histogram-loop-value-preserved-goal
+unfolding binned
+describe-histogram-loop-value-preserved known =
+  grind auto
+
+pub describe-histogram-returns-2 : needs.describe-histogram-returns-2-goal
+unfolding binned
+describe-histogram-returns-2 known =
+  grind auto
+
+pub describe-part_up_to-loop-value-preserved : needs.describe-part_up_to-loop-value-preserved-goal
+unfolding count_up_to
+describe-part_up_to-loop-value-preserved known =
+  grind auto
+
+pub describe-part_up_to-returns : needs.describe-part_up_to-returns-goal
+unfolding count_up_to
+describe-part_up_to-returns known =
+  grind auto
+
+pub density-impl-Smooth-density-loop-value-preserved : needs.density-impl-Smooth-density-loop-value-preserved-goal
+unfolding bumps
+density-impl-Smooth-density-loop-value-preserved known =
+  grind auto
+
+pub density-impl-Smooth-density-returns : needs.density-impl-Smooth-density-returns-goal
+unfolding bumps
+density-impl-Smooth-density-returns known =
+  grind auto
+
+pub density-impl-Smooth-below-loop-value-preserved : needs.density-impl-Smooth-below-loop-value-preserved-goal
+unfolding steps
+density-impl-Smooth-below-loop-value-preserved known =
+  grind auto
+
+pub density-impl-Smooth-below-returns : needs.density-impl-Smooth-below-returns-goal
+unfolding steps
+density-impl-Smooth-below-returns known =
+  grind auto
+
+cuts : (part : Float) (n cut count : ℕ) (float times : Float) → cut ≡ count → count ≡ specs.floor_of times
+  → times ≡ specs.product_of part float → float ≡ specs.whole n → cut ≡ cut_of part n
+unfolding cut_of
+cuts part n cut count float times a b c d = a ∙ b ∙ ap specs.floor_of (c ∙ ap (specs.product_of part) d)
+
+pub describe-middle_mean-returns-then-cut-n : needs.describe-middle_mean-returns-then-cut-n-goal
+unfolding middle_mean
+describe-middle_mean-returns-then-cut-n known =
+  let n = known.len-n.ensures.value in
+  let cut = cuts known.args.part (length known.args.sorted.now) known.cut.result known.floor_wide.result known.float.result known.times.result
+    known.cut.is known.floor_wide.ensures.value known.times.ensures.value (known.float.ensures.value ∙ ap specs.whole n) in
+  let many = known.if-cut-n.is in
+  grind only (n, cut, many)
+
+pub describe-middle_mean-returns-in_err-moments : needs.describe-middle_mean-returns-in_err-moments-goal
+unfolding middle_mean
+describe-middle_mean-returns-in_err-moments known =
+  let n = known.len-n.ensures.value in
+  let cut = cuts known.args.part (length known.args.sorted.now) known.cut.result known.floor_wide.result known.float.result known.times.result
+    known.cut.is known.floor_wide.ensures.value known.times.ensures.value (known.float.ensures.value ∙ ap specs.whole n) in
+  let few = known.if-cut-n.is in
+  let slice = known.index.ensures.value in
+  let sample = known.moments.ensures.value in
+  grind only (n, cut, few, slice, sample, known.in_err-moments.is)
+
+pub describe-middle_mean-returns : needs.describe-middle_mean-returns-goal
+unfolding middle_mean
+describe-middle_mean-returns known =
+  let n = known.len-n.ensures.value in
+  let cut = cuts known.args.part (length known.args.sorted.now) known.cut.result known.floor_wide.result known.float.result known.times.result
+    known.cut.is known.floor_wide.ensures.value known.times.ensures.value (known.float.ensures.value ∙ ap specs.whole n) in
+  let few = known.if-cut-n.is in
+  let slice = known.index.ensures.value in
+  let sample = known.moments.ensures.value in
+  grind only (n, cut, few, slice, sample, known.in_ok-moments.is, known.mean.ensures.value)
+
+pub describe-add_one-returns : needs.describe-add_one-returns-goal
+unfolding one_more
+describe-add_one-returns known =
+  let same = read known.args.counts.old known.args.at known.element-counts.value 0 known.element-counts.is in
+  grind (auto, same)

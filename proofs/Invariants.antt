@@ -11,6 +11,7 @@ from Rattle.statistics.specs use cutoff as search, below_cutoff, fair_steps, inv
 from RattleIeee.Float use Float, canonicalize
 from Rattle.statistics.crate.given use left_weights-given
 from Rattle.statistics.specs use remaining, left_weights as weights
+from native.List use replicate
 from std.List use [], ◌++◌
 
 abbrev pub all_finite : all_finite-given {𝓁, _}
@@ -304,4 +305,65 @@ intervals-bootstrap = record {
   loop-left-measure = λ now. now.left;
   loop-left = λ now. specs.drawn_means now.values.now now.left now.means now.random.old
     ≡ specs.drawn_means now.values.now now.count [] now.args.random.old;
+}
+
+-- ---- The shape of a sample
+
+abbrev pub describe-moments : goal.describe-moments-given {0}
+describe-moments = record {
+  loop-value = λ now. specs.collected now.value-iterator now.sample ≡ specs.collected now.values.now specs.empty;
+}
+
+abbrev pub describe-powers : goal.describe-powers-given {0}
+describe-powers = record {
+  loop-value = λ now. specs.powers now.mean now.deviation now.value-iterator now.third now.fourth
+    ≡ specs.powers now.mean now.deviation now.values.now zero zero;
+}
+
+abbrev pub describe-distances : goal.describe-distances-given {0}
+describe-distances = record {
+  loop-value = λ now. now.output ++ specs.distances now.from now.value-iterator ≡ specs.distances now.from now.values.now;
+}
+
+abbrev pub describe-weigh : goal.describe-weigh-given {0}
+describe-weigh = record {
+  loop-value-measure = λ now. length now.values;
+  loop-value = λ now. specs.weigh now.values.now now.weights.now now.total now.sum
+    ≡ specs.weigh now.args.values.now now.args.weights.now zero zero;
+}
+
+abbrev pub describe-logs : goal.describe-logs-given {0}
+describe-logs = record {
+  loop-value = λ now. specs.logs now.value-iterator now.output ≡ specs.logs now.values.now [];
+}
+
+abbrev pub describe-turned : goal.describe-turned-given {0}
+describe-turned = record {
+  loop-value = λ now. specs.turned now.value-iterator now.output ≡ specs.turned now.values.now [];
+}
+
+abbrev pub describe-histogram : goal.describe-histogram-given {0}
+describe-histogram = record {
+  loop-value = λ now. record {
+    size : length now.counts ≡ now.bins;
+    same : specs.binned now.low now.high now.bins now.value-iterator now.counts
+      ≡ specs.binned now.low now.high now.bins now.values.now (replicate now.bins 0);
+  };
+}
+
+abbrev pub describe-part_up_to : goal.describe-part_up_to-given {0}
+describe-part_up_to = record {
+  loop-value = λ now. specs.count_up_to now.place now.value-iterator now.count ≡ specs.count_up_to now.place now.values.now zero;
+}
+
+abbrev pub density-impl-Smooth-density : goal.density-impl-Smooth-density-given {0}
+density-impl-Smooth-density = record {
+  loop-value = λ now. specs.bumps now.self.now.width now.place now.value-iterator now.sum
+    ≡ specs.bumps now.self.now.width now.place now.self.now.values zero;
+}
+
+abbrev pub density-impl-Smooth-below : goal.density-impl-Smooth-below-given {0}
+density-impl-Smooth-below = record {
+  loop-value = λ now. specs.steps now.self.now.width now.place now.value-iterator now.sum
+    ≡ specs.steps now.self.now.width now.place now.self.now.values zero;
 }
