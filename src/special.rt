@@ -169,7 +169,7 @@ pub(crate) fn gamma_parts(a: f64, x: f64) -> (f64, f64)
 
 /// Not more than one, whatever the rounding did.
 #[inline(always)]
-fn share(value: f64) -> f64
+pub(crate) fn share(value: f64) -> f64
     ensures { result ≡ specs.share value }
 {
     if value > 1.0 { 1.0 } else { value }

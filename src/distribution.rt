@@ -435,7 +435,7 @@ impl Shape {
     }
 
     /// The part below a place and the part above.
-    fn tails(self, z: f64) -> (f64, f64)
+    pub(crate) fn tails(self, z: f64) -> (f64, f64)
         ensures { result ≡ specs.tails self z }
     {
         match self {

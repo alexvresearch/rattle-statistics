@@ -1,0 +1,305 @@
+//! Tests of hypotheses. Each gives its statistic, its degrees of freedom and
+//! the probability of a result at least this far out if nothing is going on.
+
+use crate::distribution::Shape;
+use crate::number::{float, minus, over, plus, root, times};
+use crate::special::share;
+use crate::{Alternative, Error, Moments, PairedMoments};
+
+ghost { from native.List use length };
+ghost { from std.List use [] };
+ghost { from std.Path use ◌≡◌ };
+
+/// What a test found.
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
+pub struct Outcome {
+    /// How far out the data are.
+    pub statistic: f64,
+    /// The degrees of freedom, or infinity for a statistic that is taken as normal.
+    pub freedom: f64,
+    /// For an F test the degrees of freedom of the lower part, else infinity.
+    pub error_freedom: f64,
+    /// The probability of a statistic at least this far out by chance.
+    pub p: f64,
+}
+
+/// An outcome, unless there is no telling.
+#[inline(always)]
+pub(crate) fn told(statistic: f64, freedom: f64, error_freedom: f64, p: f64) -> Result<Outcome, Error>
+    ensures { result ≡ specs.told statistic freedom error_freedom p }
+{
+    if statistic.is_nan() || p.is_nan() { return Err(Error::Undefined); }
+    Ok(Outcome { statistic, freedom, error_freedom, p })
+}
+
+/// The probability of a statistic at least this far out.
+pub(crate) fn judge(shape: Shape, statistic: f64, alternative: Alternative) -> f64
+    ensures { result ≡ specs.judge shape statistic alternative }
+{
+    let (below, above) = shape.tails(statistic);
+    match alternative {
+        Alternative::Greater => above,
+        Alternative::Less => below,
+        Alternative::TwoSided => share(times(2.0, if below < above { below } else { above })),
+    }
+}
+
+/// The count, the mean and the variance with `n - 1`, of two values or more.
+fn sizes(sample: &Moments) -> Result<(f64, f64, f64), Error>
+    ensures { result ≡ specs.sizes sample.now }
+{
+    let Some(mean) = sample.mean()? else { return Err(Error::Undefined); };
+    let Some(variance) = sample.variance(1)? else { return Err(Error::Undefined); };
+    Ok((float(sample.count()), mean, variance))
+}
+
+/// Student's t from a difference, its standard error and its freedom.
+fn student(difference: f64, error: f64, freedom: f64, alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.student_test difference error freedom alternative }
+{
+    let t = over(difference, error);
+    if t.is_nan() || !(freedom > 0.0) { return Err(Error::Undefined); }
+    told(t, freedom, f64::INFINITY, judge(Shape::Student(freedom), t, alternative))
+}
+
+/// Whether the mean differs from a given one. For paired samples, collect
+/// the differences and compare them with zero.
+pub fn t_test(sample: &Moments, mean: f64, alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.t_test sample.now mean alternative }
+{
+    let (n, own, variance) = sizes(sample)?;
+    student(minus(own, mean), root(over(variance, n)), minus(n, 1.0), alternative)
+}
+
+/// Whether two means differ, for samples of about the same variance.
+pub fn pooled_t_test(a: &Moments, b: &Moments, alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.pooled_t_test a.now b.now alternative }
+{
+    let (n, one, first) = sizes(a)?;
+    let (m, other, second) = sizes(b)?;
+    let freedom = minus(plus(n, m), 2.0);
+    let shared = over(plus(times(minus(n, 1.0), first), times(minus(m, 1.0), second)), freedom);
+    let error = root(times(shared, plus(over(1.0, n), over(1.0, m))));
+    student(minus(one, other), error, freedom, alternative)
+}
+
+/// Whether two means differ, for samples of any variances. This is Welch's
+/// test, the one to use when in doubt.
+pub fn welch_t_test(a: &Moments, b: &Moments, alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.welch_t_test a.now b.now alternative }
+{
+    let (n, one, first) = sizes(a)?;
+    let (m, other, second) = sizes(b)?;
+    let x = over(first, n);
+    let y = over(second, m);
+    let both = plus(x, y);
+    let p = over(x, both);
+    let q = over(y, both);
+    let freedom = over(1.0, plus(over(times(p, p), minus(n, 1.0)), over(times(q, q), minus(m, 1.0))));
+    student(minus(one, other), root(both), freedom, alternative)
+}
+
+/// Whether the first variance differs from the second. Both samples should
+/// be close to normal.
+pub fn variance_test(a: &Moments, b: &Moments, alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.variance_test a.now b.now alternative }
+{
+    let (n, _, first) = sizes(a)?;
+    let (m, _, second) = sizes(b)?;
+    let f = over(first, second);
+    let above = minus(n, 1.0);
+    let below = minus(m, 1.0);
+    told(f, above, below, judge(Shape::Fisher(above, below), f, alternative))
+}
+
+/// Whether two quantities rise and fall together, by Pearson's correlation.
+/// The statistic is the correlation itself.
+pub fn correlation_test(pairs: &PairedMoments, alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.correlation_test pairs.now alternative }
+{
+    let Some(r) = pairs.correlation()? else { return Err(Error::Undefined); };
+    correlated(r, float(pairs.count()), alternative)
+}
+
+/// A correlation of so many pairs, judged by Student's distribution.
+pub(crate) fn correlated(r: f64, n: f64, alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.correlated r n alternative }
+{
+    let freedom = minus(n, 2.0);
+    if !(freedom > 0.0) { return Err(Error::Undefined); }
+    let t = times(r, root(over(freedom, times(minus(1.0, r), plus(1.0, r)))));
+    told(r, freedom, f64::INFINITY, judge(Shape::Student(freedom), t, alternative))
+}
+
+/// The count and the total of all groups.
+fn overall(groups: &[Moments]) -> Result<(f64, f64), Error>
+    ensures { result ≡ specs.overall groups.now (specs.whole 0) (specs.whole 0) }
+{
+    let mut count = 0.0f64;
+    let mut total = 0.0f64;
+    for group in groups {
+        let Some(mean) = group.mean()? else { return Err(Error::Undefined); };
+        let n = float(group.count());
+        count = plus(count, n);
+        total = plus(total, times(n, mean));
+    }
+    Ok((count, total))
+}
+
+/// The squares between the groups and those within them.
+fn squares(groups: &[Moments], center: f64) -> Result<(f64, f64), Error>
+    ensures { result ≡ specs.group_squares center groups.now (specs.whole 0) (specs.whole 0) }
+{
+    let mut between = 0.0f64;
+    let mut within = 0.0f64;
+    for group in groups {
+        let Some(mean) = group.mean()? else { return Err(Error::Undefined); };
+        let Some(variance) = group.variance(0)? else { return Err(Error::Undefined); };
+        let n = float(group.count());
+        let gap = minus(mean, center);
+        between = plus(between, times(times(gap, gap), n));
+        within = plus(within, times(variance, n));
+    }
+    Ok((between, within))
+}
+
+/// Whether the means of several groups differ: a one-way analysis of variance.
+pub fn anova(groups: &[Moments]) -> Result<Outcome, Error>
+    ensures { result ≡ specs.anova groups.now }
+{
+    let (count, total) = overall(groups)?;
+    let (between, within) = squares(groups, over(total, count))?;
+    let above = minus(float(groups.len()), 1.0);
+    let below = minus(count, float(groups.len()));
+    if !(above > 0.0 && below > 0.0) { return Err(Error::Undefined); }
+    let f = over(over(between, above), over(within, below));
+    if f.is_nan() { return Err(Error::Undefined); }
+    told(f, above, below, Shape::Fisher(above, below).tails(f).1)
+}
+
+/// The squares of what was seen less what was expected, each over the latter.
+fn misfit(observed: &[usize], expected: &[f64]) -> f64
+    ensures { result ≡ specs.misfit observed.now expected.now (specs.whole 0) }
+{
+    let mut observed = observed;
+    let mut expected = expected;
+    let mut sum = 0.0f64;
+    while let (Some((seen, more)), Some((wanted, others))) = (observed.split_first(), expected.split_first()) {
+        let gap = minus(float(*seen), *wanted);
+        sum = plus(sum, over(times(gap, gap), *wanted));
+        observed = more;
+        expected = others;
+    }
+    sum
+}
+
+/// Whether every number is above zero.
+fn all_above_zero(values: &[f64]) -> bool
+    ensures { result ≡ specs.all_above_zero values.now }
+{
+    for value in values { if !(*value > 0.0) { return false; } }
+    true
+}
+
+/// Whether counts fit the numbers that were expected in each class. Both
+/// should have the same total. `fitted` is how many parameters came from the
+/// data, zero if none did. About five or more are wanted in each class.
+pub fn fit_test(observed: &[usize], expected: &[f64], fitted: usize) -> Result<Outcome, Error>
+    ensures { result ≡ specs.fit_test observed.now expected.now fitted }
+{
+    if observed.len() != expected.len() || !all_above_zero(expected) { return Err(Error::InvalidParameter); }
+    let freedom = minus(minus(float(observed.len()), 1.0), float(fitted));
+    chi_squared(misfit(observed, expected), freedom)
+}
+
+/// The upper tail of the chi-squared distribution.
+pub(crate) fn chi_squared(statistic: f64, freedom: f64) -> Result<Outcome, Error>
+    ensures { result ≡ specs.chi_squared_test statistic freedom }
+{
+    if !(freedom > 0.0) || statistic.is_nan() { return Err(Error::Undefined); }
+    told(statistic, freedom, f64::INFINITY, Shape::Gamma(times(0.5, freedom)).tails(times(0.5, statistic)).1)
+}
+
+/// The total of counts.
+fn total(row: &[usize]) -> f64
+    ensures { result ≡ specs.count_total row.now (specs.whole 0) }
+{
+    let mut sum = 0.0f64;
+    for count in row { sum = plus(sum, float(*count)); }
+    sum
+}
+
+/// The totals with one more row on them.
+fn add_row(totals: &[f64], row: &[usize]) -> Vec<f64>
+    ensures { result ≡ specs.add_row totals.now row.now }
+{
+    let mut totals = totals;
+    let mut row = row;
+    let mut sums = Vec::with_capacity(totals.len());
+    while let (Some((sum, more)), Some((count, others))) = (totals.split_first(), row.split_first()) {
+        sums.push(plus(*sum, float(*count)));
+        totals = more;
+        row = others;
+    }
+    sums
+}
+
+/// What each column would hold of a row's total if the row did not matter.
+fn even(columns: &[f64], part: f64) -> Vec<f64>
+    ensures { result ≡ specs.even part columns.now }
+{
+    let mut shares = Vec::with_capacity(columns.len());
+    for column in columns { shares.push(times(*column, part)); }
+    shares
+}
+
+/// Counts as floats.
+fn floats(counts: &[usize]) -> Vec<f64>
+    ensures { result ≡ specs.floats counts.now }
+{
+    let mut values = Vec::with_capacity(counts.len());
+    for count in counts { values.push(float(*count)); }
+    values
+}
+
+/// The total of floats.
+pub(crate) fn sum(values: &[f64]) -> f64
+    ensures { result ≡ specs.sum_from values.now (specs.whole 0) }
+{
+    let mut sum = 0.0f64;
+    for value in values { sum = plus(sum, *value); }
+    sum
+}
+
+/// The totals of the columns, if all rows have this length.
+fn column_totals(first: &[usize], rows: &[&[usize]]) -> Option<Vec<f64>>
+    ensures { result ≡ specs.column_totals (length first.now) rows.now (specs.floats first.now) }
+{
+    let mut totals = floats(first);
+    for row in rows {
+        if row.len() != first.len() { return None; }
+        totals = add_row(&totals, row);
+    }
+    Some(totals)
+}
+
+/// How far a table is from one where the rows do not matter.
+fn table_misfit(table: &[&[usize]], columns: &[f64], all: f64) -> f64
+    ensures { result ≡ specs.table_misfit columns.now all table.now (specs.whole 0) }
+{
+    let mut sum = 0.0f64;
+    for row in table { sum = plus(sum, misfit(row, &even(columns, over(total(row), all)))); }
+    sum
+}
+
+/// Whether the rows of a table of counts differ in how they spread over the
+/// columns. All rows have the same length. About five or more are wanted in
+/// each cell.
+pub fn independence_test(table: &[&[usize]]) -> Result<Outcome, Error>
+    ensures { result ≡ specs.independence_test table.now }
+{
+    let Some((first, rows)) = table.split_first() else { return Err(Error::Undefined); };
+    let Some(columns) = column_totals(first, rows) else { return Err(Error::InvalidParameter); };
+    let statistic = table_misfit(table, &columns, sum(&columns));
+    chi_squared(statistic, times(float(rows.len()), minus(float(first.len()), 1.0)))
+}

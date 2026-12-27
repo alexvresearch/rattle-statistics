@@ -1,0 +1,204 @@
+-- Tests of hypotheses.
+from Prim.Native.Nat use ℕ
+from Rattle.statistics.specs.Distributions use tails
+from Rattle.statistics.specs.Numbers use gap_of, product_of, ratio_of, root_of, sum_of, whole
+from Rattle.statistics.specs.Samples use correlation, mean, variance
+from Rattle.statistics.specs.Special use share
+from Rattle.statistics.types use Alternative, Error, Moments, PairedMoments, distribution-Shape, hypothesis-Outcome
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, length
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64, inf, is_nan
+from RattleOwnership.References use RefValue
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+
+abbrev Shape : Type 0
+Shape = distribution-Shape
+
+abbrev pub Tested : Type 0
+Tested = Result hypothesis-Outcome Error
+
+abbrev n0 : Float
+n0 = whole 0
+
+abbrev n1 : Float
+n1 = (of_bits binary64 4607182418800017408)
+
+abbrev n2 : Float
+n2 = (of_bits binary64 4611686018427387904)
+
+abbrev top : Float
+top = inf false
+
+abbrev unknown : {A : Type 0} → Result A Error
+unknown = Err Error.Undefined
+
+abbrev pub told : Float → Float → Float → Float → Tested
+told statistic freedom error_freedom p =
+  cond (is_nan statistic || is_nan p) unknown
+    (Ok (record { statistic = statistic; freedom = freedom; error_freedom = error_freedom; p = p; }))
+
+abbrev pub tail_of : Float × Float → Alternative → Float
+tail_of parts Alternative.Greater = parts.1
+tail_of parts Alternative.Less = parts.0
+tail_of parts Alternative.TwoSided = share (product_of n2 (cond (lt parts.0 parts.1) parts.0 parts.1))
+
+unfoldable pub judge : Shape → Float → Alternative → Float
+judge shape statistic alternative = tail_of (tails shape statistic) alternative
+
+-- Go on with a value that is there.
+abbrev with_value : {A B : Type 0} → Result (Option A) Error → (A → Result B Error) → Result B Error
+with_value (Err e) next = Err e
+with_value (Ok None) next = unknown
+with_value (Ok (Some value)) next = next value
+
+abbrev with_result : {A B : Type 0} → Result A Error → (A → Result B Error) → Result B Error
+with_result (Err e) next = Err e
+with_result (Ok value) next = next value
+
+unfoldable pub sizes : Moments → Result (Float × Float × Float) Error
+sizes m = with_value (mean m) (λ middle. with_value (variance m 1) (λ spread. Ok (whole m.n, middle, spread)))
+
+unfoldable pub student_test : Float → Float → Float → Alternative → Tested
+student_test difference error freedom alternative =
+  let t = ratio_of difference error in
+  cond (is_nan t || not (lt n0 freedom)) unknown
+    (told t freedom top (judge (distribution-Shape.Student freedom) t alternative))
+
+abbrev pub t_test : Moments → Float → Alternative → Tested
+t_test sample center alternative =
+  with_result (sizes sample) (λ a.
+    student_test (gap_of a.1 center) (root_of (ratio_of a.2 a.0)) (gap_of a.0 n1) alternative)
+
+abbrev pub pooled_t_test : Moments → Moments → Alternative → Tested
+pooled_t_test one other alternative =
+  with_result (sizes one) (λ a. with_result (sizes other) (λ b.
+    let freedom = gap_of (sum_of a.0 b.0) n2 in
+    let shared = ratio_of (sum_of (product_of (gap_of a.0 n1) a.2) (product_of (gap_of b.0 n1) b.2)) freedom in
+    let error = root_of (product_of shared (sum_of (ratio_of n1 a.0) (ratio_of n1 b.0))) in
+    student_test (gap_of a.1 b.1) error freedom alternative))
+
+abbrev pub welch_t_test : Moments → Moments → Alternative → Tested
+welch_t_test one other alternative =
+  with_result (sizes one) (λ a. with_result (sizes other) (λ b.
+    let x = ratio_of a.2 a.0 in
+    let y = ratio_of b.2 b.0 in
+    let both = sum_of x y in
+    let p = ratio_of x both in
+    let q = ratio_of y both in
+    let freedom = ratio_of n1 (sum_of (ratio_of (product_of p p) (gap_of a.0 n1)) (ratio_of (product_of q q) (gap_of b.0 n1))) in
+    student_test (gap_of a.1 b.1) (root_of both) freedom alternative))
+
+abbrev pub variance_test : Moments → Moments → Alternative → Tested
+variance_test one other alternative =
+  with_result (sizes one) (λ a. with_result (sizes other) (λ b.
+    let f = ratio_of a.2 b.2 in
+    let above = gap_of a.0 n1 in
+    let below = gap_of b.0 n1 in
+    told f above below (judge (distribution-Shape.Fisher above below) f alternative)))
+
+unfoldable pub correlated : Float → Float → Alternative → Tested
+correlated r n alternative =
+  let freedom = gap_of n n2 in
+  let t = product_of r (root_of (ratio_of freedom (product_of (gap_of n1 r) (sum_of n1 r)))) in
+  cond (lt n0 freedom) (told r freedom top (judge (distribution-Shape.Student freedom) t alternative)) unknown
+
+abbrev pub correlation_test : PairedMoments → Alternative → Tested
+correlation_test pairs alternative = with_value (correlation pairs) (λ r. correlated r (whole pairs.x.n) alternative)
+
+-- ---- Several groups
+
+unfoldable pub overall : List Moments → Float → Float → Result (Float × Float) Error
+overall [] count total = Ok (count, total)
+overall (group ∷ rest) count total =
+  with_value (mean group) (λ middle.
+    overall rest (sum_of count (whole group.n)) (sum_of total (product_of (whole group.n) middle)))
+
+unfoldable pub group_squares : Float → List Moments → Float → Float → Result (Float × Float) Error
+group_squares center [] between within = Ok (between, within)
+group_squares center (group ∷ rest) between within =
+  with_value (mean group) (λ middle. with_value (variance group 0) (λ spread.
+    let gap = gap_of middle center in
+    group_squares center rest
+      (sum_of between (product_of (product_of gap gap) (whole group.n)))
+      (sum_of within (product_of spread (whole group.n)))))
+
+abbrev pub anova : List Moments → Tested
+anova groups =
+  with_result (overall groups n0 n0) (λ all.
+    with_result (group_squares (ratio_of all.1 all.0) groups n0 n0) (λ squares.
+      let above = gap_of (whole (length groups)) n1 in
+      let below = gap_of all.0 (whole (length groups)) in
+      let f = ratio_of (ratio_of squares.0 above) (ratio_of squares.1 below) in
+      cond (lt n0 above && lt n0 below)
+        (cond (is_nan f) unknown (told f above below (tails (distribution-Shape.Fisher above below) f).1))
+        unknown))
+
+-- ---- Counts
+
+unfoldable pub misfit : List ℕ → List Float → Float → Float
+misfit [] expected sum = sum
+misfit (seen ∷ more) [] sum = sum
+misfit (seen ∷ more) (wanted ∷ others) sum =
+  let gap = gap_of (whole seen) wanted in
+  misfit more others (sum_of sum (ratio_of (product_of gap gap) wanted))
+
+unfoldable pub all_above_zero : List Float → Bool
+all_above_zero [] = true
+all_above_zero (value ∷ rest) = lt n0 value && all_above_zero rest
+
+unfoldable pub chi_squared_test : Float → Float → Tested
+chi_squared_test statistic freedom =
+  cond (not (lt n0 freedom) || is_nan statistic) unknown
+    (told statistic freedom top (tails (distribution-Shape.Gamma (product_of (of_bits binary64 4602678819172646912) freedom)) (product_of (of_bits binary64 4602678819172646912) statistic)).1)
+
+abbrev pub fit_test : List ℕ → List Float → ℕ → Tested
+fit_test observed expected fitted =
+  cond (not (eqb (length observed) (length expected)) || not (all_above_zero expected)) (Err Error.InvalidParameter)
+    (chi_squared_test (misfit observed expected n0) (gap_of (gap_of (whole (length observed)) n1) (whole fitted)))
+
+unfoldable pub count_total : List ℕ → Float → Float
+count_total [] sum = sum
+count_total (count ∷ rest) sum = count_total rest (sum_of sum (whole count))
+
+unfoldable pub add_row : List Float → List ℕ → List Float
+add_row [] row = []
+add_row (sum ∷ more) [] = []
+add_row (sum ∷ more) (count ∷ others) = sum_of sum (whole count) ∷ add_row more others
+
+unfoldable pub even : Float → List Float → List Float
+even part [] = []
+even part (column ∷ rest) = product_of column part ∷ even part rest
+
+unfoldable pub floats : List ℕ → List Float
+floats [] = []
+floats (count ∷ rest) = whole count ∷ floats rest
+
+unfoldable pub sum_from : List Float → Float → Float
+sum_from [] sum = sum
+sum_from (value ∷ rest) sum = sum_from rest (sum_of sum value)
+
+abbrev Table : Type 0
+Table = List (RefValue (List ℕ))
+
+unfoldable pub column_totals : ℕ → Table → List Float → Option (List Float)
+column_totals width [] totals = Some totals
+column_totals width (row ∷ rest) totals =
+  cond (eqb (length row.now) width) (column_totals width rest (add_row totals row.now)) None
+
+unfoldable pub table_misfit : List Float → Float → Table → Float → Float
+table_misfit columns all [] sum = sum
+table_misfit columns all (row ∷ rest) sum =
+  table_misfit columns all rest
+    (sum_of sum (misfit row.now (even (ratio_of (count_total row.now n0) all) columns) n0))
+
+abbrev pub independence_test : Table → Tested
+independence_test [] = unknown
+independence_test (first ∷ rest) =
+  elim (column_totals (length first.now) rest (floats first.now)) [
+      None ↦ Err Error.InvalidParameter
+    | Some columns ↦ chi_squared_test (table_misfit columns (sum_from columns n0) (first ∷ rest) n0)
+        (product_of (whole (length rest)) (gap_of (whole (length first.now)) n1))
+    ]

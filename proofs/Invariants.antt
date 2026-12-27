@@ -8,7 +8,7 @@ from Rattle.statistics.specs use all_finite as finite_list, drawn, empty, resamp
 from Prim.Native.Nat use ◌≤◌, ◌-◌, ◌+◌, ◌^◌
 from Rattle.statistics.crate.given use cutoff-given, fair_cutoff-given
 from Rattle.statistics.specs use cutoff as search, below_cutoff, fair_steps, inverse_power_of_two
-from RattleIeee.Float use canonicalize
+from RattleIeee.Float use Float, canonicalize
 from Rattle.statistics.crate.given use left_weights-given
 from Rattle.statistics.specs use remaining, left_weights as weights
 from std.List use [], ◌++◌
@@ -151,4 +151,69 @@ counts-marked_sum = record {
   loop-left-measure = λ now. now.left;
   loop-left = λ now. specs.marked_sum_from now.marked now.drawn now.free now.up now.left now.sum now.part now.i
     ≡ specs.marked_sum now.first now.count now.marked now.drawn now.free now.up;
+}
+
+-- ---- Tests of hypotheses
+
+abbrev zero : Float
+zero = specs.whole 0
+
+abbrev pub hypothesis-overall : goal.hypothesis-overall-given {0}
+hypothesis-overall = record {
+  loop-group = λ now. specs.overall now.group-iterator now.count now.total ≡ specs.overall now.groups.now zero zero;
+}
+
+abbrev pub hypothesis-squares : goal.hypothesis-squares-given {0}
+hypothesis-squares = record {
+  loop-group = λ now. specs.group_squares now.center now.group-iterator now.between now.within
+    ≡ specs.group_squares now.center now.groups.now zero zero;
+}
+
+abbrev pub hypothesis-misfit : goal.hypothesis-misfit-given {0}
+hypothesis-misfit = record {
+  loop-seen-measure = λ now. length now.observed;
+  loop-seen = λ now. specs.misfit now.observed.now now.expected.now now.sum ≡ specs.misfit now.args.observed.now now.args.expected.now zero;
+}
+
+abbrev pub hypothesis-all_above_zero : goal.hypothesis-all_above_zero-given {0}
+hypothesis-all_above_zero = record {
+  loop-value = λ now. specs.all_above_zero now.value-iterator ≡ specs.all_above_zero now.values.now;
+}
+
+abbrev pub hypothesis-total : goal.hypothesis-total-given {0}
+hypothesis-total = record {
+  loop-count = λ now. specs.count_total now.count-iterator now.sum ≡ specs.count_total now.row.now zero;
+}
+
+abbrev pub hypothesis-add_row : goal.hypothesis-add_row-given {0}
+hypothesis-add_row = record {
+  loop-sum-measure = λ now. length now.totals;
+  loop-sum = λ now. now.sums ++ specs.add_row now.totals.now now.row.now ≡ specs.add_row now.args.totals.now now.args.row.now;
+}
+
+abbrev pub hypothesis-even : goal.hypothesis-even-given {0}
+hypothesis-even = record {
+  loop-column = λ now. now.shares ++ specs.even now.part now.column-iterator ≡ specs.even now.part now.columns.now;
+}
+
+abbrev pub hypothesis-floats : goal.hypothesis-floats-given {0}
+hypothesis-floats = record {
+  loop-count = λ now. now.values ++ specs.floats now.count-iterator ≡ specs.floats now.counts.now;
+}
+
+abbrev pub hypothesis-sum : goal.hypothesis-sum-given {0}
+hypothesis-sum = record {
+  loop-value = λ now. specs.sum_from now.value-iterator now.sum ≡ specs.sum_from now.values.now zero;
+}
+
+abbrev pub hypothesis-column_totals : goal.hypothesis-column_totals-given {0}
+hypothesis-column_totals = record {
+  loop-row = λ now. specs.column_totals (length now.first.now) now.row-iterator now.totals
+    ≡ specs.column_totals (length now.first.now) now.rows.now (specs.floats now.first.now);
+}
+
+abbrev pub hypothesis-table_misfit : goal.hypothesis-table_misfit-given {0}
+hypothesis-table_misfit = record {
+  loop-row = λ now. specs.table_misfit now.columns.now now.all now.row-iterator now.sum
+    ≡ specs.table_misfit now.columns.now now.all now.table.now zero;
 }

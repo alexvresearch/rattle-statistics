@@ -1,0 +1,215 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Hypotheses {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+use Rattle.statistics.specs as specs
+from Rattle.statistics.specs.Hypotheses use add_row, all_above_zero, chi_squared_test, column_totals, correlated, count_total, even, floats, group_squares, judge, misfit, overall, sizes, student_test, sum_from, table_misfit
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleIeee.Float use Float
+from std.List use append-nil, append_assoc
+from std.Path use ap, refl, ◌≡◌
+
+pub hypothesis-judge-returns : needs.hypothesis-judge-returns-goal
+unfolding judge
+hypothesis-judge-returns known =
+  grind auto
+
+pub hypothesis-sizes-returns-in_err-mean : needs.hypothesis-sizes-returns-in_err-mean-goal
+unfolding sizes
+hypothesis-sizes-returns-in_err-mean known =
+  grind auto
+
+pub hypothesis-sizes-returns-else-mean : needs.hypothesis-sizes-returns-else-mean-goal
+unfolding sizes
+hypothesis-sizes-returns-else-mean known =
+  grind auto
+
+pub hypothesis-sizes-returns-in_err-variance : needs.hypothesis-sizes-returns-in_err-variance-goal
+unfolding sizes
+hypothesis-sizes-returns-in_err-variance known =
+  grind auto
+
+pub hypothesis-sizes-returns-else-variance : needs.hypothesis-sizes-returns-else-variance-goal
+unfolding sizes
+hypothesis-sizes-returns-else-variance known =
+  grind auto
+
+pub hypothesis-sizes-returns : needs.hypothesis-sizes-returns-goal
+unfolding sizes
+hypothesis-sizes-returns known =
+  grind auto
+
+pub hypothesis-student-returns-then-not-freedom-gt0 : needs.hypothesis-student-returns-then-not-freedom-gt0-goal
+unfolding student_test
+hypothesis-student-returns-then-not-freedom-gt0 known =
+  grind auto
+
+pub hypothesis-student-returns : needs.hypothesis-student-returns-goal
+unfolding student_test
+hypothesis-student-returns known =
+  grind auto
+
+pub hypothesis-correlated-returns-then-not-freedom-gt0 : needs.hypothesis-correlated-returns-then-not-freedom-gt0-goal
+unfolding correlated
+hypothesis-correlated-returns-then-not-freedom-gt0 known =
+  grind auto
+
+pub hypothesis-correlated-returns : needs.hypothesis-correlated-returns-goal
+unfolding correlated
+hypothesis-correlated-returns known =
+  grind auto
+
+pub hypothesis-overall-returns-in_err-mean : needs.hypothesis-overall-returns-in_err-mean-goal
+unfolding overall
+hypothesis-overall-returns-in_err-mean known =
+  grind auto
+
+pub hypothesis-overall-returns-else-mean : needs.hypothesis-overall-returns-else-mean-goal
+unfolding overall
+hypothesis-overall-returns-else-mean known =
+  grind auto
+
+pub hypothesis-overall-loop-group-preserved : needs.hypothesis-overall-loop-group-preserved-goal
+unfolding overall
+hypothesis-overall-loop-group-preserved known =
+  grind auto
+
+pub hypothesis-overall-returns : needs.hypothesis-overall-returns-goal
+unfolding overall
+hypothesis-overall-returns known =
+  grind auto
+
+pub hypothesis-squares-returns-in_err-mean : needs.hypothesis-squares-returns-in_err-mean-goal
+unfolding group_squares
+hypothesis-squares-returns-in_err-mean known =
+  grind auto
+
+pub hypothesis-squares-returns-else-mean : needs.hypothesis-squares-returns-else-mean-goal
+unfolding group_squares
+hypothesis-squares-returns-else-mean known =
+  grind auto
+
+pub hypothesis-squares-returns-in_err-variance : needs.hypothesis-squares-returns-in_err-variance-goal
+unfolding group_squares
+hypothesis-squares-returns-in_err-variance known =
+  grind auto
+
+pub hypothesis-squares-loop-group-preserved : needs.hypothesis-squares-loop-group-preserved-goal
+unfolding group_squares
+hypothesis-squares-loop-group-preserved known =
+  grind auto
+
+pub hypothesis-squares-returns : needs.hypothesis-squares-returns-goal
+unfolding group_squares
+hypothesis-squares-returns known =
+  grind auto
+
+pub hypothesis-misfit-loop-seen-preserved : needs.hypothesis-misfit-loop-seen-preserved-goal
+unfolding misfit
+hypothesis-misfit-loop-seen-preserved known =
+  grind auto
+
+pub hypothesis-misfit-returns : needs.hypothesis-misfit-returns-goal
+unfolding misfit
+hypothesis-misfit-returns known =
+  grind auto
+
+pub hypothesis-all_above_zero-returns-then-not-value-gt0 : needs.hypothesis-all_above_zero-returns-then-not-value-gt0-goal
+unfolding all_above_zero
+hypothesis-all_above_zero-returns-then-not-value-gt0 known =
+  grind auto
+
+pub hypothesis-all_above_zero-loop-value-preserved : needs.hypothesis-all_above_zero-loop-value-preserved-goal
+unfolding all_above_zero
+hypothesis-all_above_zero-loop-value-preserved known =
+  grind auto
+
+pub hypothesis-all_above_zero-returns : needs.hypothesis-all_above_zero-returns-goal
+unfolding all_above_zero
+hypothesis-all_above_zero-returns known =
+  grind auto
+
+pub hypothesis-chi_squared-returns-then-is_nan : needs.hypothesis-chi_squared-returns-then-is_nan-goal
+unfolding chi_squared_test
+hypothesis-chi_squared-returns-then-is_nan known =
+  grind auto
+
+pub hypothesis-chi_squared-returns : needs.hypothesis-chi_squared-returns-goal
+unfolding chi_squared_test
+hypothesis-chi_squared-returns known =
+  grind auto
+
+pub hypothesis-total-loop-count-preserved : needs.hypothesis-total-loop-count-preserved-goal
+unfolding count_total
+hypothesis-total-loop-count-preserved known =
+  grind auto
+
+pub hypothesis-total-returns : needs.hypothesis-total-returns-goal
+unfolding count_total
+hypothesis-total-returns known =
+  grind auto
+
+pub hypothesis-add_row-loop-sum-preserved : needs.hypothesis-add_row-loop-sum-preserved-goal
+unfolding add_row
+hypothesis-add_row-loop-sum-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub hypothesis-add_row-returns : needs.hypothesis-add_row-returns-goal
+unfolding add_row
+hypothesis-add_row-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub hypothesis-even-loop-column-preserved : needs.hypothesis-even-loop-column-preserved-goal
+unfolding even
+hypothesis-even-loop-column-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub hypothesis-even-returns : needs.hypothesis-even-returns-goal
+unfolding even
+hypothesis-even-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub hypothesis-floats-loop-count-preserved : needs.hypothesis-floats-loop-count-preserved-goal
+unfolding floats
+hypothesis-floats-loop-count-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub hypothesis-floats-returns : needs.hypothesis-floats-returns-goal
+unfolding floats
+hypothesis-floats-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub hypothesis-sum-loop-value-preserved : needs.hypothesis-sum-loop-value-preserved-goal
+unfolding sum_from
+hypothesis-sum-loop-value-preserved known =
+  grind auto
+
+pub hypothesis-sum-returns : needs.hypothesis-sum-returns-goal
+unfolding sum_from
+hypothesis-sum-returns known =
+  grind auto
+
+pub hypothesis-column_totals-returns-then-len-len : needs.hypothesis-column_totals-returns-then-len-len-goal
+unfolding column_totals
+hypothesis-column_totals-returns-then-len-len known =
+  grind auto
+
+pub hypothesis-column_totals-loop-row-preserved : needs.hypothesis-column_totals-loop-row-preserved-goal
+unfolding column_totals
+hypothesis-column_totals-loop-row-preserved known =
+  grind auto
+
+pub hypothesis-column_totals-returns : needs.hypothesis-column_totals-returns-goal
+unfolding column_totals
+hypothesis-column_totals-returns known =
+  grind auto
+
+pub hypothesis-table_misfit-loop-row-preserved : needs.hypothesis-table_misfit-loop-row-preserved-goal
+unfolding table_misfit
+hypothesis-table_misfit-loop-row-preserved known =
+  grind auto
+
+pub hypothesis-table_misfit-returns : needs.hypothesis-table_misfit-returns-goal
+unfolding table_misfit
+hypothesis-table_misfit-returns known =
+  grind auto

@@ -4,6 +4,7 @@
 
 mod counts;
 mod distribution;
+pub mod hypothesis;
 mod number;
 mod random;
 mod special;
@@ -13,6 +14,7 @@ use std::num::casts::FloatCast;
 
 pub use counts::Counts;
 pub use distribution::Distribution;
+pub use hypothesis::Outcome;
 pub use random::Random;
 pub use special::{beta_regularized, erf, erfc, gamma_regularized, ln_gamma};
 
@@ -33,6 +35,8 @@ pub enum Error {
     InvalidProbability,
     /// A parameter lies outside the allowed range.
     InvalidParameter,
+    /// The sample is too small for this, or has no spread.
+    Undefined,
     /// A resample must have one draw for each observation and at least one draw.
     InvalidResampleSize,
     /// A zero-based draw is outside the original sample.
@@ -834,14 +838,14 @@ fn left_weights(law: Binomial, start: usize, lo: usize, hi: usize) -> (Float, Fl
     (selected, total)
 }
 
-/// Direction of a paired sign test, comparing the first value to the second.
+/// Which way a test looks, comparing the first value or sample to the second.
 #[derive(Clone, Copy, Debug, Drop, PartialEq, Eq)]
 pub enum Alternative {
-    /// Among non-ties, the first value is larger more often.
+    /// The first is larger.
     Greater,
-    /// Among non-ties, the first value is smaller more often.
+    /// The first is smaller.
     Less,
-    /// Either sign is more frequent than the other.
+    /// Either is larger.
     TwoSided,
 }
 
