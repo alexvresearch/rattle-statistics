@@ -1,14 +1,16 @@
-from RattleGenerated.Prelude use ThisTarget
+from RattleGenerated.Prelude use ThisTarget, Ok, Result
 mod Ranking {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.statistics.crate.needs {𝓁} as needs
 use Rattle.statistics.specs as specs
-from Rattle.statistics.specs.Ranking use gain_keys, gap_above, gap_test, key, keys, law_gap, less, paired, pool, rank, rank_anova_by, rank_correlation, rank_sum, rank_sum_by, ranks_among, ripple, same_by, sample_gap, signed_rank_by, size_keys, spread, stepped, tie_sum, up_to, wave, wider
+from Rattle.statistics.specs.Ranking use adjust_step, adjustments, bonferroni_values, in_unit_interval, p_key, p_keys, restore, gain_keys, gap_above, gap_test, key, keys, law_gap, less, paired, pool, rank, rank_anova_by, rank_correlation, rank_sum, rank_sum_by, ranks_among, ripple, same_by, sample_gap, signed_rank_by, size_keys, spread, stepped, tie_sum, up_to, wave, wider
 from Rattle.core.specs.Lemmas.Auto use auto
 from Prim.Native.Nat use ℕ, ◌<◌
 from RattleIeee.Float use Float
 from Rattle.statistics.crate.proofs.Places use beyond, reached, same-places, up_to-fits
-from std.List use append-nil, append_assoc
-from std.Path use ap, refl, ◌≡◌
+from Rattle.statistics.types use Error
+from std.List use List, append-nil, append_assoc
+from std.Bool use true
+from std.Path use ap, refl, subst, sym, ◌≡◌
 
 pub ranks-key-returns-then-value-lt0 : needs.ranks-key-returns-then-value-lt0-goal
 unfolding key
@@ -281,3 +283,86 @@ unfolding gap_test
 ranks-distribution_test-returns known =
   let same = same-places _ _ known.sorted-sorted.ensures.same in
   grind (auto, same)
+
+pub ranks-in_unit_interval-returns-then-p-gt : needs.ranks-in_unit_interval-returns-then-p-gt-goal
+unfolding in_unit_interval
+ranks-in_unit_interval-returns-then-p-gt known =
+  grind auto
+
+pub ranks-in_unit_interval-loop-p-preserved : needs.ranks-in_unit_interval-loop-p-preserved-goal
+unfolding in_unit_interval
+ranks-in_unit_interval-loop-p-preserved known =
+  grind auto
+
+pub ranks-in_unit_interval-returns : needs.ranks-in_unit_interval-returns-goal
+unfolding in_unit_interval
+ranks-in_unit_interval-returns known =
+  grind auto
+
+pub ranks-bonferroni-loop-p-preserved : needs.ranks-bonferroni-loop-p-preserved-goal
+unfolding bonferroni_values
+ranks-bonferroni-loop-p-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-bonferroni-returns : needs.ranks-bonferroni-returns-goal
+unfolding bonferroni_values
+ranks-bonferroni-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-p_key-returns : needs.ranks-p_key-returns-goal
+unfolding p_key
+ranks-p_key-returns known =
+  grind auto
+
+pub ranks-p_keys-loop-p-preserved : needs.ranks-p_keys-loop-p-preserved-goal
+unfolding p_keys
+ranks-p_keys-loop-p-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-p_keys-returns : needs.ranks-p_keys-returns-goal
+unfolding p_keys
+ranks-p_keys-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-adjust_step-returns : needs.ranks-adjust_step-returns-goal
+unfolding adjust_step
+ranks-adjust_step-returns known =
+  grind auto
+
+pub ranks-adjusted_table-loop-bits-preserved : needs.ranks-adjusted_table-loop-bits-preserved-goal
+unfolding adjustments
+ranks-adjusted_table-loop-bits-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-adjusted_table-returns : needs.ranks-adjusted_table-returns-goal
+unfolding adjustments
+ranks-adjusted_table-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-restore-loop-bits-preserved : needs.ranks-restore-loop-bits-preserved-goal
+unfolding restore
+ranks-restore-loop-bits-preserved known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-restore-returns : needs.ranks-restore-returns-goal
+unfolding restore
+ranks-restore-returns known =
+  grind (auto, append_assoc, append-nil)
+
+pub ranks-adjust-returns : needs.ranks-adjust-returns-goal
+ranks-adjust-returns known =
+  let bh = known.args.bh in
+  let ps = known.args.values.now in
+  let finite : specs.all_finite ps ≡ true = grind auto in
+  let valid : specs.in_unit_interval ps ≡ true = grind auto in
+  let input : known.deref.result.now ≡ specs.p_keys bh ps = grind auto in
+  let out : Result (List Float) Error = Ok known.restore.result in
+  let made : specs.Corrected bh known.deref.result.now out = record {
+    order = known.sorted-order.result;
+    same = known.sorted-order.ensures.same;
+    rises = known.sorted-order.ensures.rises;
+    values = grind auto;
+  } in
+  subst (λ f. specs.Adjustment f (specs.in_unit_interval ps) bh (specs.p_keys bh ps) out) (sym finite)
+    (subst (λ v. specs.Adjustment true v bh (specs.p_keys bh ps) out) (sym valid)
+      (subst (λ keys. specs.Corrected bh keys out) input made))

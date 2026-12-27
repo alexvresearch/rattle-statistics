@@ -367,3 +367,31 @@ density-impl-Smooth-below = record {
   loop-value = λ now. specs.steps now.self.now.width now.place now.value-iterator now.sum
     ≡ specs.steps now.self.now.width now.place now.self.now.values zero;
 }
+
+abbrev pub ranks-in_unit_interval : goal.ranks-in_unit_interval-given {0}
+ranks-in_unit_interval = record {
+  loop-p = λ now. specs.in_unit_interval now.p-iterator ≡ specs.in_unit_interval now.values.now;
+}
+
+abbrev pub ranks-bonferroni : goal.ranks-bonferroni-given {0}
+ranks-bonferroni = record {
+  loop-p = λ now. now.output ++ specs.bonferroni_values (length now.values.now) now.p-iterator
+    ≡ specs.bonferroni_values (length now.values.now) now.values.now;
+}
+
+abbrev pub ranks-p_keys : goal.ranks-p_keys-given {0}
+ranks-p_keys = record {
+  loop-p = λ now. now.output ++ specs.p_keys now.bh now.p-iterator ≡ specs.p_keys now.bh now.values.now;
+}
+
+abbrev pub ranks-adjusted_table : goal.ranks-adjusted_table-given {0}
+ranks-adjusted_table = record {
+  loop-bits = λ now. now.output ++ specs.adjustments now.bh (length now.order.now) now.left now.bits-iterator now.last
+    ≡ specs.adjusted_table now.bh now.order.now;
+}
+
+abbrev pub ranks-restore : goal.ranks-restore-given {0}
+ranks-restore = record {
+  loop-bits = λ now. now.output ++ specs.restore now.order.now now.table.now now.bits-iterator
+    ≡ specs.restore now.order.now now.table.now now.input.now;
+}

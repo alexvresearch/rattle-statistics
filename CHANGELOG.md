@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased on main
+
+- Adjust a family of p-values with `ranks::bonferroni`, `ranks::holm` or
+  `ranks::benjamini_hochberg`. Results stay in input order.
+
 ## 0.1.0
 
 The first release.

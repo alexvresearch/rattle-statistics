@@ -111,6 +111,25 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 `describe::normality_test(values)` is Jarque and Bera's, for large samples. `SignTest` counts wins
 and losses with `push(x, y)` and `merge(other)`, and `p_value(side)` tests them.
 
+### Multiple tests in `ranks` (unreleased on main)
+
+Each function takes `&[f64]` and returns `Result<Vec<f64>, Error>`. Pass the raw
+p-values of one family of tests. The output keeps the input order, including
+ties. An empty input gives an empty vector. A NaN or infinity anywhere gives
+`Error::NonFinite`. Otherwise a p-value outside [0, 1] gives `Error::InvalidProbability`.
+
+For n tests, number the p-values from 1 to n in ascending order. Cap each
+result at 1.
+
+| Call | Adjustment at position i |
+| --- | --- |
+| `bonferroni(values)` | Multiply p by n. |
+| `holm(values)` | Multiply each p by n − i + 1 and take the maximum through i. |
+| `benjamini_hochberg(values)` | Multiply each p by n / i and take the minimum from i through n. |
+
+Bonferroni takes linear time. The other two sort once and use binary searches
+to restore the input order. See the [panel example](examples/multiple_tests.rt).
+
 ## Ranges: `intervals`
 
 Each returns an `Interval` with `low` and `high`. The confidence is between 0 and 1.

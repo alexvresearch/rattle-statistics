@@ -1,0 +1,23 @@
+//! Three independent panels each compare a new design to the original.
+//! Test whether each panel prefers the new design more often than chance.
+use statistics::Alternative::Greater;
+use statistics::exact::binomial_test;
+use statistics::ranks::{benjamini_hochberg, bonferroni, holm};
+
+fn main() {
+    let mut raw = Vec::new();
+    for votes in [8, 10, 9] {
+        raw.push(binomial_test(votes, 10, 0.5, Greater).unwrap().p);
+    }
+    let simple = bonferroni(&raw).unwrap();
+    let family = holm(&raw).unwrap();
+    let discovery = benjamini_hochberg(&raw).unwrap();
+    for i in 0..3 {
+        println!("Panel {}  raw {}  Bonferroni {}  Holm {}  BH {}",
+            i + 1, raw[i], simple[i], family[i], discovery[i]);
+    }
+    // The one-sided tails are 56, 1 and 11 out of 1024 equally likely votes.
+    // Holm keeps the second and third results at the 5% family-wise level.
+    assert!(family[0] > 0.05 && family[1] <= 0.05 && family[2] <= 0.05);
+    assert!((family[2] - 22.0 / 1024.0).abs() < 1e-14);
+}

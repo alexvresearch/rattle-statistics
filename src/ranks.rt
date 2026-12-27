@@ -379,3 +379,109 @@ pub fn distribution_test(values: &[f64], law: &Distribution) -> Result<Outcome, 
     let n = float(values.len());
     gap_test(law_gap(&sorted, n, law, values), n)
 }
+
+fn in_unit_interval(values: &[f64]) -> bool
+    ensures { result ≡ specs.in_unit_interval values.now }
+{
+    for p in values {
+        if *p < 0.0 || *p > 1.0 { return false; }
+    }
+    true
+}
+
+/// Bonferroni adjusted p-values in input order. Count every test, including ties.
+pub fn bonferroni(values: &[f64]) -> Result<Vec<f64>, Error>
+    ensures { result ≡ specs.bonferroni values.now }
+{
+    if !all_finite(values) { return Err(Error::NonFinite); }
+    if !in_unit_interval(values) { return Err(Error::InvalidProbability); }
+    let mut output = Vec::with_capacity(values.len());
+    for p in values {
+        let x = times(*p, float(values.len()));
+        output.push(if x > 1.0 { 1.0 } else { x });
+    }
+    Ok(output)
+}
+
+// The bits of nonnegative probabilities are already ordered. Reverse them
+// for Benjamini-Hochberg so both procedures can scan from the first key.
+fn p_key(bh: bool, p: f64) -> u64
+    ensures { result ≡ specs.p_key bh p }
+{
+    let bits = if p > 0.0 { p.to_bits() } else { 0 };
+    if bh { !bits } else { bits }
+}
+
+fn p_keys(bh: bool, values: &[f64]) -> Vec<u64>
+    ensures { result ≡ specs.p_keys bh values.now }
+{
+    let mut output = Vec::with_capacity(values.len());
+    for p in values { output.push(p_key(bh, *p)); }
+    output
+}
+
+fn adjust_step(bh: bool, n: usize, left: usize, bits: u64, last: f64) -> f64
+    ensures { result ≡ specs.adjust_step bh n left bits last }
+{
+    if bh {
+        let x = times(f64::from_bits(!bits), over(float(n), float(left)));
+        if x < last { x } else { last }
+    } else {
+        let x = times(f64::from_bits(bits), float(left));
+        if x > 1.0 { 1.0 } else if last < x { x } else { last }
+    }
+}
+
+fn adjusted_table(bh: bool, order: &[u64]) -> Vec<f64>
+    ensures { result ≡ specs.adjusted_table bh order.now }
+{
+    let mut output = Vec::with_capacity(order.len());
+    let mut last = if bh { 1.0 } else { 0.0 };
+    let mut left = order.len();
+    for bits in order {
+        last = adjust_step(bh, order.len(), left, *bits, last);
+        output.push(last);
+        left = left.saturating_sub(1);
+    }
+    output
+}
+
+// The first occurrence of each tied value has the largest Holm product
+// or the smallest BH ratio. Use that position for every copy.
+fn restore(order: &[u64], table: &[f64], input: &[u64]) -> Vec<f64>
+    requires rises { specs.Rises order.now }
+    ensures { result ≡ specs.restore order.now table.now input.now }
+{
+    let mut output = Vec::with_capacity(input.len());
+    for bits in input {
+        let i = less(order, *bits);
+        let p = if i < table.len() { table[i] } else { 1.0 };
+        output.push(p);
+    }
+    output
+}
+
+fn adjust(bh: bool, values: &[f64]) -> Result<Vec<f64>, Error>
+    ensures { specs.Adjusted bh values.now result }
+{
+    if !all_finite(values) { return Err(Error::NonFinite); }
+    if !in_unit_interval(values) { return Err(Error::InvalidProbability); }
+    let input = p_keys(bh, values);
+    let order = sorted(&input);
+    let table = adjusted_table(bh, &order);
+    Ok(restore(&order, &table, &input))
+}
+
+/// Holm's step-down adjustment for family-wise error, in input order.
+pub fn holm(values: &[f64]) -> Result<Vec<f64>, Error>
+    ensures { specs.Holm values.now result }
+{
+    adjust(false, values)
+}
+
+/// Benjamini-Hochberg adjusted p-values for false discovery rate, in input order.
+pub fn benjamini_hochberg(values: &[f64]) -> Result<Vec<f64>, Error>
+    ensures { specs.BH values.now result }
+{
+    adjust(true, values)
+}

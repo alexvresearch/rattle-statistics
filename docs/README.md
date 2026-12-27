@@ -65,6 +65,20 @@ approximations, good from about ten values on. For `fit_test` and
 Choose the direction before you look. `Alternative::Greater` asks whether the
 first is larger, and `TwoSided` takes both directions.
 
+### Several tests at once (unreleased on main)
+
+Choose the family in advance. Include every raw p-value, even when only
+one result looks interesting. Compare the adjusted values to the same
+threshold you would use for one test.
+
+- To limit the chance of even one false rejection, use `ranks::holm` or
+  `ranks::bonferroni`. Both allow dependence among the tests.
+- To limit the expected fraction of false discoveries among rejections,
+  use `ranks::benjamini_hochberg` with independent tests.
+
+The [panel example](../examples/multiple_tests.rt) compares all three
+adjustments on the same binomial tests.
+
 ## Give a range
 
 A 95% interval comes from a method that holds the true value in 95% of all
