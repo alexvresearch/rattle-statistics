@@ -163,3 +163,49 @@ pub fn bootstrap(values: &[f64], count: usize, random: &mut Random) -> Result<Qu
     sort_sample(&mut means);
     Ok(Quantiles { sorted: means })
 }
+
+fn copied_pairs(rows: &[(f64, f64)], indices: &[usize]) -> Result<Vec<(f64, f64)>, Error>
+    ensures { result ≡ specs.copied_pairs rows.now indices.now [] }
+{
+    let mut done = Vec::with_capacity(indices.len());
+    for index in indices {
+        if *index >= rows.len() { return Err(Error::InvalidResampleIndex); }
+        done.push(rows[*index]);
+    }
+    Ok(done)
+}
+
+fn replicate<F: Drop + Fn(&[(f64, f64)]) -> Result<f64, Error>>(
+    rows: &[(f64, f64)], random: &mut Random, score: &F,
+) -> Result<f64, Error>
+    requires fits { (arguments : _) → F-Fn.pre score.now arguments }
+    ensures { specs.Scored (F-Fn.post score.now) (specs.paired_draw rows.now random.old).0 result }
+    ensures state { random.new ≡ (specs.paired_draw rows.now random.old).1 }
+{
+    let indices = random.resample(rows.len());
+    let sample = copied_pairs(rows, &indices)?;
+    let value = score(sample.as_slice())?;
+    if !value.is_finite() { return Err(Error::NonFinite); }
+    Ok(value)
+}
+
+/// Apply a statistic to each bootstrap sample of paired observations.
+/// A failed statistic stops after the current draw, without retries.
+pub fn paired_bootstrap<F: Drop + Fn(&[(f64, f64)]) -> Result<f64, Error>>(
+    rows: &[(f64, f64)], count: usize, random: &mut Random, score: F,
+) -> Result<Quantiles, Error>
+    requires fits { (arguments : _) → F-Fn.pre score arguments }
+    ensures { specs.PairedBootstrap (F-Fn.post score) rows.now count random.old result random.new }
+{
+    if rows.is_empty() { return Err(Error::Undefined); }
+    let mut done = Vec::with_capacity(0);
+    let mut left = count;
+    while left > 0 {
+        match replicate(rows, random, &score) {
+            Err(e) => return Err(e),
+            Ok(value) => done.push(value),
+        }
+        left -= 1;
+    }
+    Quantiles::new(&done)
+}

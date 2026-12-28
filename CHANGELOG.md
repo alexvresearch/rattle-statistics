@@ -2,6 +2,8 @@
 
 ## Unreleased on main
 
+- Resample whole pairs and supply a statistic to `intervals::paired_bootstrap`.
+  A failed statistic stops the run after that sample.
 - Pass three nullable columns directly to `panel::column_pairs`. Group keys
   remain signed integers and unequal lengths return `Error::LengthMismatch`.
 - Summarize matching rows with `panel::pairs`. Choose whether to reject

@@ -1,0 +1,17 @@
+//! Travel times in minutes for the same routes before and after a timetable change.
+use statistics::{Error, Quantiles, Random};
+use statistics::intervals::paired_bootstrap;
+
+fn main() {
+    let routes = [(18., 16.), (27., 24.), (40., 31.), (23., 20.), (36., 32.), (34., 33.)];
+    let mut random = Random::new(71);
+    let savings = paired_bootstrap(&routes, 2000, &mut random, |sample| {
+        let mut minutes = Vec::new();
+        for route in sample { minutes.push(route.0 - route.1); }
+        let Some(value) = Quantiles::new(&minutes)?.median()? else { return Err(Error::Undefined); };
+        Ok(value)
+    }).unwrap();
+    let (low, high) = savings.central_interval(1, 40).unwrap().unwrap();
+    println!("Median minutes saved per route, 95% bootstrap interval = {} to {}", low, high);
+    assert_eq!((low, high), (1.5, 6.5));
+}

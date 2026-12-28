@@ -10,10 +10,15 @@ from RattleGenerated.Prelude use Err, Ok, Result, length
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use le, lt
 from RattleIeee.Float use Float, binary64
-from native.Bool use eqb, ltb
+from native.Bool use eqb, leb, ltb
 from std.Bool use cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Path use ◌≡◌
+from RattleOwnership.References use RefValue
+from native.List use get_elem?
+from RattleGenerated.Prelude use None, Some
+from Rattle.statistics.specs.Samples use Sample
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
 
 abbrev n0 : Float
 n0 = (of_bits binary64 0)
@@ -145,3 +150,48 @@ Drawn values count before out after =
             ]
         ])
       ((out ≡ Err Error.NonFinite) × (after ≡ before)))
+
+-- Paired rows are copied as a unit, in draw order.
+
+abbrev pub PairRows : Type 0
+PairRows = List (Float × Float)
+
+abbrev pub copied_pairs : PairRows → List ℕ → PairRows → Result PairRows Error
+copied_pairs rows [] done = Ok done
+copied_pairs rows (i ∷ rest) done =
+  cond (leb (length rows) i) (Err Error.InvalidResampleIndex)
+    (copied_pairs rows rest (done ++ [ elim (get_elem? rows i) [ None ↦ (n0, n0) | Some pair ↦ pair ] ]))
+
+abbrev pub paired_draw : PairRows → Random → Result PairRows Error × Random
+paired_draw rows before =
+  let indices = resample_from (length rows) before in
+  (copied_pairs rows indices.0 [], indices.1)
+
+
+abbrev pub Scored {𝓁} : (RefValue PairRows → Result Float Error → Type 𝓁)
+  → Result PairRows Error → Result Float Error → Type 𝓁
+Scored score (Err e) out = (out ≡ Err e) × Unit {𝓁}
+Scored score (Ok rows) out =
+  (answer : Result Float Error) × score (record { now = rows }) answer ×
+  (out ≡ elim answer [
+      Err e ↦ Err e
+    | Ok value ↦ cond (is_finite value) (Ok value) (Err Error.NonFinite)
+    ])
+
+abbrev pub Replicates {𝓁} : (RefValue PairRows → Result Float Error → Type 𝓁)
+  → PairRows → ℕ → List Float → Random → Result Quantiles Error → Random → Type 𝓁
+Replicates score rows zero done before out after =
+  Sample done out × (after ≡ before) × Unit {𝓁}
+Replicates score rows (suc n) done before out after =
+  let draw = paired_draw rows before in
+  (answer : Result Float Error) × Scored score draw.0 answer × elim answer [
+      Err e ↦ (out ≡ Err e) × (after ≡ draw.1) × Unit {𝓁}
+    | Ok value ↦ Replicates score rows n (done ++ [ value ]) draw.1 out after
+    ]
+
+abbrev pub PairedBootstrap {𝓁} : (RefValue PairRows → Result Float Error → Type 𝓁)
+  → PairRows → ℕ → Random → Result Quantiles Error → Random → Type 𝓁
+PairedBootstrap score rows count before out after =
+  cond (eqb (length rows) 0)
+    ((out ≡ Err Error.Undefined) × (after ≡ before) × Unit {𝓁})
+    (Replicates score rows count [] before out after)

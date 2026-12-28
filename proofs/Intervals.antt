@@ -7,12 +7,12 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Prim.Native.Nat use ℕ, ◌<◌
 from RattleIeee.Float use Float
 from std.List use append-nil, append_assoc
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 from Prim.Native.Nat use ◌-◌, zero, suc, ◌<◌, ℕ
 from RattleGenerated.Prelude use Err, List, Ok, length
 from std.List use [], ◌++◌, ◌∷◌
 from Rattle.statistics.specs use Random, resample_from
-from Rattle.statistics.types use Error
+from Rattle.statistics.types use Error, Quantiles
 from RattleGenerated.Prelude use Result
 
 the : (A : Type 0) → A → A
@@ -148,3 +148,33 @@ pub intervals-exact_high-returns : needs.intervals-exact_high-returns-goal
 unfolding exact_high
 intervals-exact_high-returns known =
   grind auto
+
+pub intervals-paired_bootstrap-returns-in-Err : needs.intervals-paired_bootstrap-returns-in-Err-goal
+intervals-paired_bootstrap-returns-in-Err generics known =
+  let it = known.loop-left in
+  let step = specs.Replicates (generics.F-Fn.post known.args.score) known.args.rows.now in
+  let out : Result Quantiles Error = Err known.in-Err.field-0 in
+  let more : suc (it.left - 1) ≡ it.left = omega only known.loop-left-test.is in
+  let whole = it.invariant out known.args.random.new
+    (subst (λ n. step n it.done it.random out known.args.random.new) more
+      (Err known.in-Err.field-0, grind auto, (refl, grind auto, tt))) in
+  grind (auto, whole)
+
+pub intervals-paired_bootstrap-loop-left-preserved : needs.intervals-paired_bootstrap-loop-left-preserved-goal
+intervals-paired_bootstrap-loop-left-preserved generics known =
+  let it = known.loop-left in
+  let step = specs.Replicates (generics.F-Fn.post known.args.score) known.args.rows.now in
+  let more : suc (it.left - 1) ≡ it.left = omega only known.loop-left-test.is in
+  λ out after rest. it.invariant out after
+    (subst (λ n. step n it.done it.random out after) more
+      (Ok known.in-Ok.field-0, grind auto, grind (auto, rest)))
+
+pub intervals-paired_bootstrap-returns : needs.intervals-paired_bootstrap-returns-goal
+intervals-paired_bootstrap-returns generics known =
+  let it = known.loop-left in
+  let step = specs.Replicates (generics.F-Fn.post known.args.score) known.args.rows.now in
+  let none : 0 ≡ it.left = omega only known.loop-left-test.is in
+  let whole = it.invariant known.new.result known.args.random.new
+    (subst (λ n. step n it.done it.random known.new.result known.args.random.new) none
+      (grind auto, grind auto, tt)) in
+  grind (auto, whole)
