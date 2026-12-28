@@ -39,10 +39,13 @@ bad indices, integer overflow, endless loops and panics.
 | [Summaries and quantiles](specs/Samples.antt) | Every step of each update, merge and answer, and that a sorted sample holds the same values |
 | [Special functions](specs/Special.antt), [distributions](specs/Distributions.antt), [counts](specs/Counting.antt) | Every result as a chain of 64-bit operations, with the rounds of each series and search |
 | [Paired observations by group](specs/Panel.antt) | Group selection, row order, pair updates and missing-data errors |
+| [Two-arm planning](specs/Planning.antt) | Both normal tails and the first qualifying size, including rejection of every smaller positive size |
 | [Maximum likelihood fits](specs/Fitting.antt) | Support checks, estimator formulas, Weibull score and bisection steps, constructor results |
 | [Random numbers](specs/Randoms.antt) | Every draw and the state after it. A permutation holds each row once |
 | [Tests](specs/Hypotheses.antt), [rank tests](specs/Ranking.antt), [exact tests](specs/Exact.antt) | The statistic, the freedom, the probability and every error. Ranks count the smaller and equal values of the sample |
 | [Intervals](specs/Intervals.antt), [shapes and densities](specs/Describing.antt) | Both ends, each bin, and every step of a sum |
+
+[Planning references](tests/power_reference.py) use Python’s NormalDist to check power at the crossing and one size below it.
 
 [Weibull references](tests/weibull_reference.py) use 50-digit decimal
 Newton iteration on unscaled lifetimes. The [tests](tests/weibull_fit.rt)

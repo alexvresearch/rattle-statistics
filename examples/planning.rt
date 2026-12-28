@@ -1,0 +1,14 @@
+//! Design a follow-up to PlantGrowth using one treatment and one control.
+//! https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/PlantGrowth.html
+//! Assume independent normal dried weights with known variance 0.36 in
+//! both arms. The variance and difference to detect are illustrative.
+use statistics::planning::MeanTest;
+
+fn main() {
+    let design = MeanTest::new(0.5, 0.36, 0.05).unwrap();
+    let (plants, power) = design.smallest(0.90, 50).unwrap().unwrap();
+    assert_eq!(plants, 31);
+    let before = design.power(plants - 1).unwrap();
+    assert!(before < 0.90 && power >= 0.90);
+    println!("{plants} plants per arm give power {power:.4}. One fewer per arm gives {before:.4}.");
+}

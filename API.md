@@ -161,6 +161,32 @@ Holm's correction in the order the sites were requested.
 `Smooth::new(values)` and `Smooth::with_width(values, width)` make a smooth curve, with
 `density(x)`, `below(x)` and `width()`.
 
+## Sample size for two means (unreleased on main)
+
+`planning::MeanTest::new(difference: f64, variance: f64, alpha: f64)` returns
+`Result<MeanTest, Error>`. Plan one fixed-size, two-sided z test of equal means
+in independent normal samples with the same **known population variance**.
+Each arm gets the same number of observations. Welch's test estimates variances
+from the data and needs a different power calculation.
+
+- `power(per_arm: usize) -> Result<f64, Error>` gives rejection probability
+  under the specified true difference. Zero observations give `InvalidParameter`.
+- `smallest(target: f64, cap: usize) -> Result<Option<(usize, f64)>, Error>`
+  scans from 1 through `cap` and returns the first size per arm with computed
+  power at least `target`, together with that power. `Ok(None)` means no size
+  qualifies, including when the cap is zero. Work grows linearly with the
+  number of sizes checked and storage is constant.
+
+Write Q for the standard normal upper tail and c for its quantile at
+alpha/2. For n observations per arm let d = |difference| / √variance × √(n/2).
+Power is Q(c − d) + Q(c + d), clamped to [0, 1]. A standardized effect
+that equals or rounds to zero gives alpha exactly.
+
+Nonfinite differences or variances give `NonFinite`. A nonpositive variance
+gives `InvalidParameter`. Both alpha and target must be strictly between 0
+and 1, and alpha/2 must remain positive, or the result is `InvalidProbability`.
+A nonfinite critical value or standardized effect gives `Overflow`.
+
 ## Tests
 
 A test returns an `Outcome` with `statistic`, `freedom`, `error_freedom` and `p`.

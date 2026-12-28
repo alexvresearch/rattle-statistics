@@ -1,0 +1,64 @@
+-- Equal-arm two-sided z tests under known common variance.
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.statistics.specs.Distributions use above, normal, quantile_above
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.specs.Numbers use gap_of, product_of, ratio_of, root_of, sum_of, whole
+from Rattle.statistics.specs.Special use share
+from Rattle.statistics.types use Error, planning-MeanTest
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIeee.Compare use eq, le, lt
+from RattleIeee.Float use Float
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Path use ◌≡◌
+
+abbrev Plan : Type 0
+Plan = planning-MeanTest
+
+abbrev pub level : Float → Bool
+level x = lt (whole 0) x && lt x (whole 1)
+
+abbrev pub mean_test : Float → Float → Float → Result Plan Error
+mean_test difference variance alpha =
+  let tail = ratio_of alpha (whole 2) in
+  let effect = ratio_of (abs difference) (root_of variance) in
+  cond (is_finite difference && is_finite variance)
+    (cond (lt (whole 0) variance)
+      (cond (level alpha && lt (whole 0) tail)
+        (with_result (normal (whole 0) (whole 1)) (λ law.
+          with_result (quantile_above law tail) (λ critical.
+            cond (is_finite effect && is_finite critical)
+              (Ok (record { law = law; critical = critical; effect = effect; alpha = alpha; }))
+              (Err Error.Overflow))))
+        (Err Error.InvalidProbability))
+      (Err Error.InvalidParameter))
+    (Err Error.NonFinite)
+
+abbrev pub modeled : Plan → ℕ → Float
+modeled plan n =
+  let shift = product_of plan.effect (root_of (ratio_of (whole n) (whole 2))) in
+  cond (eq plan.effect (whole 0)) plan.alpha
+    (share (sum_of (above plan.law (gap_of plan.critical shift))
+                   (above plan.law (sum_of plan.critical shift))))
+
+abbrev pub mean_power : Plan → ℕ → Result Float Error
+mean_power plan n = cond (eqb n 0) (Err Error.InvalidParameter) (Ok (modeled plan n))
+
+-- Quantify over all earlier sizes, without assuming monotone floating-point power.
+abbrev pub Missed : Plan → Float → ℕ → Type 0
+Missed plan target checked =
+  (n : ℕ) → 0 < n → n ≤ checked → le target (modeled plan n) ≡ false
+
+abbrev pub FirstPower : Plan → Float → ℕ → Option (ℕ × Float) → Type 0
+FirstPower plan target cap None = Missed plan target cap
+FirstPower plan target cap (Some result) =
+  (0 < result.0) × (result.0 ≤ cap) × (result.1 ≡ modeled plan result.0)
+    × (le target result.1 ≡ true) × Missed plan target (result.0 - 1)
+
+abbrev pub Smallest : Plan → Float → ℕ → Result (Option (ℕ × Float)) Error → Type 0
+Smallest plan target cap out =
+  cond (level target)
+    (elim out [ Err _ ↦ ⊥ | Ok result ↦ FirstPower plan target cap result ])
+    (out ≡ Err Error.InvalidProbability)

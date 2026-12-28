@@ -82,6 +82,7 @@ The new route saves between 1.92 and 8.48 minutes
 
 | Program | What it shows |
 | --- | --- |
+| [planning.rt](examples/planning.rt) | Plants needed per arm for 90% power in a two-sided z test (unreleased on main) |
 | [survey.rt](examples/survey.rt) | Which of two pages makes more visitors sign up |
 | [waiting.rt](examples/waiting.rt) | How long a queue gets, by drawing 5,000 hours at random |
 | [mann_whitney.rt](examples/mann_whitney.rt) | Exact comparison of two independent groups of seedlings (unreleased on main) |

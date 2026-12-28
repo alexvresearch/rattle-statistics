@@ -1,0 +1,35 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Planning {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+use Rattle.statistics.specs as specs
+from Rattle.statistics.types use planning-MeanTest
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from RattleIeee.Compare use le
+from RattleIeee.Float use Float
+from native.Bool use leb
+from std.Bool use Bool, false, true
+from std.Path use refl, ◌≡◌
+
+-- A failed comparison at the next size extends the entire rejected prefix.
+extend : (plan : planning-MeanTest) (target : Float) (tested : ℕ)
+  → specs.Missed plan target tested
+  → le target (specs.modeled plan (tested + 1)) ≡ false
+  → specs.Missed plan target (tested + 1)
+extend plan target tested earlier failed n positive inside = split (leb n tested) refl
+  where
+    split : (it : Bool) → leb n tested ≡ it → le target (specs.modeled plan n) ≡ false
+    split true small = earlier n positive (grind only small)
+    split false large =
+      let same : n ≡ tested + 1 = grind only (large, inside) in
+      grind only (same, failed)
+
+pub planning-impl-MeanTest-scan-loop-tested-init : needs.planning-impl-MeanTest-scan-loop-tested-init-goal
+planning-impl-MeanTest-scan-loop-tested-init known =
+  (omega, λ n positive inside. absurd (omega only (positive, inside)))
+
+pub planning-impl-MeanTest-scan-loop-tested-preserved : needs.planning-impl-MeanTest-scan-loop-tested-preserved-goal
+planning-impl-MeanTest-scan-loop-tested-preserved known =
+  let it = known.loop-tested in
+  let all = extend known.args.self.now known.args.target it.tested it.invariant.1 (grind auto) in
+  grind (auto, all)

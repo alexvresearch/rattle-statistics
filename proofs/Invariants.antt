@@ -525,3 +525,9 @@ fit-weibull_shape = record {
   loop-left = λ now. specs.shape_steps now.logs.now now.left now.low now.high
     ≡ specs.weibull_shape now.logs.now;
 }
+
+abbrev pub planning-impl-MeanTest-scan : goal.planning-impl-MeanTest-scan-given {0}
+planning-impl-MeanTest-scan = record {
+  loop-tested-measure = λ now. now.cap - now.tested;
+  loop-tested = λ now. (now.tested ≤ now.cap) × specs.Missed now.self.now now.target now.tested;
+}

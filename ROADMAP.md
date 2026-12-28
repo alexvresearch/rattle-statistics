@@ -13,6 +13,7 @@ reference for what a statistics library covers.
 | Paired observations by group (unreleased on main) | Reject or omit incomplete pairs in rows or nullable columns | One scan per integer group key |
 | Summaries | Mean, variance, covariance, correlation, a fitted line, all mergeable | One explaining variable |
 | Shape | Quantiles, skewness, kurtosis, trimmed, weighted, geometric and harmonic means, median deviation, histograms | |
+| Planning (unreleased on main) | Power and minimum sample size for a two-sided z test | Two independent normal arms of equal size, known common variance |
 | Tests of means and variances | t for one sample, pairs and two samples, F, analysis of variance | |
 | Exact Mann-Whitney (unreleased on main) | All assignments with fixed group sizes, inclusive tails | Up to 16 distinct values across two nonempty samples |
 | Paired sign flips (unreleased on main) | Exact one-sided and two-sided tests of the mean, including zeros and ties | Up to 16 finite differences |
@@ -33,7 +34,7 @@ reference for what a statistics library covers.
 4. Comparisons of pairs after an analysis of variance.
 5. Shapiro-Wilk and Anderson-Darling tests of normality.
 6. Kendall's correlation.
-7. How large a sample a test needs.
+7. Sample sizes for tests with estimated variances.
 8. Several variables: covariance matrices and the multivariate normal, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
 9. More distributions: triangular, truncated normal, von Mises, Gumbel.
 10. A comparison with SciPy's speed.

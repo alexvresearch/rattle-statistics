@@ -1,0 +1,40 @@
+//! Reference powers and crossing sizes from power_reference.py.
+use statistics::planning::MeanTest;
+use statistics::Error;
+
+fn check(plan: MeanTest, target: f64, n: usize, before: f64, attained: f64) {
+    let (size, power) = plan.smallest(target, 100).unwrap().unwrap();
+    assert_eq!(size, n);
+    assert!((power - attained).abs() < 1e-12);
+    assert!((plan.power(n - 1).unwrap() - before).abs() < 1e-12);
+    assert_eq!(plan.power(n), Ok(power));
+    assert_eq!(plan.smallest(target, n - 1), Ok(None));
+    assert_eq!(plan.smallest(power, n), Ok(Some((n, power))));
+}
+
+fn main() {
+    let plan = MeanTest::new(0.5, 1.0, 0.05).unwrap();
+    check(plan, 0.8, 63, 0.7950080284018122, 0.8013023941055799);
+    check(MeanTest::new(-0.5, 0.36, 0.05).unwrap(), 0.9, 31, 0.8975157799988944, 0.9067281612712329);
+    check(MeanTest::new(1., 1., 0.1).unwrap(), 0.8, 13, 0.7895063210119153, 0.8171898873636523);
+    assert!((plan.power(1).unwrap() - 0.0644389676561416).abs() < 1e-12);
+    assert_eq!(plan.power(0), Err(Error::InvalidParameter));
+    assert_eq!(plan.smallest(0.01, 0), Ok(None));
+    let null = MeanTest::new(0., 1., 0.05).unwrap();
+    assert_eq!(null.power(40), Ok(0.05));
+    assert_eq!(null.smallest(0.05, 1), Ok(Some((1, 0.05))));
+    assert_eq!(null.smallest(0.9, 100), Ok(None));
+    for p in [0., -0.1, 1., 1.1, f64::NAN, f64::INFINITY] {
+        assert_eq!(MeanTest::new(1., 1., p), Err(Error::InvalidProbability));
+        assert_eq!(plan.smallest(p, 1), Err(Error::InvalidProbability));
+    }
+    assert_eq!(MeanTest::new(1., 1., f64::from_bits(1)), Err(Error::InvalidProbability));
+    for v in [0., -1.] {
+        assert_eq!(MeanTest::new(1., v, 0.05), Err(Error::InvalidParameter));
+    }
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(MeanTest::new(bad, 1., 0.05), Err(Error::NonFinite));
+        assert_eq!(MeanTest::new(1., bad, 0.05), Err(Error::NonFinite));
+    }
+    assert_eq!(MeanTest::new(1e300, 1e-200, 0.05), Err(Error::Overflow));
+}

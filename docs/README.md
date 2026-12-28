@@ -54,6 +54,21 @@ The fitted probability that an interval exceeds 100 hours is about 35%.
 The fit assumes all intervals ended in a failure. Ongoing intervals require
 a method that accounts for censoring.
 
+## Plan a two-arm experiment (unreleased on main)
+
+How many plants would a follow-up to
+[PlantGrowth](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/PlantGrowth.html)
+need to compare one treatment with a control? Suppose dried weights are
+independent and normal, with known common variance 0.36. Choose a difference
+of 0.5 to detect at a two-sided significance level of 5%. These are design
+assumptions for the follow-up.
+
+The [example](../examples/planning.rt) calls
+`MeanTest::new(0.5, 0.36, 0.05)` and then `smallest(0.90, 50)`.
+With 30 plants in each arm the z test has 89.75% power. With 31 it has
+90.67%, so plan for 62 plants in total. Choose the sample size before
+collecting data. This calculation assumes a single test at the planned size.
+
 ## Choose a test
 
 A test asks how often luck alone gives a result at least as far out as yours.

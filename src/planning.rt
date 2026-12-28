@@ -1,0 +1,79 @@
+//! Fixed-size, two-sided z tests of two independent means, with equal arm
+//! sizes and known common variance. No variance is estimated from the data.
+
+use crate::number::{float, minus, over, plus, root, times};
+use crate::special::share;
+use crate::{Distribution, Error};
+
+ghost { from std.Path use ◌≡◌ };
+
+/// A two-sided design with the standard normal critical value computed once.
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
+pub struct MeanTest {
+    law: Distribution,
+    critical: f64,
+    effect: f64,
+    alpha: f64,
+}
+
+fn level(x: f64) -> bool
+    ensures { result ≡ specs.level x }
+{
+    x > 0.0 && x < 1.0
+}
+
+impl MeanTest {
+    /// Specify the difference to detect, common variance and total false
+    /// positive probability. Either sign of the difference gives the same power.
+    pub fn new(difference: f64, variance: f64, alpha: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.mean_test difference variance alpha }
+    {
+        if !difference.is_finite() || !variance.is_finite() { return Err(Error::NonFinite); }
+        if !(variance > 0.0) { return Err(Error::InvalidParameter); }
+        let tail = over(alpha, 2.0);
+        if !level(alpha) || !(tail > 0.0) { return Err(Error::InvalidProbability); }
+        let law = Distribution::normal(0.0, 1.0)?;
+        let critical = law.quantile_above(tail)?;
+        let effect = over(difference.abs(), root(variance));
+        if !effect.is_finite() || !critical.is_finite() { return Err(Error::Overflow); }
+        Ok(Self { law, critical, effect, alpha })
+    }
+
+    fn modeled(&self, n: usize) -> f64
+        ensures { result ≡ specs.modeled self.now n }
+    {
+        if self.effect == 0.0 { return self.alpha; }
+        let shift = times(self.effect, root(over(float(n), 2.0)));
+        share(plus(self.law.above(minus(self.critical, shift)), self.law.above(plus(self.critical, shift))))
+    }
+
+    /// Probability of rejection with this many observations in each arm.
+    pub fn power(&self, per_arm: usize) -> Result<f64, Error>
+        ensures { result ≡ specs.mean_power self.now per_arm }
+    {
+        if per_arm == 0 { return Err(Error::InvalidParameter); }
+        Ok(self.modeled(per_arm))
+    }
+
+    fn scan(&self, target: f64, cap: usize) -> Option<(usize, f64)>
+        ensures { specs.FirstPower self.now target cap result }
+    {
+        let mut tested = 0usize;
+        while tested < cap {
+            let n = tested + 1;
+            let power = self.modeled(n);
+            if target <= power { return Some((n, power)); }
+            tested = n;
+        }
+        None
+    }
+
+    /// First per-arm count meeting the target, with its power. Scan sizes
+    /// from one through cap, returning None if no size qualifies.
+    pub fn smallest(&self, target: f64, cap: usize) -> Result<Option<(usize, f64)>, Error>
+        ensures { specs.Smallest self.now target cap result }
+    {
+        if !level(target) { return Err(Error::InvalidProbability); }
+        Ok(self.scan(target, cap))
+    }
+}

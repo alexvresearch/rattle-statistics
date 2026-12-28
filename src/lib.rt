@@ -12,6 +12,7 @@ pub mod hypothesis;
 pub mod intervals;
 mod number;
 pub mod panel;
+pub mod planning;
 mod random;
 pub mod ranks;
 mod special;
