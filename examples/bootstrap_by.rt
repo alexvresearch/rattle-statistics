@@ -1,0 +1,15 @@
+//! Estimate a percentile interval for a typical delivery time despite a long delay.
+use statistics::{Error, Quantiles, Random};
+use statistics::intervals::bootstrap_by;
+
+fn main() {
+    let minutes = [18., 21., 23., 24., 26., 29., 31., 40., 185.];
+    let mut random = Random::new(71);
+    let medians = bootstrap_by(&minutes, 2000, &mut random, |sample| {
+        let Some(value) = Quantiles::new(sample)?.median()? else { return Err(Error::Undefined); };
+        Ok(value)
+    }).unwrap();
+    let (low, high) = medians.central_interval(1, 40).unwrap().unwrap();
+    println!("Median delivery time, 95% bootstrap interval = {} to {} minutes", low, high);
+    assert_eq!((low, high), (21.0, 40.0));
+}

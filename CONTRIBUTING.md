@@ -51,11 +51,11 @@ The [exact signed-rank tests](tests/wilcoxon.rt) enumerate all sign patterns
 through seven observations independently with integer masks. They check both
 inclusive tails and the two-sided probability for every pattern.
 
-The paired bootstrap proof assumes the supplied statistic meets its callback
-contract for any input slice. It specifies the pairs passed to each call, the
+The bootstrap callback proof assumes the supplied statistic meets its callback
+contract for any input slice. It specifies the rows passed to each call, the
 first failed score, the generator state and the sorted scores on success.
-The [seeded tests](tests/paired_bootstrap.rt) replay means and medians on
-the same nine samples.
+The [scalar](tests/bootstrap_by.rt) and [paired](tests/paired_bootstrap.rt)
+tests replay means and medians on the same nine seeded samples.
 
 ### What is not proved
 

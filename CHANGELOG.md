@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Use `intervals::bootstrap_by` for a statistic of a finite sample or
+  `intervals::bootstrap_rows` to resample complete rows of a copyable type.
+
 - Compare two independent samples with `exact::mann_whitney` when all values
   are distinct and the two samples together have at most 16 observations.
   `ranks::rank_sum_test` keeps its approximation.

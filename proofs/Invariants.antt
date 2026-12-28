@@ -417,15 +417,15 @@ panel-column_pairs = record {
     ≡ specs.column_pairs now.args.keys.now now.args.xs.now now.args.ys.now now.group now.missing;
 }
 
-abbrev pub intervals-copied_pairs : goal.intervals-copied_pairs-given {0}
-intervals-copied_pairs = record {
+abbrev pub intervals-copied_rows : (generics : _) → goal.intervals-copied_rows-given {0} generics
+intervals-copied_rows generics = record {
   loop-index-measure = λ now. length now.index-iterator;
-  loop-index = λ now. specs.copied_pairs now.rows.now now.index-iterator now.done
-    ≡ specs.copied_pairs now.rows.now now.indices.now [];
+  loop-index = λ now. specs.copied_rows now.rows.now now.index-iterator now.done
+    ≡ specs.copied_rows now.rows.now now.indices.now [];
 }
 
-abbrev pub intervals-paired_bootstrap : (generics : _) → goal.intervals-paired_bootstrap-given {_} generics
-intervals-paired_bootstrap generics = record {
+abbrev pub intervals-bootstrap_rows : (generics : _) → goal.intervals-bootstrap_rows-given {_} generics
+intervals-bootstrap_rows generics = record {
   loop-left-measure = λ now. now.left;
   loop-left = λ now. let step = specs.Replicates (generics.F-Fn.post now.score) now.rows.now in
     (out : _) → (after : _) → step now.left now.done now.random.old out after

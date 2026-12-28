@@ -88,6 +88,7 @@ The new route saves between 1.92 and 8.48 minutes
 | [wilcoxon.rt](examples/wilcoxon.rt) | Exact signed-rank test of travel time savings (unreleased on main) |
 | [panel.rt](examples/panel.rt) | Correlations by site with missing measurements and Holm-adjusted probabilities (unreleased on main) |
 | [groups.rt](examples/groups.rt), [paired.rt](examples/paired.rt), [regression.rt](examples/regression.rt) | Summaries that are kept apart and merged later |
+| [bootstrap_by.rt](examples/bootstrap_by.rt) | Bootstrap interval for the median delivery time (unreleased on main) |
 | [paired_bootstrap.rt](examples/paired_bootstrap.rt) | Bootstrap interval for median minutes saved on matched routes (unreleased on main) |
 | [quantiles.rt](examples/quantiles.rt), [bootstrap.rt](examples/bootstrap.rt) | Medians, percentiles, and an interval from resamples |
 | [binomial.rt](examples/binomial.rt), [sign_test.rt](examples/sign_test.rt) | Exact chances of counts |

@@ -149,8 +149,8 @@ unfolding exact_high
 intervals-exact_high-returns known =
   grind auto
 
-pub intervals-paired_bootstrap-returns-in-Err : needs.intervals-paired_bootstrap-returns-in-Err-goal
-intervals-paired_bootstrap-returns-in-Err generics known =
+pub intervals-bootstrap_rows-returns-in-Err : needs.intervals-bootstrap_rows-returns-in-Err-goal
+intervals-bootstrap_rows-returns-in-Err generics known =
   let it = known.loop-left in
   let step = specs.Replicates (generics.F-Fn.post known.args.score) known.args.rows.now in
   let out : Result Quantiles Error = Err known.in-Err.field-0 in
@@ -160,8 +160,8 @@ intervals-paired_bootstrap-returns-in-Err generics known =
       (Err known.in-Err.field-0, grind auto, (refl, grind auto, tt))) in
   grind (auto, whole)
 
-pub intervals-paired_bootstrap-loop-left-preserved : needs.intervals-paired_bootstrap-loop-left-preserved-goal
-intervals-paired_bootstrap-loop-left-preserved generics known =
+pub intervals-bootstrap_rows-loop-left-preserved : needs.intervals-bootstrap_rows-loop-left-preserved-goal
+intervals-bootstrap_rows-loop-left-preserved generics known =
   let it = known.loop-left in
   let step = specs.Replicates (generics.F-Fn.post known.args.score) known.args.rows.now in
   let more : suc (it.left - 1) ≡ it.left = omega only known.loop-left-test.is in
@@ -169,8 +169,8 @@ intervals-paired_bootstrap-loop-left-preserved generics known =
     (subst (λ n. step n it.done it.random out after) more
       (Ok known.in-Ok.field-0, grind auto, grind (auto, rest)))
 
-pub intervals-paired_bootstrap-returns : needs.intervals-paired_bootstrap-returns-goal
-intervals-paired_bootstrap-returns generics known =
+pub intervals-bootstrap_rows-returns : needs.intervals-bootstrap_rows-returns-goal
+intervals-bootstrap_rows-returns generics known =
   let it = known.loop-left in
   let step = specs.Replicates (generics.F-Fn.post known.args.score) known.args.rows.now in
   let none : 0 ≡ it.left = omega only known.loop-left-test.is in

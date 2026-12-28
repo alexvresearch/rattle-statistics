@@ -19,7 +19,7 @@ reference for what a statistics library covers.
 | Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
 | Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher's test takes two rows and two columns |
 | Multiple tests (unreleased on main) | Bonferroni, Holm and Benjamini-Hochberg adjusted p-values | One family at a time |
-| Paired bootstrap (unreleased on main) | A user-supplied statistic and percentile intervals | Pairs of two floating-point values |
+| Bootstrap callbacks (unreleased on main) | Percentile intervals for measurements, pairs and typed rows | Rows must be copyable and scores finite |
 | Intervals | Mean, difference, variance, proportion, correlation, bootstrap of the mean | |
 | Density | One small normal curve for each value | One dimension |
 | Random numbers | Every distribution, permutations, choices, resamples | Not for secrets |
@@ -28,7 +28,7 @@ reference for what a statistics library covers.
 
 1. Exact rank tests with tied values.
 2. Fitting gamma and Weibull distributions to positive observations.
-3. Bootstrap callbacks for single measurements and arbitrary row types, and permutation tests.
+3. Permutation tests for independent samples and paired differences.
 4. Comparisons of pairs after an analysis of variance.
 5. Shapiro-Wilk and Anderson-Darling tests of normality.
 6. Kendall's correlation.

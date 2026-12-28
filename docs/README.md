@@ -111,6 +111,11 @@ let means = bootstrap(&minutes, 10_000, &mut Random::new(1)).unwrap();
 let range = means.central_interval(1, 40).unwrap();         // 2.5% off each side
 ```
 
+On main, use [`bootstrap_by`](../examples/bootstrap_by.rt) to estimate a
+median instead. For matched measurements, [`paired_bootstrap`](../examples/paired_bootstrap.rt)
+keeps both values together on every draw. Use `bootstrap_rows` for other
+copyable records.
+
 ## Draw at random
 
 `Random::new(seed)` gives the same numbers for the same seed on every machine.

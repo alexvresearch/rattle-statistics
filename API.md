@@ -240,22 +240,28 @@ Each returns an `Interval` with `low` and `high`. The confidence is between 0 an
 
 `bootstrap(values, count, random)` returns the `Quantiles` of so many means of resamples.
 
-### Paired bootstrap (unreleased on main)
+### Bootstrap callbacks (unreleased on main)
 
-`intervals::paired_bootstrap(rows, count, random, score)` takes a nonempty
-`&[(f64, f64)]` and returns `Result<Quantiles, Error>`. Each replicate draws
-`rows.len()` indices with replacement and copies the pairs in draw order.
-`score` receives that slice and returns `Result<f64, Error>`. The callback must
-accept any slice of pairs. Return an error for invalid values or an undefined
-statistic. The library passes the original coordinates through unchanged.
-The first error stops the run. A successful score that
-is NaN or infinite causes `Error::NonFinite`. A failed replicate consumes
-its own draws and no further ones.
+All three functions in `intervals` return `Result<Quantiles, Error>`.
+Each replicate draws as many rows as the input has, with replacement.
+The statistic receives a slice of complete observations in draw order and
+returns `Result<f64, Error>`. Its contract must accept any slice of that type.
 
-An empty input returns `Error::Undefined` before drawing. For nonempty input,
-zero replicates return empty quantiles without calling the statistic.
+| Call | Slice passed to the statistic | Input validation |
+| --- | --- | --- |
+| `bootstrap_by(values, count, random, score)` | `&[f64]` | Rejects NaN or infinity before the first draw, even when count is zero. |
+| `paired_bootstrap(rows, count, random, score)` | `&[(f64, f64)]` | The statistic checks the supplied coordinates. |
+| `bootstrap_rows(rows, count, random, score)` | `&[T]` where `T: Drop + Copy` | The statistic checks the supplied rows. |
+
+Empty input returns `Error::Undefined`. For valid input, zero replicates
+return empty quantiles without calling the statistic. Neither case advances
+the generator. A callback error stops the run and propagates unchanged.
+A NaN or infinite score returns `Error::NonFinite`. Both failures consume
+the current replicate's draws and no further ones.
+
 Use `central_interval(1, 40)` on the result for a 95% percentile interval.
-See [median travel time saved](examples/paired_bootstrap.rt).
+See [median delivery times](examples/bootstrap_by.rt) and
+[median travel time saved](examples/paired_bootstrap.rt).
 
 ## Random numbers
 

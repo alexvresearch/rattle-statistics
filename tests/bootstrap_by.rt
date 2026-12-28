@@ -1,0 +1,76 @@
+use statistics::intervals::{bootstrap, bootstrap_by, bootstrap_rows, paired_bootstrap};
+use statistics::describe::moments;
+use statistics::{Error, Quantiles, Random};
+
+fn main() {
+    let mut random = Random::new(71);
+    let medians = bootstrap_by(&[3., 6., 15.], 9, &mut random, |values| {
+        let Some(value) = Quantiles::new(values)?.median()? else { return Err(Error::Undefined); };
+        Ok(value)
+    }).unwrap();
+    assert_eq!(medians.central_interval(1, 8), Ok(Some((3.0, 6.0))));
+    // Seed 71 draws the same triples as the paired bootstrap fixture:
+    // 100 112 202 002 110 012 120 012 200.
+    let values = [3., 6., 15.];
+    let mut first = Random::new(71);
+    let means = bootstrap_by(&values, 9, &mut first, |draw| {
+        let Some(value) = moments(draw)?.mean()? else { return Err(Error::Undefined); };
+        Ok(value)
+    }).unwrap();
+    let mut second = Random::new(71);
+    let specialized = bootstrap(&values, 9, &mut second).unwrap();
+    let mut third = Random::new(71);
+    let paired = paired_bootstrap(&[(3., 1.), (6., 2.), (15., 3.)], 9, &mut third, |draw| {
+        let mut sum = 0.0f64;
+        for pair in draw { sum += pair.0; }
+        Ok(sum / 3.0)
+    }).unwrap();
+    let expected = [4., 5., 7., 7., 8., 8., 8., 9., 11.];
+    let middle = [3., 3., 3., 6., 6., 6., 6., 6., 15.];
+    for i in 0..9 {
+        let found = means.quantile(i, 8);
+        assert_eq!(found, Ok(Some(expected[i])));
+        assert_eq!(found, specialized.quantile(i, 8));
+        assert_eq!(found, paired.quantile(i, 8));
+        assert_eq!(medians.quantile(i, 8), Ok(Some(middle[i])));
+    }
+    assert_eq!(means.central_interval(1, 16), Ok(Some((4.5, 10.0))));
+    assert_eq!(random, first);
+    assert_eq!(random, second);
+    assert_eq!(random, third);
+    // A custom row statistic can keep integer identifiers intact.
+    let mut typed = Random::new(71);
+    let keys = [9007199254740992i64, 9007199254740993i64, 9007199254740994i64];
+    let counts = bootstrap_rows(&keys, 9, &mut typed, |draw| {
+        let mut selected = 0.0f64;
+        for key in draw { if *key == 9007199254740993i64 { selected += 1.0; } }
+        Ok(selected)
+    }).unwrap();
+    assert_eq!(counts.median(), Ok(Some(1.0)));
+    assert_eq!(counts.central_interval(0, 1), Ok(Some((0.0, 2.0))));
+    assert_eq!(typed, random);
+    assert_eq!(random.next(), 10173431280668469654u64);
+
+    let mut failed = Random::new(71);
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(bootstrap_by(&[3., 6., bad], 1, &mut failed, |_| Ok(1.0)), Err(Error::NonFinite)));
+        assert!(matches!(bootstrap_by(&[bad], 0, &mut failed, |_| Ok(1.0)), Err(Error::NonFinite)));
+    }
+    assert!(matches!(bootstrap_by(&[], 1, &mut failed, |_| Ok(1.0)), Err(Error::Undefined)));
+    assert_eq!(bootstrap_by(&values, 0, &mut failed, |_| Err(Error::Overflow)).unwrap().median(), Ok(None));
+    assert_eq!(failed, Random::new(71));
+    let result = bootstrap_by(&values, 9, &mut failed, |draw| {
+        if draw[2] == 15.0 { Err(Error::InvalidParameter) } else { Ok(0.0) }
+    });
+    assert!(matches!(result, Err(Error::InvalidParameter)));
+    let mut replay = Random::new(71);
+    replay.resample(3);
+    replay.resample(3);
+    assert_eq!(failed, replay);
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(bootstrap_by(&values, 9, &mut failed, |_| Ok(bad)), Err(Error::NonFinite)));
+        replay.resample(3);
+        assert_eq!(failed, replay);
+    }
+    println!("ok bootstrap callback values, percentile interpolation and stopping state");
+}
