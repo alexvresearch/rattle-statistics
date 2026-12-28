@@ -2,6 +2,7 @@ pub mod Counting
 pub mod Describing
 pub mod Distributions
 pub mod Exact
+pub mod Fitting
 pub mod Hypotheses
 pub mod Intervals
 pub mod Numbers
@@ -13,6 +14,7 @@ pub from Rattle.statistics.specs.Counting use *
 pub from Rattle.statistics.specs.Describing use *
 pub from Rattle.statistics.specs.Distributions use *
 pub from Rattle.statistics.specs.Exact use *
+pub from Rattle.statistics.specs.Fitting use *
 pub from Rattle.statistics.specs.Intervals use *
 pub from Rattle.statistics.specs.Hypotheses use *
 pub from Rattle.statistics.specs.Numbers use *

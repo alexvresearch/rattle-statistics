@@ -45,6 +45,25 @@ Shapes and degrees of freedom go up to 1e9.
 | `quantile(p)` | The smallest count with `at_most` of `p` or more. `p` is below 1. |
 | `mean()`, `variance()`, `draw(random)` | |
 
+## Maximum likelihood fits (unreleased on main)
+
+Each function takes a slice of independent observations (`&[f64]`) and returns
+a `Result` containing a law you can query or sample. The fits use
+`describe::moments` in input order and give every observation equal weight.
+
+| Call | Estimate | Constraints |
+| --- | --- | --- |
+| `fit::normal(values)` | `Distribution` with the sample mean and `std_dev(0)` | Divide by n. The deviation must be positive. |
+| `fit::exponential(waits)` | `Distribution` with rate 1 / mean wait and location zero | Nonnegative waits. The rate and its reciprocal must be positive and finite. |
+| `fit::poisson(counts)` | `Counts` with the sample mean | Equal exposure, whole counts from 0 up to but excluding 2^64. The mean must be positive and at most 1e9. |
+
+An empty slice returns `Error::Undefined`. Any NaN or infinity returns
+`Error::NonFinite` before the support checks. An invalid observation or
+constructor parameter returns `Error::InvalidParameter`, including all-zero
+waits or counts. Summary errors such as `Error::Overflow` propagate.
+The count check uses the supplied floats. It cannot detect precision lost
+when converting integers above 2^53 to floats.
+
 ## Summaries
 
 | Call | Result |

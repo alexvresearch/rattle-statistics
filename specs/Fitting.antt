@@ -1,0 +1,47 @@
+-- Each observation contributes one push to the summary, in slice order.
+from Rattle.statistics.specs.Counting use poisson
+from Rattle.statistics.specs.Numbers use floor_of, ratio_of, whole
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use eq, lt
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from Rattle.statistics.specs.Describing use collected
+from Rattle.statistics.specs.Distributions use exponential, normal
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.specs.Samples use empty, mean, std_dev
+from Rattle.statistics.types use Error, counts-Counts, distribution-Distribution
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIeee.Float use Float, binary64
+from std.List use List, [], ◌∷◌
+
+abbrev required : Result (Option Float) Error → Result Float Error
+required answer = elim answer [
+    Err e ↦ Err e
+  | Ok None ↦ Err Error.Undefined
+  | Ok (Some value) ↦ Ok value
+  ]
+
+abbrev pub fit_normal : List Float → Result distribution-Distribution Error
+fit_normal values =
+  with_result (collected values empty) (λ sample.
+    with_result (required (mean sample)) (λ center.
+      with_result (required (std_dev sample 0)) (normal center)))
+
+-- The upper bound excludes 2^64, which rounds like the largest u64.
+abbrev pub supported : List Float → Bool → Bool
+supported [] counts = true
+supported (x ∷ xs) counts =
+  not (lt x (whole 0)) &&
+  (not counts || (lt x (of_bits binary64 4895412794951729152) && eq x (whole (floor_of x)))) &&
+  supported xs counts
+
+abbrev pub support_mean : List Float → Bool → Result Float Error
+support_mean values counts =
+  with_result (collected values empty) (λ sample.
+    cond (supported values counts) (required (mean sample)) (Err Error.InvalidParameter))
+
+abbrev pub fit_exponential : List Float → Result distribution-Distribution Error
+fit_exponential values =
+  with_result (support_mean values false) (λ wait. exponential (ratio_of (whole 1) wait))
+
+abbrev pub fit_poisson : List Float → Result counts-Counts Error
+fit_poisson values = with_result (support_mean values true) poisson

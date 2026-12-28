@@ -1,0 +1,40 @@
+use statistics::{fit, Counts, Distribution, Error};
+
+fn main() {
+    assert_eq!(fit::normal(&[-1.0, 5.0]), Distribution::normal(2.0, 3.0));
+    // Mean 3, squared deviations 4 + 1 + 9, with divisor 3.
+    let law = fit::normal(&[1.0, 2.0, 6.0]).unwrap();
+    assert!((law.variance().unwrap() - 14.0 / 3.0).abs() < 1e-14);
+    assert_eq!(law.mean(), Some(3.0));
+    assert_eq!(fit::normal(&[-1e200, 1e200]), Distribution::normal(0.0, 1e200));
+    assert_eq!(fit::normal(&[7.0]), Err(Error::InvalidParameter));
+    assert_eq!(fit::normal(&[7.0, 7.0]), Err(Error::InvalidParameter));
+
+    // Three events over six time units. Survival at two units is exp(-1).
+    let waits = fit::exponential(&[0.0, 1.0, 5.0]).unwrap();
+    assert!((waits.above(2.0) - 0.36787944117144233).abs() < 1e-14);
+    assert_eq!(fit::exponential(&[4.0]), Distribution::exponential(0.25));
+    assert_eq!(fit::exponential(&[5.0, -1.0]), Err(Error::InvalidParameter));
+    assert_eq!(fit::exponential(&[0.0]), Err(Error::InvalidParameter));
+    assert_eq!(fit::exponential(&[f64::from_bits(1)]), Err(Error::InvalidParameter));
+
+    // Three events in two periods. Zero events have probability exp(-1.5).
+    let counts = fit::poisson(&[-0.0, 3.0]).unwrap();
+    assert!((counts.exactly(0) - 0.22313016014842982).abs() < 1e-14);
+    assert_eq!(fit::poisson(&[0.0, 2e9]), Counts::poisson(1e9));
+    assert_eq!(fit::poisson(&[0.0, 0.0]), Err(Error::InvalidParameter));
+    for bad in [-1.0, 0.5, 2_000_000_001.0] {
+        assert_eq!(fit::poisson(&[1.0, bad]), Err(Error::InvalidParameter));
+    }
+
+    assert_eq!(fit::normal(&[]), Err(Error::Undefined));
+    assert_eq!(fit::exponential(&[]), Err(Error::Undefined));
+    assert_eq!(fit::poisson(&[]), Err(Error::Undefined));
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let values = [-1.0, bad];
+        assert_eq!(fit::normal(&values), Err(Error::NonFinite));
+        assert_eq!(fit::exponential(&values), Err(Error::NonFinite));
+        assert_eq!(fit::poisson(&values), Err(Error::NonFinite));
+    }
+    println!("ok maximum likelihood fits and invalid samples");
+}

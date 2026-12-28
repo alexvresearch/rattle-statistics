@@ -20,6 +20,12 @@ all_finite = record {
     loop-value = λ now. finite_list now.value-iterator ≡ finite_list now.values.now;
 }
 
+abbrev pub fit-supported : goal.fit-supported-given {0}
+fit-supported = record {
+    loop-value-measure = λ now. length now.value-iterator;
+    loop-value = λ now. specs.supported now.value-iterator now.counts ≡ specs.supported now.values.now now.counts;
+}
+
 abbrev pub resample_mean : resample_mean-given {𝓁, _}
 resample_mean = record {
     loop-index-measure = λ now. length now.index-iterator;

@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Fit normal, exponential and Poisson laws by maximum likelihood with
+  `fit::normal`, `fit::exponential` and `fit::poisson`.
+
 - Keep intermediate values in the beta continued fraction in the same
   floating-point type. This reduces conversions during Welch tests.
 

@@ -9,6 +9,7 @@ reference for what a statistics library covers.
 | --- | --- | --- |
 | Continuous distributions | Normal, log-normal, uniform, exponential, gamma, chi-squared, beta, Student, F, Weibull, Pareto, Cauchy, logistic, Laplace | SciPy has about a hundred. Shapes go up to 1e9 |
 | Counts | Binomial, Poisson, geometric, negative binomial, hypergeometric | Means up to 1e9 |
+| Maximum likelihood fits (unreleased on main) | Normal, exponential and Poisson | Independent observations, equal exposure for counts, fixed zero location for waits |
 | Summaries | Mean, variance, covariance, correlation, a fitted line, all mergeable | One explaining variable |
 | Shape | Quantiles, skewness, kurtosis, trimmed, weighted, geometric and harmonic means, median deviation, histograms | |
 | Tests of means and variances | t for one sample, pairs and two samples, F, analysis of variance | |
@@ -22,7 +23,7 @@ reference for what a statistics library covers.
 ## Next
 
 1. Exact probabilities of the rank tests for small samples.
-2. Finding the parameters of a distribution from a sample.
+2. Fitting gamma and Weibull distributions to positive observations.
 3. A bootstrap for any function of a sample, and permutation tests.
 4. Comparisons of pairs after an analysis of variance.
 5. Shapiro-Wilk and Anderson-Darling tests of normality.

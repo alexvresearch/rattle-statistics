@@ -1,0 +1,53 @@
+//! Maximum likelihood estimates for independent observations.
+
+use crate::describe::moments;
+use crate::number::{float_wide, floor_wide, over};
+use crate::{Counts, Distribution, Error};
+
+ghost { from std.Path use ◌≡◌ };
+
+/// Fit the normal law with the population standard deviation (divisor n).
+pub fn normal(values: &[f64]) -> Result<Distribution, Error>
+    ensures { result ≡ specs.fit_normal values.now }
+{
+    let sample = moments(values)?;
+    let Some(center) = sample.mean()? else { return Err(Error::Undefined); };
+    let Some(deviation) = sample.std_dev(0)? else { return Err(Error::Undefined); };
+    Distribution::normal(center, deviation)
+}
+
+fn supported(values: &[f64], counts: bool) -> bool
+    ensures { result ≡ specs.supported values.now counts }
+{
+    for value in values {
+        if *value < 0.0 { return false; }
+        if counts && !(*value < 18446744073709551616.0 && *value == float_wide(floor_wide(*value))) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Check finiteness before support so a non-finite input always takes priority.
+fn support_mean(values: &[f64], counts: bool) -> Result<f64, Error>
+    ensures { result ≡ specs.support_mean values.now counts }
+{
+    let sample = moments(values)?;
+    if !supported(values, counts) { return Err(Error::InvalidParameter); }
+    let Some(mean) = sample.mean()? else { return Err(Error::Undefined); };
+    Ok(mean)
+}
+
+/// Fit a zero-location exponential law to nonnegative waits.
+pub fn exponential(waits: &[f64]) -> Result<Distribution, Error>
+    ensures { result ≡ specs.fit_exponential waits.now }
+{
+    Distribution::exponential(over(1.0, support_mean(waits, false)?))
+}
+
+/// Fit a Poisson law to whole counts from equal periods of observation.
+pub fn poisson(counts: &[f64]) -> Result<Counts, Error>
+    ensures { result ≡ specs.fit_poisson counts.now }
+{
+    Counts::poisson(support_mean(counts, true)?)
+}

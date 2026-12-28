@@ -36,6 +36,16 @@ Counts work alike, with `exactly`, `at_most` and `at_least`. All of them include
 the count itself. `Binomial` is an older type that adds up weights one by one.
 `Counts::binomial` is much faster when there are many trials.
 
+On main, you can also [fit a distribution](../API.md#maximum-likelihood-fits-unreleased-on-main).
+For independent waits of 0, 1 and 5 minutes, the estimated event rate is
+three events in six minutes. The chance of waiting over two minutes is about 37%.
+
+```rust
+use statistics::fit;
+let waits = fit::exponential(&[0.0, 1.0, 5.0]).unwrap();
+let chance = waits.above(2.0);  // 0.367879
+```
+
 ## Choose a test
 
 A test asks how often luck alone gives a result at least as far out as yours.
