@@ -1,9 +1,11 @@
 //! Maximum likelihood estimates for independent observations.
 
 use crate::describe::moments;
-use crate::number::{float_wide, floor_wide, over};
-use crate::{Counts, Distribution, Error};
+use crate::number::{exp, float, float_wide, floor_wide, ln, ln_1p, minus, over, plus, times};
+use crate::special::{ln_ratio, LARGEST};
+use crate::{all_finite, Counts, Distribution, Error};
 
+ghost { from std.List use [] };
 ghost { from std.Path use ◌≡◌ };
 
 /// Fit the normal law with the population standard deviation (divisor n).
@@ -50,4 +52,118 @@ pub fn poisson(counts: &[f64]) -> Result<Counts, Error>
     ensures { result ≡ specs.fit_poisson counts.now }
 {
     Counts::poisson(support_mean(counts, true)?)
+}
+
+/// A zero-location Weibull estimate and its signed, dimensionless score.
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
+pub struct WeibullFit {
+    pub distribution: Distribution,
+    pub shape: f64,
+    pub scale: f64,
+    pub residual: f64,
+}
+
+#[derive(Clone, Copy, Debug, Drop, PartialEq, Eq)]
+pub enum WeibullError {
+    NonFinite,
+    InvalidSupport,
+    NoSpread,
+    NoConvergence,
+    InvalidScale,
+}
+
+fn lifetime_bounds(values: &[f64]) -> (f64, f64)
+    ensures { result ≡ specs.lifetime_bounds values.now specs.lifetime_start (specs.whole 0) }
+{
+    let mut low = f64::INFINITY;
+    let mut high = 0.0f64;
+    for x in values {
+        if *x < low { low = *x; }
+        if *x > high { high = *x; }
+    }
+    (low, high)
+}
+
+// Subtraction retains differences near the largest value. ln_ratio also
+// handles inputs so far apart that their ratio rounds down to zero.
+fn relative_logs(values: &[f64], high: f64) -> Vec<f64>
+    ensures { result ≡ specs.relative_logs values.now high [] }
+{
+    let mut done = Vec::with_capacity(values.len());
+    for x in values {
+        let z = if *x > times(0.5, high) {
+            ln_1p(over(minus(*x, high), high))
+        } else {
+            ln_ratio(*x, high)
+        };
+        done.push(z);
+    }
+    done
+}
+
+fn weighted_logs(logs: &[f64], k: f64) -> (f64, f64, f64)
+    ensures { result ≡ specs.weighted_logs logs.now k (specs.whole 0) (specs.whole 0) (specs.whole 0) }
+{
+    let mut total = 0.0f64;
+    let mut mass = 0.0f64;
+    let mut weighted = 0.0f64;
+    for z in logs {
+        let w = exp(times(k, *z));
+        total = plus(total, *z);
+        mass = plus(mass, w);
+        weighted = plus(weighted, times(*z, w));
+    }
+    (total, mass, weighted)
+}
+
+fn weibull_score(logs: &[f64], k: f64) -> (f64, f64)
+    ensures { result ≡ specs.weibull_score logs.now k }
+{
+    let (total, mass, weighted) = weighted_logs(logs, k);
+    let n = float(logs.len());
+    let shift = minus(over(total, n), over(weighted, mass));
+    (plus(1.0, times(k, shift)), over(mass, n))
+}
+
+// The profile score multiplied by shape starts at 1 in the limit at zero.
+// The caller checks the upper end of the bracket before entering the search.
+fn weibull_shape(logs: &[f64]) -> f64
+    ensures { result ≡ specs.weibull_shape logs.now }
+{
+    let mut low = 0.0f64;
+    let mut high = LARGEST;
+    let mut left = 96usize;
+    while left > 0 {
+        let mid = times(plus(low, high), 0.5);
+        if weibull_score(logs, mid).0 > 0.0 { low = mid; } else { high = mid; }
+        left -= 1;
+    }
+    times(plus(low, high), 0.5)
+}
+
+fn finish_weibull(high: f64, shape: f64, residual: f64, weight: f64) -> Result<WeibullFit, WeibullError>
+    ensures { result ≡ specs.finish_weibull high shape residual weight }
+{
+    if !(residual.abs() <= 1e-10) { return Err(WeibullError::NoConvergence); }
+    let scale = times(high, exp(over(ln(weight), shape)));
+    match Distribution::weibull(shape, scale) {
+        Err(_) => Err(WeibullError::InvalidScale),
+        Ok(distribution) => Ok(WeibullFit { distribution, shape, scale, residual }),
+    }
+}
+
+/// Fit complete positive lifetimes with fixed location zero. Require a
+/// bracketed shape at most 1e9 and a final absolute score at most 1e-10.
+pub fn weibull(values: &[f64]) -> Result<WeibullFit, WeibullError>
+    ensures { result ≡ specs.fit_weibull values.now }
+{
+    if !all_finite(values) { return Err(WeibullError::NonFinite); }
+    let (low, high) = lifetime_bounds(values);
+    if !(low > 0.0) { return Err(WeibullError::InvalidSupport); }
+    if !(low < high) { return Err(WeibullError::NoSpread); }
+    let logs = relative_logs(values, high);
+    if !(weibull_score(&logs, LARGEST).0 <= 0.0) { return Err(WeibullError::NoConvergence); }
+    let shape = weibull_shape(&logs);
+    let (residual, weight) = weibull_score(&logs, shape);
+    finish_weibull(high, shape, residual, weight)
 }

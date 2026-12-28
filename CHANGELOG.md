@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Fit a zero-location Weibull law to positive lifetimes with `fit::weibull`.
+  Inspect the fitted shape, scale and signed score residual.
+
 - Run `exact::sign_flip_mean` on up to 16 paired differences. Every sign
   assignment counts, including those that give identical means.
 

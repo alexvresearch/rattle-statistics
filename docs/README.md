@@ -46,6 +46,14 @@ let waits = fit::exponential(&[0.0, 1.0, 5.0]).unwrap();
 let chance = waits.above(2.0);  // 0.367879
 ```
 
+To fit complete lifetimes with a changing failure rate, use
+[`fit::weibull`](../API.md#weibull-lifetimes-with-location-fixed-at-zero).
+The [worked example](../examples/weibull_fit.rt) uses
+[12 service intervals from Proschan's aircraft study](https://statwww.epfl.ch/davison/BMA/CUPsample.pdf#page=14).
+The fitted probability that an interval exceeds 100 hours is about 35%.
+The fit assumes all intervals ended in a failure. Ongoing intervals require
+a method that accounts for censoring.
+
 ## Choose a test
 
 A test asks how often luck alone gives a result at least as far out as yours.

@@ -1,3 +1,4 @@
+pub mod Fitting
 pub mod Describing
 pub mod Intervals
 pub mod Exact

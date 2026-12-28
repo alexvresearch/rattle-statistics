@@ -1,0 +1,38 @@
+//! Independent 50-digit Newton estimates from weibull_reference.py.
+use statistics::fit::{weibull, WeibullError};
+use statistics::Distribution;
+
+fn check(data: &[f64], shape: f64, scale: f64, likelihood: f64) {
+    let fit = weibull(data).unwrap();
+    assert!((fit.shape / shape - 1.0).abs() < 1e-12);
+    assert!((fit.scale / scale - 1.0).abs() < 1e-12);
+    assert!(fit.residual.abs() <= 1e-10);
+    assert_eq!(Distribution::weibull(fit.shape, fit.scale), Ok(fit.distribution));
+    let mut product = 1.0f64;
+    for x in data { product *= fit.distribution.density(*x); }
+    assert!((product / likelihood - 1.0).abs() < 1e-12);
+}
+
+fn main() {
+    check(&[1., 2., 3., 4.], 2.453196946632160, 2.828695545858951, 0.002489722153645133);
+    check(&[1., 1., 2., 2., 5., 10.], 1.188648026754432, 3.739163601602564, 1.5619749903740594e-6);
+    check(&[3., 5., 7., 18., 43., 85., 91., 98., 100., 130., 230., 487.],
+        0.7939438069822436, 94.9648950761716, 4.301840332826201e-30);
+
+    for unit in [1e-250, 1.0, 1e250] {
+        let fit = weibull(&[4.0 * unit, unit, 2.0 * unit]).unwrap();
+        assert!((fit.shape - 2.012498043934779).abs() < 1e-12);
+        assert!((fit.scale / unit - 2.649305901448779).abs() < 1e-12);
+    }
+    assert_eq!(weibull(&[]), Err(WeibullError::NoSpread));
+    assert_eq!(weibull(&[4.]), Err(WeibullError::NoSpread));
+    assert_eq!(weibull(&[4., 4.]), Err(WeibullError::NoSpread));
+    for bad in [0.0, -0.0, -1.0] {
+        assert_eq!(weibull(&[2., bad]), Err(WeibullError::InvalidSupport));
+    }
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(weibull(&[0., bad]), Err(WeibullError::NonFinite));
+    }
+    assert_eq!(weibull(&[1., 1.000000000001]), Err(WeibullError::NoConvergence));
+    println!("ok Weibull fits, likelihoods, units, invalid lifetimes and shape cap");
+}

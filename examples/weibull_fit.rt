@@ -1,0 +1,13 @@
+//! Hours between air-conditioning failures on one aircraft.
+//! Proschan (1963), reproduced in Davison and Hinkley, Table 1.2.
+//! https://statwww.epfl.ch/davison/BMA/CUPsample.pdf#page=14
+use statistics::fit::weibull;
+
+fn main() {
+    let hours = [3., 5., 7., 18., 43., 85., 91., 98., 100., 130., 230., 487.];
+    let fit = weibull(&hours).unwrap();
+    let survival = fit.distribution.above(100.0);
+    println!("shape {}  scale {} hours  residual {}", fit.shape, fit.scale, fit.residual);
+    println!("Estimated probability of an interval over 100 hours = {}", survival);
+    assert!((survival - 0.3527942457118678).abs() < 1e-12);
+}

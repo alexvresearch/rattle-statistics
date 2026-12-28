@@ -500,3 +500,28 @@ exact-extreme_means = record {
   loop-sample = λ now. specs.extreme_means now.sample-iterator now.observed now.side now.count
     ≡ specs.extreme_means now.samples.now now.observed now.side zero;
 }
+
+abbrev pub fit-lifetime_bounds : goal.fit-lifetime_bounds-given {0}
+fit-lifetime_bounds = record {
+  loop-x = λ now. specs.lifetime_bounds now.x-iterator now.low now.high
+    ≡ specs.lifetime_bounds now.values.now specs.lifetime_start zero;
+}
+
+abbrev pub fit-relative_logs : goal.fit-relative_logs-given {0}
+fit-relative_logs = record {
+  loop-x = λ now. specs.relative_logs now.x-iterator now.high now.done
+    ≡ specs.relative_logs now.values.now now.high [];
+}
+
+abbrev pub fit-weighted_logs : goal.fit-weighted_logs-given {0}
+fit-weighted_logs = record {
+  loop-z = λ now. specs.weighted_logs now.z-iterator now.k now.total now.mass now.weighted
+    ≡ specs.weighted_logs now.logs.now now.k zero zero zero;
+}
+
+abbrev pub fit-weibull_shape : goal.fit-weibull_shape-given {0}
+fit-weibull_shape = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.shape_steps now.logs.now now.left now.low now.high
+    ≡ specs.weibull_shape now.logs.now;
+}

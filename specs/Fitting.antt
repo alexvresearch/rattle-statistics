@@ -1,17 +1,20 @@
 -- Each observation contributes one push to the summary, in slice order.
+from Prim.Native.Nat use ℕ, suc, zero
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.statistics.specs.Special use ln_ratio
 from Rattle.statistics.specs.Counting use poisson
-from Rattle.statistics.specs.Numbers use floor_of, ratio_of, whole
+from Rattle.statistics.specs.Numbers use exp_of, floor_of, gap_of, ln_1p_of, ln_of, product_of, ratio_of, sum_of, whole
 from RattleIeee.Bits use of_bits
-from RattleIeee.Compare use eq, lt
+from RattleIeee.Compare use eq, le, lt
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from Rattle.statistics.specs.Describing use collected
-from Rattle.statistics.specs.Distributions use exponential, normal
+from Rattle.statistics.specs.Distributions use exponential, normal, weibull
 from Rattle.statistics.specs.Hypotheses use with_result
-from Rattle.statistics.specs.Samples use empty, mean, std_dev
-from Rattle.statistics.types use Error, counts-Counts, distribution-Distribution
-from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
-from RattleIeee.Float use Float, binary64
-from std.List use List, [], ◌∷◌
+from Rattle.statistics.specs.Samples use all_finite, empty, mean, std_dev
+from Rattle.statistics.types use Error, counts-Counts, distribution-Distribution, fit-WeibullError, fit-WeibullFit
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, length
+from RattleIeee.Float use Float, binary64, inf
+from std.List use List, [], ◌∷◌, ◌++◌
 
 abbrev required : Result (Option Float) Error → Result Float Error
 required answer = elim answer [
@@ -45,3 +48,79 @@ fit_exponential values =
 
 abbrev pub fit_poisson : List Float → Result counts-Counts Error
 fit_poisson values = with_result (support_mean values true) poisson
+
+-- Normalize by the largest lifetime so that every exponential weight is
+-- at most one, with at least one unit weight.
+abbrev pub lifetime_start : Float
+lifetime_start = inf false
+
+abbrev pub lifetime_bounds : List Float → Float → Float → Float × Float
+lifetime_bounds [] low high = (low, high)
+lifetime_bounds (x ∷ xs) low high =
+  lifetime_bounds xs (cond (lt x low) x low) (cond (lt high x) x high)
+
+abbrev pub relative_logs : List Float → Float → List Float → List Float
+relative_logs [] high done = done
+relative_logs (x ∷ xs) high done =
+  let z = cond (lt (product_of (of_bits binary64 4602678819172646912) high) x)
+        (ln_1p_of (ratio_of (gap_of x high) high)) (ln_ratio x high) in
+  relative_logs xs high (done ++ [ z ])
+
+-- sum z, sum exp(k z), sum z exp(k z)
+abbrev pub weighted_logs : List Float → Float → Float → Float → Float → Float × Float × Float
+weighted_logs [] k total mass weighted = (total, mass, weighted)
+weighted_logs (z ∷ zs) k total mass weighted =
+  let w = exp_of (product_of k z) in
+  weighted_logs zs k (sum_of total z) (sum_of mass w) (sum_of weighted (product_of z w))
+
+-- Dimensionless profile score and mean weight.
+abbrev pub weibull_score : List Float → Float → Float × Float
+weibull_score logs k =
+  let sums = weighted_logs logs k (whole 0) (whole 0) (whole 0) in
+  let n = whole (length logs) in
+  let shift = gap_of (ratio_of sums.0 n) (ratio_of sums.2 sums.1) in
+  (sum_of (whole 1) (product_of k shift), ratio_of sums.1 n)
+
+abbrev pub shape_cap : Float
+shape_cap = of_bits binary64 4741671816366391296
+
+abbrev midpoint : Float → Float → Float
+midpoint low high = product_of (sum_of low high) (of_bits binary64 4602678819172646912)
+
+abbrev pub bisect_shape : List Float → (Float → Float → Float) → Float → Float → Float
+bisect_shape logs next low high =
+  let mid = midpoint low high in
+  cond (lt (whole 0) (weibull_score logs mid).0) (next mid high) (next low mid)
+
+unfoldable pub shape_steps : List Float → ℕ → Float → Float → Float
+shape_steps logs zero = midpoint
+shape_steps logs (suc n) = bisect_shape logs (shape_steps logs n)
+
+unfoldable pub weibull_shape : List Float → Float
+weibull_shape logs = shape_steps logs 96 (whole 0) shape_cap
+
+abbrev Fitted : Type 0
+Fitted = Result fit-WeibullFit fit-WeibullError
+
+abbrev pub finish_weibull : Float → Float → Float → Float → Fitted
+finish_weibull high shape residual weight =
+  let scale = product_of high (exp_of (ratio_of (ln_of weight) shape)) in
+  cond (le (abs residual) (of_bits binary64 4457293557087583675))
+    (elim (weibull shape scale) [
+        Err _ ↦ Err fit-WeibullError.InvalidScale
+      | Ok law ↦ Ok (record { distribution = law; shape = shape; scale = scale; residual = residual; })
+      ])
+    (Err fit-WeibullError.NoConvergence)
+
+abbrev pub fit_weibull : List Float → Fitted
+fit_weibull values =
+  let bounds = lifetime_bounds values (inf false) (whole 0) in
+  let logs = relative_logs values bounds.1 [] in
+  let k = weibull_shape logs in
+  let final = weibull_score logs k in
+  cond (not (all_finite values)) (Err fit-WeibullError.NonFinite)
+    (cond (not (lt (whole 0) bounds.0)) (Err fit-WeibullError.InvalidSupport)
+      (cond (not (lt bounds.0 bounds.1)) (Err fit-WeibullError.NoSpread)
+        (cond (le (weibull_score logs shape_cap).0 (whole 0))
+          (finish_weibull bounds.1 k final.0 final.1)
+          (Err fit-WeibullError.NoConvergence))))

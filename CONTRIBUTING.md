@@ -39,10 +39,14 @@ bad indices, integer overflow, endless loops and panics.
 | [Summaries and quantiles](specs/Samples.antt) | Every step of each update, merge and answer, and that a sorted sample holds the same values |
 | [Special functions](specs/Special.antt), [distributions](specs/Distributions.antt), [counts](specs/Counting.antt) | Every result as a chain of 64-bit operations, with the rounds of each series and search |
 | [Paired observations by group](specs/Panel.antt) | Group selection, row order, pair updates and missing-data errors |
-| [Maximum likelihood fits](specs/Fitting.antt) | The sample summary, support checks, parameter formulas and constructor results |
+| [Maximum likelihood fits](specs/Fitting.antt) | Support checks, estimator formulas, Weibull score and bisection steps, constructor results |
 | [Random numbers](specs/Randoms.antt) | Every draw and the state after it. A permutation holds each row once |
 | [Tests](specs/Hypotheses.antt), [rank tests](specs/Ranking.antt), [exact tests](specs/Exact.antt) | The statistic, the freedom, the probability and every error. Ranks count the smaller and equal values of the sample |
 | [Intervals](specs/Intervals.antt), [shapes and densities](specs/Describing.antt) | Both ends, each bin, and every step of a sum |
+
+[Weibull references](tests/weibull_reference.py) use 50-digit decimal
+Newton iteration on unscaled lifetimes. The [tests](tests/weibull_fit.rt)
+check shape, scale and the product of densities against those results.
 
 The [exact Mann-Whitney tests](tests/mann_whitney.rt) compare all splits
 of two through eight observations against a separate rank-sum calculation.

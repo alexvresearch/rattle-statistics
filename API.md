@@ -48,7 +48,7 @@ Shapes and degrees of freedom go up to 1e9.
 ## Maximum likelihood fits (unreleased on main)
 
 Each function takes a slice of independent observations (`&[f64]`) and returns
-a `Result` containing a law you can query or sample. The fits use
+a `Result` containing a law you can query or sample. The three fits below use
 `describe::moments` in input order and give every observation equal weight.
 
 | Call | Estimate | Constraints |
@@ -63,6 +63,37 @@ constructor parameter returns `Error::InvalidParameter`, including all-zero
 waits or counts. Summary errors such as `Error::Overflow` propagate.
 The count check uses the supplied floats. It cannot detect precision lost
 when converting integers above 2^53 to floats.
+
+### Weibull lifetimes with location fixed at zero
+
+`fit::weibull(values)` takes complete, independent, positive lifetimes.
+It returns `Result<fit::WeibullFit, fit::WeibullError>`. A successful fit
+contains `shape`, `scale` in the original units, `distribution` and `residual`.
+The [aircraft example](examples/weibull_fit.rt) uses the fitted law to
+estimate the chance of an interval lasting more than 100 hours.
+
+For each lifetime x, let z = ln(x / max(x)) and w = exp(k z) at shape k.
+The signed residual is the profile log-likelihood derivative multiplied by
+k and divided by the sample size.
+
+```text
+residual = 1 + k (mean(z) - sum(w z) / sum(w))
+scale    = max(x) exp(ln(mean(w)) / k)
+```
+
+The residual approaches 1 as k approaches zero. The solver checks that
+it is nonpositive at 1e9, then bisects the bracket 96 times. A positive
+residual moves the lower endpoint up. The final midpoint must have
+absolute residual at most 1e-10. This tolerance measures the score,
+not the error in the estimated parameters.
+
+| Condition, checked in order | `WeibullError` |
+| --- | --- |
+| Any NaN or infinity | `NonFinite` |
+| Any zero or negative lifetime | `InvalidSupport` |
+| Empty, singleton or constant sample | `NoSpread` |
+| No bracket within the shape cap or failed residual check | `NoConvergence` |
+| The distribution constructor rejects the estimated parameters | `InvalidScale` |
 
 ## Summaries
 
