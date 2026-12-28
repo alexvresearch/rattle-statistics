@@ -1,0 +1,37 @@
+use statistics::Error;
+use statistics::panel::{pairs, Missing, Row};
+
+fn main() {
+    let rows = [
+        Row { group: 1, x: Some(1.0), y: Some(5.0) },
+        Row { group: 1, x: Some(80.0), y: None },
+        Row { group: 1, x: None, y: Some(70.0) },
+        Row { group: 1, x: Some(3.0), y: Some(1.0) },
+    ];
+    let kept = pairs(&rows, 1, Missing::Omit).unwrap();
+    assert_eq!(kept.count(), 2);
+    assert_eq!(kept.covariance(1).unwrap(), Some(-4.0));
+    assert_eq!(kept.x().mean().unwrap(), Some(2.0));
+    assert_eq!(kept.y().mean().unwrap(), Some(3.0));
+    assert!(matches!(pairs(&rows, 1, Missing::Reject), Err(Error::InvalidParameter)));
+    assert_eq!(pairs(&rows, 9, Missing::Reject).unwrap().count(), 0);
+    assert_eq!(pairs(&[], 1, Missing::Omit).unwrap().count(), 0);
+
+    // Merge earlier and later rows explicitly, keeping the same group key.
+    let early = pairs(&[rows[0], rows[1]], 1, Missing::Omit).unwrap();
+    let late = pairs(&[rows[2], rows[3]], 1, Missing::Omit).unwrap();
+    assert_eq!(early.merge(late).unwrap().covariance(1), kept.covariance(1));
+
+    let mixed = [
+        Row { group: 3, x: None, y: None },
+        Row { group: 2, x: Some(f64::NAN), y: Some(1.0) },
+        Row { group: 1, x: Some(4.0), y: Some(6.0) },
+        Row { group: 4, x: Some(1.0), y: Some(f64::INFINITY) },
+    ];
+    assert_eq!(pairs(&mixed, 1, Missing::Reject).unwrap().count(), 1);
+    assert!(matches!(pairs(&mixed, 2, Missing::Omit), Err(Error::NonFinite)));
+    assert_eq!(pairs(&mixed, 3, Missing::Omit).unwrap().count(), 0);
+    assert!(matches!(pairs(&mixed, 3, Missing::Reject), Err(Error::InvalidParameter)));
+    assert!(matches!(pairs(&mixed, 4, Missing::Reject), Err(Error::NonFinite)));
+    println!("ok complete pairs by group and missing-data policy");
+}

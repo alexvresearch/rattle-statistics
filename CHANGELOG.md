@@ -2,6 +2,8 @@
 
 ## Unreleased on main
 
+- Summarize matching rows with `panel::pairs`. Choose whether to reject
+  incomplete measurements or omit both coordinates.
 - Fit normal, exponential and Poisson laws by maximum likelihood with
   `fit::normal`, `fit::exponential` and `fit::poisson`.
 

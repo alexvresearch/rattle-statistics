@@ -401,3 +401,10 @@ ranks-restore = record {
   loop-bits = λ now. now.output ++ specs.restore now.order.now now.table.now now.bits-iterator
     ≡ specs.restore now.order.now now.table.now now.input.now;
 }
+
+abbrev pub panel-pairs : goal.panel-pairs-given {0}
+panel-pairs = record {
+  loop-row-measure = λ now. length now.row-iterator;
+  loop-row = λ now. specs.panel_pairs now.row-iterator now.group now.missing now.summary
+    ≡ specs.panel_pairs now.rows.now now.group now.missing specs.empty_pair;
+}

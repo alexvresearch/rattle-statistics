@@ -11,6 +11,7 @@ pub mod fit;
 pub mod hypothesis;
 pub mod intervals;
 mod number;
+pub mod panel;
 mod random;
 pub mod ranks;
 mod special;

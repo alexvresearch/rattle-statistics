@@ -1,0 +1,38 @@
+//! Check whether two sensors move together at each site.
+use statistics::Alternative::TwoSided;
+use statistics::hypothesis::correlation_test;
+use statistics::panel::{pairs, Missing, Row};
+use statistics::ranks::holm;
+
+fn main() {
+    let rows = [
+        Row { group: 7, x: Some(1.0), y: Some(1.0) },
+        Row { group: 2, x: Some(1.0), y: Some(2.0) },
+        Row { group: 7, x: Some(2.0), y: Some(2.0) },
+        Row { group: 2, x: Some(2.0), y: Some(4.0) },
+        Row { group: 7, x: None,      y: Some(9.0) },
+        Row { group: 7, x: Some(8.0), y: None },
+        Row { group: 2, x: Some(3.0), y: Some(1.0) },
+        Row { group: 7, x: Some(3.0), y: Some(4.0) },
+        Row { group: 2, x: Some(4.0), y: Some(3.0) },
+        Row { group: 7, x: Some(4.0), y: Some(3.0) },
+    ];
+
+    let sites = [2usize, 7];
+    let mut raw = Vec::new();
+    for i in 0..sites.len() {
+        let site = sites[i];
+        let sample = pairs(&rows, site, Missing::Omit).unwrap();
+        assert_eq!(sample.count(), 4);
+        let test = correlation_test(&sample, TwoSided).unwrap();
+        println!("site {}  n={}  r={}  p={}", site, sample.count(), test.statistic, test.p);
+        raw.push(test.p);
+    }
+    let adjusted = holm(&raw).unwrap();
+    for i in 0..sites.len() {
+        println!("site {}  Holm p={}", sites[i], adjusted[i]);
+    }
+    // For n=4, two-sided p = 1 - |r|. Here r is 0 and 0.8 respectively.
+    assert!((adjusted[0] - 1.0).abs() < 1e-13);
+    assert!((adjusted[1] - 0.4).abs() < 1e-13);
+}

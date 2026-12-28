@@ -81,6 +81,24 @@ when converting integers above 2^53 to floats.
 
 [How they are calculated](docs/summaries.md)
 
+## Paired observations by group (unreleased on main)
+
+`panel::pairs(rows, group, missing)` returns `Result<PairedMoments, Error>`.
+Supply a slice of `panel::Row` with a `usize` group key and two `Option<f64>`
+fields, `x` and `y`. A call scans the slice once and ignores other groups.
+
+- Complete rows go into the summary in input order. A NaN or infinity in a
+  complete row returns `Error::NonFinite`.
+- When either coordinate is `None`, `panel::Missing::Reject` returns
+  `Error::InvalidParameter`. `panel::Missing::Omit` skips the whole row,
+  including the other coordinate.
+- Processing stops at the first error in the selected group. An absent group
+  or one with all rows omitted returns an empty summary. `count()` gives the
+  number of retained pairs.
+
+The [sensor example](examples/panel.rt) tests two correlations and applies
+Holm's correction in the order the sites were requested.
+
 ## Shape: `describe`
 
 | Call | Result |

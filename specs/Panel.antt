@@ -1,0 +1,31 @@
+-- A group is read in row order. A missing coordinate affects the entire pair.
+from Prim.Native.Nat use ℕ
+from Rattle.statistics.specs.Samples use pair_pushed
+from Rattle.statistics.types use Error, PairedMoments, panel-Missing, panel-Row
+from RattleGenerated.Prelude use Err, None, Ok, Result, Some
+from native.Bool use eqb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+
+abbrev pub incomplete : PairedMoments → panel-Missing → Result PairedMoments Error
+incomplete pairs panel-Missing.Omit = Ok pairs
+incomplete pairs panel-Missing.Reject = Err Error.InvalidParameter
+
+abbrev pub panel_step : PairedMoments → panel-Row → ℕ → panel-Missing → Result PairedMoments Error
+panel_step pairs row group missing =
+  cond (eqb row.group group)
+    (elim row.x [
+        None ↦ incomplete pairs missing
+      | Some x ↦ elim row.y [
+            None ↦ incomplete pairs missing
+          | Some y ↦ pair_pushed pairs x y
+          ]
+      ])
+    (Ok pairs)
+
+abbrev pub panel_pairs : List panel-Row → ℕ → panel-Missing → PairedMoments → Result PairedMoments Error
+panel_pairs [] group missing pairs = Ok pairs
+panel_pairs (row ∷ rest) group missing pairs = elim (panel_step pairs row group missing) [
+    Err e ↦ Err e
+  | Ok next ↦ panel_pairs rest group missing next
+  ]

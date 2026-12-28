@@ -1,0 +1,52 @@
+//! Summaries of paired observations from interleaved groups.
+
+use crate::{Error, PairedMoments};
+
+ghost { from std.Path use ◌≡◌ };
+
+/// Two measurements from the same observation. Either can be absent.
+#[derive(Clone, Copy, Drop)]
+pub struct Row {
+    pub group: usize,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+}
+
+/// How to handle an incomplete row in the selected group.
+#[derive(Clone, Copy, Drop)]
+pub enum Missing {
+    /// Stop with Error::InvalidParameter.
+    Reject,
+    /// Skip both coordinates.
+    Omit,
+}
+
+fn incomplete(pairs: PairedMoments, missing: Missing) -> Result<PairedMoments, Error>
+    ensures { result ≡ specs.incomplete pairs missing }
+{
+    match missing {
+        Missing::Reject => Err(Error::InvalidParameter),
+        Missing::Omit => Ok(pairs),
+    }
+}
+
+fn step(pairs: PairedMoments, row: Row, group: usize, missing: Missing) -> Result<PairedMoments, Error>
+    ensures { result ≡ specs.panel_step pairs row group missing }
+{
+    if row.group != group { return Ok(pairs); }
+    let Some(x) = row.x else { return incomplete(pairs, missing); };
+    let Some(y) = row.y else { return incomplete(pairs, missing); };
+    pairs.push(x, y)
+}
+
+/// Read one group in input order. Complete pairs must be finite.
+/// An absent group or a group with no retained pairs gives an empty summary.
+pub fn pairs(rows: &[Row], group: usize, missing: Missing) -> Result<PairedMoments, Error>
+    ensures { result ≡ specs.panel_pairs rows.now group missing specs.empty_pair }
+{
+    let mut summary = PairedMoments::new();
+    for row in rows {
+        summary = step(summary, *row, group, missing)?;
+    }
+    Ok(summary)
+}
