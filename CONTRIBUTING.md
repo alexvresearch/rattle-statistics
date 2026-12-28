@@ -63,6 +63,10 @@ check shape, scale and the product of densities against those results.
 The [exact Mann-Whitney tests](tests/mann_whitney.rt) compare all splits
 of two through eight observations against a separate rank-sum calculation.
 
+The [Kendall tests](tests/kendall.rt) check the coefficient under ties on
+one or both axes and compare all exact alternatives to [SciPy
+references](tests/kendall_reference.py), including the eight-row limit.
+
 The [permutation tests](tests/permutation_mean.rt) compare all three tails
 against independent subset masks and integer sums for every nonempty split
 through eight observations, including repeated values and unequal groups.

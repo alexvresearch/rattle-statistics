@@ -20,6 +20,7 @@ reference for what a statistics library covers.
 | Independent label permutations (unreleased on main) | Exact difference of means with fixed group sizes and ties | Two nonempty groups, up to 16 observations total |
 | Paired sign flips (unreleased on main) | Exact one-sided and two-sided tests of the mean, including zeros and ties | Up to 16 finite differences |
 | Exact signed ranks (unreleased on main) | All sign assignments, inclusive tails | 1 to 16 nonzero differences without tied magnitudes |
+| Kendall tau-b (unreleased on main) | Coefficient with ties and exact untied inference | Quadratic pair counting, exact test for 2 to 8 rows |
 | Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
 | Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher's test takes two rows and two columns |
 | Multiple tests (unreleased on main) | Bonferroni, Holm and Benjamini-Hochberg adjusted p-values | One family at a time |
@@ -33,7 +34,7 @@ reference for what a statistics library covers.
 1. Exact rank tests with tied values.
 2. Seeded label permutations and sign flips for larger samples.
 3. Shapiro-Wilk and Anderson-Darling tests of normality.
-4. Kendall's correlation.
+4. Asymptotic Kendall inference with tie correction.
 5. Sample sizes for tests with estimated variances.
 6. Several variables: covariance matrices and the multivariate normal, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
 7. More distributions: triangular, truncated normal, von Mises, Gumbel.

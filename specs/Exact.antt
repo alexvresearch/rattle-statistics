@@ -1,5 +1,6 @@
 -- Tests that add up every outcome.
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.statistics.specs.Ranking use kendall_summary
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌
 from Rattle.statistics.specs.Counting use count_least, count_mass, count_mean, count_tails, hypergeometric, poisson, repeated, unlikely
 from Rattle.statistics.specs.Hypotheses use Tested, told, with_result, with_value
@@ -278,3 +279,33 @@ permutation_mean a b side =
           with_result (mean_gap left right) (λ observed.
             with_result (permutation_tail a b observed side) (λ p.
               told observed (inf false) (inf false) p))))))
+
+-- Inserting the new largest rank after j earlier ranks adds j concordances.
+abbrev pub shift_scores : List Float → Float → List Float → List Float
+shift_scores [] offset done = done
+shift_scores (s ∷ rest) offset done =
+  shift_scores rest offset (done ++ [ sum_of s offset ])
+
+abbrev pub insert_rank : List Float → List Float → List Float → List Float
+insert_rank scores [] done = done
+insert_rank scores (offset ∷ rest) done =
+  insert_rank scores rest (done ++ shift_scores scores offset [])
+
+abbrev pub kendall_scores : List Float → List Float → List Float → List Float
+kendall_scores [] offsets scores = scores
+kendall_scores (_ ∷ rest) offsets scores =
+  let next = offsets ++ [ whole (length offsets) ] in
+  kendall_scores rest next (insert_rank scores next [])
+
+abbrev pub kendall : List Float → List Float → Alternative → Tested
+kendall x y side =
+  cond (eqb (length x) (length y))
+    (cond (ltb 8 (length x)) (Err Error.CountOverflow)
+      (with_result (kendall_summary x y) (λ summary.
+        let scores = kendall_scores x [] null_signs in
+        let tails = inclusive scores summary.1 (whole 0) (whole 0) in
+        let total = whole (length scores) in
+        cond summary.2 (Err Error.InvalidParameter)
+          (told summary.0 (inf false) (inf false)
+            (rank_tail (ratio_of tails.0 total) (ratio_of tails.1 total) side)))))
+    (Err Error.LengthMismatch)

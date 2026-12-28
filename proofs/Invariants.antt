@@ -597,3 +597,35 @@ exact-extreme_splits = record {
   loop-row = λ now. specs.extreme_splits now.row-iterator now.n now.m now.observed now.side now.count
     ≡ specs.extreme_splits now.rows.now now.n now.m now.observed now.side zero;
 }
+
+abbrev pub ranks-compare_rest : goal.ranks-compare_rest-given {0}
+ranks-compare_rest = record {
+  loop-a-measure = λ now. length now.xs;
+  loop-a = λ now. specs.compare_rest now.x now.y now.xs.now now.ys.now now.c
+    ≡ specs.compare_rest now.x now.y now.args.xs.now now.args.ys.now now.counts;
+}
+
+abbrev pub ranks-pair_counts : goal.ranks-pair_counts-given {0}
+ranks-pair_counts = record {
+  loop-x-measure = λ now. length now.xs;
+  loop-x = λ now. specs.pair_counts now.xs.now now.ys.now now.c
+    ≡ specs.pair_counts now.args.xs.now now.args.ys.now specs.no_pairs;
+}
+
+abbrev pub exact-shift_scores : goal.exact-shift_scores-given {0}
+exact-shift_scores = record {
+  loop-score = λ now. specs.shift_scores now.score-iterator now.offset now.done
+    ≡ specs.shift_scores now.scores.now now.offset [];
+}
+
+abbrev pub exact-insert_rank : goal.exact-insert_rank-given {0}
+exact-insert_rank = record {
+  loop-offset = λ now. specs.insert_rank now.scores.now now.offset-iterator now.done
+    ≡ specs.insert_rank now.scores.now now.offsets.now [];
+}
+
+abbrev pub exact-kendall_scores : goal.exact-kendall_scores-given {0}
+exact-kendall_scores = record {
+  loop-row = λ now. specs.kendall_scores now.row-iterator now.offsets now.scores
+    ≡ specs.kendall_scores now.x.now [] specs.null_signs;
+}

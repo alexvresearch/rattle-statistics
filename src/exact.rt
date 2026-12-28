@@ -386,3 +386,52 @@ pub fn permutation_mean(a: &[f64], b: &[f64], side: Alternative) -> Result<Outco
     let p = permutation_tail(a, b, observed, side)?;
     told(observed, f64::INFINITY, f64::INFINITY, p)
 }
+
+fn shift_scores(scores: &[f64], offset: f64) -> Vec<f64>
+    ensures { result ≡ specs.shift_scores scores.now offset [] }
+{
+    let mut done = Vec::new();
+    for score in scores { done.push(plus(*score, offset)); }
+    done
+}
+
+fn insert_rank(scores: &[f64], offsets: &[f64]) -> Vec<f64>
+    ensures { result ≡ specs.insert_rank scores.now offsets.now [] }
+{
+    let mut done = Vec::new();
+    for offset in offsets {
+        done.extend_from_slice(&shift_scores(scores, *offset));
+    }
+    done
+}
+
+// With rows ordered by x, insert each new largest y rank at all positions.
+// Exactly j earlier ranks lie before position j, adding j concordant pairs.
+fn kendall_scores(x: &[f64]) -> Vec<f64>
+    ensures { result ≡ specs.kendall_scores x.now [] specs.null_signs }
+{
+    let mut scores = vec![0.0f64];
+    let mut offsets = Vec::new();
+    for row in x {
+        let next = float(offsets.len());
+        offsets.push(next);
+        scores = insert_rank(&scores, &offsets);
+    }
+    scores
+}
+
+/// Exact Kendall test for two to eight matched rows without ties.
+/// Under independence all relative rank permutations are equally likely.
+pub fn kendall(x: &[f64], y: &[f64], side: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.kendall x.now y.now side }
+{
+    if x.len() != y.len() { return Err(Error::LengthMismatch); }
+    if x.len() > 8 { return Err(Error::CountOverflow); }
+    let (tau, concordant, tied) = crate::ranks::kendall_summary(x, y)?;
+    if tied { return Err(Error::InvalidParameter); }
+    let scores = kendall_scores(x);
+    let (low, high) = inclusive(&scores, concordant);
+    let total = float(scores.len());
+    let p = rank_tail(over(low, total), over(high, total), side);
+    told(tau, f64::INFINITY, f64::INFINITY, p)
+}

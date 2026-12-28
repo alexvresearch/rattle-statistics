@@ -12,7 +12,7 @@ from Rattle.statistics.specs.Special use share
 from Rattle.statistics.types use Alternative, Error, PairedMoments, distribution-Distribution as Distribution, distribution-Shape
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, length
 from RattleIeee.Bits use of_bits
-from RattleIeee.Compare use lt
+from RattleIeee.Compare use eq, lt
 from RattleIeee.Float use Float, binary64, inf
 from RattleOwnership.References use RefValue
 from native.Bool use eqb, leb, ltb
@@ -319,3 +319,56 @@ Holm = Adjusted false
 
 abbrev pub BH : List Float → Result (List Float) Error → Type 0
 BH = Adjusted true
+
+-- Concordant, discordant, tied on x alone, y alone, or both axes.
+abbrev PairCounts : Type 0
+PairCounts = Float × Float × Float × Float × Float
+
+abbrev pub no_pairs : PairCounts
+no_pairs = (n0, n0, n0, n0, n0)
+
+abbrev pub count_pair : PairCounts → Float → Float → Float → Float → PairCounts
+count_pair c x y a b =
+  cond (eq x a)
+    (cond (eq y b)
+      (c.0, c.1, c.2, c.3, sum_of c.4 n1)
+      (c.0, c.1, sum_of c.2 n1, c.3, c.4))
+    (cond (eq y b)
+      (c.0, c.1, c.2, sum_of c.3 n1, c.4)
+      (cond ((lt x a && lt y b) || (lt a x && lt b y))
+        (sum_of c.0 n1, c.1, c.2, c.3, c.4)
+        (c.0, sum_of c.1 n1, c.2, c.3, c.4)))
+
+abbrev pub compare_rest : Float → Float → List Float → List Float → PairCounts → PairCounts
+compare_rest x y [] ys c = c
+compare_rest x y (a ∷ xs) [] c = c
+compare_rest x y (a ∷ xs) (b ∷ ys) c =
+  compare_rest x y xs ys (count_pair c x y a b)
+
+-- Compare each row only to its strict suffix.
+abbrev pub pair_counts : List Float → List Float → PairCounts → PairCounts
+pair_counts [] ys c = c
+pair_counts (x ∷ xs) [] c = c
+pair_counts (x ∷ xs) (y ∷ ys) c =
+  pair_counts xs ys (compare_rest x y xs ys c)
+
+abbrev pub kendall_summary : List Float → List Float → Result (Float × Float × Bool) Error
+kendall_summary xs ys =
+  let c = pair_counts xs ys no_pairs in
+  let comparable = sum_of c.0 c.1 in
+  let denom = root_of (product_of (sum_of comparable c.2) (sum_of comparable c.3)) in
+  let ties = lt n0 c.2 || lt n0 c.3 || lt n0 c.4 in
+  cond (eqb (length xs) (length ys))
+    (cond (ltb 134217728 (length xs)) (Err Error.CountOverflow)
+      (cond (all_finite xs && all_finite ys)
+        (cond (lt n0 denom)
+          (Ok (ratio_of (gap_of c.0 c.1) denom, c.0, ties))
+          (Err Error.Undefined))
+        (Err Error.NonFinite)))
+    (Err Error.LengthMismatch)
+
+abbrev pub kendall_tau_b : List Float → List Float → Result Float Error
+kendall_tau_b xs ys = elim (kendall_summary xs ys) [
+    Err e ↦ Err e
+  | Ok summary ↦ Ok summary.0
+  ]

@@ -95,6 +95,13 @@ The t tests suppose that the means are close to normal, which holds for
 large samples, or for small ones from a normal distribution. The rank tests
 don't, but they need independent values too. The tests in `ranks` use approximations.
 
+For [two judges ranking the same finalists](../examples/kendall.rt),
+`ranks::kendall_tau_b` measures agreement even when places are shared.
+The example also uses `exact::kendall` on two untied rankings of five finalists. The judges
+agree on eight of ten pairs, giving tau-b = 0.6. Under independent random
+rankings, 14 of the 120 possible relative orders show at least this much
+agreement. This one-sided test requires untied data.
+
 On main, [`exact::permutation_mean`](../examples/permutation_mean.rt) compares
 two independent groups of up to 16 observations in total. Use it when
 all assignments with those group sizes are equally likely under the null.

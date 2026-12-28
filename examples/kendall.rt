@@ -1,0 +1,18 @@
+//! Two judges rank the same five finalists. A smaller number is better.
+use statistics::Alternative::Greater;
+use statistics::exact::kendall;
+use statistics::ranks::kendall_tau_b;
+
+fn main() {
+    let first = [1., 2., 3., 4., 5.];
+    let second = [1., 3., 2., 5., 4.];
+    let agreement = kendall(&first, &second, Greater).unwrap();
+    // Eight of ten pairs agree. Fourteen of 120 possible rankings agree
+    // on at least that many pairs.
+    assert_eq!(agreement.p, 14.0 / 120.0);
+    println!("Kendall tau-b = {}, one-sided p = {}", agreement.statistic, agreement.p);
+
+    // A third judge allows joint places. Report the coefficient alone.
+    let third = [1., 1., 3., 4., 4.];
+    println!("First and third judges, tau-b = {}", kendall_tau_b(&first, &third).unwrap());
+}

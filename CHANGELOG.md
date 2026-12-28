@@ -2,6 +2,8 @@
 
 ## Unreleased on main
 
+- Measure rank agreement with `ranks::kendall_tau_b`, including ties.
+  Use `exact::kendall` for two to eight untied rows.
 - Test the difference of two means with `exact::permutation_mean`. Keep
   the original group sizes and count every tied observation separately.
 - Compare all pairs after one-way ANOVA with `hypothesis::contrasts` and

@@ -485,3 +485,71 @@ pub fn benjamini_hochberg(values: &[f64]) -> Result<Vec<f64>, Error>
 {
     adjust(true, values)
 }
+
+// Concordant, discordant, tied only on x, tied only on y, tied on both.
+type PairCounts = (f64, f64, f64, f64, f64);
+
+fn count_pair(c: PairCounts, x: f64, y: f64, a: f64, b: f64) -> PairCounts
+    ensures { result ≡ specs.count_pair c x y a b }
+{
+    if x == a {
+        if y == b { return (c.0, c.1, c.2, c.3, plus(c.4, 1.0)); }
+        return (c.0, c.1, plus(c.2, 1.0), c.3, c.4);
+    }
+    if y == b { return (c.0, c.1, c.2, plus(c.3, 1.0), c.4); }
+    if (x < a && y < b) || (a < x && b < y) {
+        return (plus(c.0, 1.0), c.1, c.2, c.3, c.4);
+    }
+    (c.0, plus(c.1, 1.0), c.2, c.3, c.4)
+}
+
+fn compare_rest(x: f64, y: f64, xs: &[f64], ys: &[f64], counts: PairCounts) -> PairCounts
+    ensures { result ≡ specs.compare_rest x y xs.now ys.now counts }
+{
+    let mut xs = xs;
+    let mut ys = ys;
+    let mut c = counts;
+    while let (Some((a, more)), Some((b, others))) = (xs.split_first(), ys.split_first()) {
+        c = count_pair(c, x, y, *a, *b);
+        xs = more;
+        ys = others;
+    }
+    c
+}
+
+fn pair_counts(xs: &[f64], ys: &[f64]) -> PairCounts
+    ensures { result ≡ specs.pair_counts xs.now ys.now specs.no_pairs }
+{
+    let mut xs = xs;
+    let mut ys = ys;
+    let mut c = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
+    while let (Some((x, more)), Some((y, others))) = (xs.split_first(), ys.split_first()) {
+        c = compare_rest(*x, *y, more, others, c);
+        xs = more;
+        ys = others;
+    }
+    c
+}
+
+// Tau-b, concordant pairs and whether either ranking contains a tie.
+pub(crate) fn kendall_summary(xs: &[f64], ys: &[f64]) -> Result<(f64, f64, bool), Error>
+    ensures { result ≡ specs.kendall_summary xs.now ys.now }
+{
+    if xs.len() != ys.len() { return Err(Error::LengthMismatch); }
+    // At 2^27 observations even the total pair count is still exact in f64.
+    if xs.len() > 134217728 { return Err(Error::CountOverflow); }
+    if !all_finite(xs) || !all_finite(ys) { return Err(Error::NonFinite); }
+    let (up, down, only_x, only_y, both) = pair_counts(xs, ys);
+    let comparable = plus(up, down);
+    let denom = root(times(plus(comparable, only_x), plus(comparable, only_y)));
+    if !(denom > 0.0) { return Err(Error::Undefined); }
+    Ok((over(minus(up, down), denom), up, only_x > 0.0 || only_y > 0.0 || both > 0.0))
+}
+
+/// Kendall's tau-b for matched observations, allowing ties on either axis.
+/// Visits every unordered pair once, using constant auxiliary space.
+pub fn kendall_tau_b(xs: &[f64], ys: &[f64]) -> Result<f64, Error>
+    ensures { result ≡ specs.kendall_tau_b xs.now ys.now }
+{
+    Ok(kendall_summary(xs, ys)?.0)
+}

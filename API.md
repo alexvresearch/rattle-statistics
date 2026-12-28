@@ -239,6 +239,7 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `rank_sum_test(a, b, side)` | Mann-Whitney's U of `a` with a normal approximation. |
 | `signed_rank_test(differences, side)` | Wilcoxon's positive rank sum with a normal approximation. Omits zeros and averages tied ranks. |
 | `rank_anova(groups)` | Kruskal-Wallis's H. |
+| `kendall_tau_b(x, y)` (unreleased on main) | Kendall’s coefficient with ties, without a p-value. |
 | `rank_correlation_test(x, y, side)` | Spearman's correlation. |
 | `same_distribution_test(a, b)`, `distribution_test(values, law)` | The widest gap, by Kolmogorov and Smirnov. |
 | `ranks(values)`, `rank_correlation(x, y)` | No test: the ranks, and the correlation alone. |
@@ -249,6 +250,7 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `poisson_test(seen, expected, side)` | The events seen. |
 | `fisher_exact_test((a, b), (c, d), side)` | The first cell. |
 | `permutation_mean(a, b, side)` (unreleased on main) | Difference of means under all assignments with the original sample sizes. |
+| `kendall(x, y, side)` (unreleased on main) | Kendall’s coefficient and exact test for untied rankings. |
 | `sign_flip_mean(differences, side)` (unreleased on main) | Mean of paired differences under independent sign flips. |
 | `mann_whitney(a, b, side)` (unreleased on main) | Number of pairs with the value from `a` strictly larger. |
 | `wilcoxon(differences, side)` (unreleased on main) | Wilcoxon's positive rank sum with exact sign probabilities. |
@@ -284,6 +286,36 @@ no residual degrees of freedom, or zero within-group variation gives
 variation. Unrepresentable variance, statistic or limits give `Overflow`.
 Summary and Student distribution errors propagate, including the limit
 of 1e9 degrees of freedom. Output size is quadratic in the group count.
+
+### Kendall tau-b (unreleased on main)
+
+`ranks::kendall_tau_b(x: &[f64], y: &[f64]) -> Result<f64, Error>`
+compares every pair of matched rows once. Let C and D count concordant
+and discordant pairs. Let X and Y count pairs tied only on x or only on
+y. A pair tied on both contributes to none of those four counts.
+Positive and negative zero tie.
+
+```text
+tau-b = (C - D) / sqrt((C + D + X) (C + D + Y))
+```
+
+The calculation takes quadratic time and constant extra space. The limit
+of 2^27 rows keeps the pair counts exactly representable as doubles.
+
+`exact::kendall(x, y, side)` returns an `Outcome` with tau-b as the
+statistic and both freedom fields infinite. It requires two to eight
+untied rows. Under the null, all relative orderings must be equally
+likely. Inserting the next largest rank after j earlier ranks adds j
+concordances. The test keeps all n! scores, including equal scores.
+`Less` counts scores at or below C and `Greater` counts scores at or
+above C. `TwoSided` doubles the smaller inclusive probability, capped at 1.
+
+Both functions reject unequal lengths (`LengthMismatch`), lengths over
+their respective limits (`CountOverflow`), and NaN or infinity (`NonFinite`).
+A zero denominator, including fewer than two rows or a constant column,
+gives `Undefined`. For an otherwise defined coefficient any tie on either
+axis gives `InvalidParameter` in the exact test. There is no automatic
+switch to an approximation.
 
 ### Exact permutation test of two means
 

@@ -1,0 +1,53 @@
+//! SciPy fixtures from kendall_reference.py.
+use statistics::ranks::kendall_tau_b;
+use statistics::exact::kendall;
+use statistics::Alternative::{Greater, Less, TwoSided};
+use statistics::Error;
+
+fn near(value: f64, expected: f64) {
+    assert!((value - expected).abs() < 1e-12);
+}
+
+fn check(x: &[f64], y: &[f64], tau: f64, low: f64, high: f64, both: f64) {
+    near(kendall_tau_b(x, y).unwrap(), tau);
+    near(kendall_tau_b(y, x).unwrap(), tau);
+    for (side, p) in [(Less, low), (Greater, high), (TwoSided, both)] {
+        let test = kendall(x, y, side).unwrap();
+        near(test.statistic, tau);
+        near(test.p, p);
+    }
+}
+
+fn main() {
+    let x = [1., 1., 2., 3., 4.];
+    let y = [1., 1., 3., 2., 3.];
+    near(kendall_tau_b(&x, &y).unwrap(), 0.7071067811865475);
+    near(kendall_tau_b(&y, &x).unwrap(), 0.7071067811865475);
+    near(kendall_tau_b(&[-0., 0., 1., 1., 2., 3.], &[1., 2., 3., 3., 4., 0.]).unwrap(), 0.22237479499833038);
+    near(kendall_tau_b(&[1., 1., 2.], &[3., 2., 1.]).unwrap(), -0.816496580927726);
+    assert_eq!(kendall_tau_b(&[1., 1., 2.], &[2., 2., 3.]), Ok(1.0));
+    assert_eq!(kendall_tau_b(&[1., 1., 2., 2.], &[0., 1., 0., 1.]), Ok(0.0));
+    assert_eq!(kendall(&x, &y, Less), Err(Error::InvalidParameter));
+    assert_eq!(kendall(&[1., 1., 2.], &[2., 2., 3.], Less), Err(Error::InvalidParameter));
+    assert_eq!(kendall(&[1., 2., 3.], &[1., 2., 2.], Greater), Err(Error::InvalidParameter));
+    check(&[1., 2.], &[2., 1.], -1., 0.5, 1., 1.);
+    check(&[1., 2., 3., 4., 5.], &[1., 3., 2., 5., 4.], 0.6, 115./120., 14./120., 28./120.);
+    check(&[1., 2., 3., 4., 5., 6.], &[6., 2., 5., 1., 4., 3.], -1./3., 169./720., 622./720., 338./720.);
+    let up = [1., 2., 3., 4., 5., 6., 7., 8.];
+    let down = [8., 7., 6., 5., 4., 3., 2., 1.];
+    check(&up, &down, -1., 1./40320., 1., 2./40320.);
+    assert_eq!(kendall(&up, &up, Greater).unwrap().p, 1./40320.);
+    assert_eq!(kendall(&[0.; 9], &[1.; 9], Less), Err(Error::CountOverflow));
+    assert_eq!(kendall_tau_b(&[], &[]), Err(Error::Undefined));
+    assert_eq!(kendall_tau_b(&[1.], &[2.]), Err(Error::Undefined));
+    assert_eq!(kendall_tau_b(&[1., 1.], &[1., 2.]), Err(Error::Undefined));
+    assert_eq!(kendall_tau_b(&[1., 2.], &[0., -0.]), Err(Error::Undefined));
+    assert_eq!(kendall(&[1., 1.], &[1., 2.], Less), Err(Error::Undefined));
+    assert_eq!(kendall_tau_b(&[1.], &[]), Err(Error::LengthMismatch));
+    assert_eq!(kendall(&[1.], &[], Less), Err(Error::LengthMismatch));
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(kendall_tau_b(&[bad, 1.], &[2., 3.]), Err(Error::NonFinite));
+        assert_eq!(kendall(&[1., 2.], &[3., bad], TwoSided), Err(Error::NonFinite));
+    }
+    assert_eq!(kendall_tau_b(&[-f64::MAX, f64::MAX], &[1., 2.]), Ok(1.0));
+}
