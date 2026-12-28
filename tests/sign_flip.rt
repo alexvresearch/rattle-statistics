@@ -1,0 +1,65 @@
+use statistics::Error;
+use statistics::Alternative::{Greater, Less, TwoSided};
+use statistics::exact::sign_flip_mean;
+
+fn main() {
+    let result = sign_flip_mean(&[2., 2., 0., -1.], Greater).unwrap();
+    assert_eq!(result.statistic, 0.75);
+    assert_eq!(result.p, 0.25);
+
+    // Zero assignments remain just as likely as every other assignment.
+    for side in [Greater, Less, TwoSided] {
+        assert_eq!(sign_flip_mean(&[-0., 0.], side).unwrap().p, 1.0);
+    }
+    assert_eq!(sign_flip_mean(&[2., -2.], Greater).unwrap().p, 0.75);
+    assert_eq!(sign_flip_mean(&[2., -2.], TwoSided).unwrap().p, 1.0);
+    assert_eq!(sign_flip_mean(&[-3.], Less).unwrap().p, 0.5);
+    assert_eq!(sign_flip_mean(&[1.; 16], Greater).unwrap().p, 1.0 / 65536.0);
+    assert!(matches!(sign_flip_mean(&[], Less), Err(Error::Undefined)));
+    assert!(matches!(sign_flip_mean(&[0.; 17], Greater), Err(Error::CountOverflow)));
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(sign_flip_mean(&[0., bad], Less), Err(Error::NonFinite)));
+    }
+    // A raw sum would overflow even though every mean is representable.
+    let wide = sign_flip_mean(&[f64::MAX, f64::MAX], TwoSided).unwrap();
+    assert_eq!(wide.statistic, f64::MAX);
+    assert_eq!(wide.p, 0.5);
+    for n in 1usize..8 { check(n); }
+    println!("ok sign-flip means for every sign through n=7, ties, zeros and limits");
+}
+
+// Independent oracle. Use integer sums for comparisons and a bit for each sign.
+fn total(n: usize, mask: usize) -> i64 {
+    let sizes = [2i64, 1, 0, 2, 5, 3, 1];
+    let mut sum = 0i64;
+    for i in 0..n {
+        if mask & (1usize << i) == 0 { sum -= sizes[i]; } else { sum += sizes[i]; }
+    }
+    sum
+}
+
+fn check(n: usize) {
+    let sizes = [2.0f64, 1., 0., 2., 5., 3., 1.];
+    let ways = 1usize << n;
+    for mask in 0usize..ways {
+        let mut values = Vec::new();
+        for i in 0..n {
+            values.push(if mask & (1usize << i) == 0 { -sizes[i] } else { sizes[i] });
+        }
+        let observed = total(n, mask);
+        let mut low = 0usize;
+        let mut high = 0usize;
+        let mut both = 0usize;
+        for other in 0usize..ways {
+            let sum = total(n, other);
+            if sum <= observed { low += 1; }
+            if sum >= observed { high += 1; }
+            if sum.abs() >= observed.abs() { both += 1; }
+        }
+        let result = sign_flip_mean(&values, TwoSided).unwrap();
+        assert_eq!(result.statistic, observed as f64 / n as f64);
+        assert_eq!(result.p, both as f64 / ways as f64);
+        assert_eq!(sign_flip_mean(&values, Less).unwrap().p, low as f64 / ways as f64);
+        assert_eq!(sign_flip_mean(&values, Greater).unwrap().p, high as f64 / ways as f64);
+    }
+}

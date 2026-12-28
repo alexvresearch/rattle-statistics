@@ -482,3 +482,21 @@ abbrev pub exact-u_scores : goal.exact-u_scores-given {0}
 exact-u_scores = record {
   loop-row = λ now. specs.u_scores now.row-iterator now.done ≡ specs.u_scores now.rows.now [];
 }
+
+abbrev pub exact-both_signs : goal.exact-both_signs-given {0}
+exact-both_signs = record {
+  loop-sample = λ now. specs.both_signs now.sample-iterator now.difference now.done
+    ≡ specs.both_signs now.samples.now now.difference [];
+}
+
+abbrev pub exact-sign_samples : goal.exact-sign_samples-given {0}
+exact-sign_samples = record {
+  loop-x = λ now. specs.sign_samples now.x-iterator now.samples
+    ≡ specs.sign_samples now.values.now specs.initial_flips;
+}
+
+abbrev pub exact-extreme_means : goal.exact-extreme_means-given {0}
+exact-extreme_means = record {
+  loop-sample = λ now. specs.extreme_means now.sample-iterator now.observed now.side now.count
+    ≡ specs.extreme_means now.samples.now now.observed now.side zero;
+}

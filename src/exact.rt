@@ -1,10 +1,11 @@
 //! Tests that add up every outcome.
 
 use crate::counts::Counts;
+use crate::describe::moments;
 use crate::hypothesis::{told, Outcome};
-use crate::number::{float, float_wide, floor_wide, over, plus, times};
+use crate::number::{float, float_wide, floor_wide, minus, over, plus, times};
 use crate::special::share;
-use crate::{all_finite, Alternative, Error};
+use crate::{all_finite, Alternative, Error, Moments};
 
 const LARGEST: u64 = 1_099_511_627_775;
 
@@ -257,4 +258,59 @@ pub fn mann_whitney(a: &[f64], b: &[f64], alternative: Alternative) -> Result<Ou
     let total = float(scores.len());
     let p = rank_tail(over(low, total), over(high, total), alternative);
     told(observed, f64::INFINITY, f64::INFINITY, p)
+}
+
+/// Keep both assignments even for zero. Equal means carry their full weight.
+fn both_signs(samples: &[Moments], difference: f64) -> Result<Vec<Moments>, Error>
+    ensures { result ≡ specs.both_signs samples.now difference [] }
+{
+    let mut done = Vec::new();
+    for sample in samples {
+        done.push((*sample).push(difference)?);
+        done.push((*sample).push(minus(0.0, difference))?);
+    }
+    Ok(done)
+}
+
+fn sign_samples(values: &[f64]) -> Result<Vec<Moments>, Error>
+    ensures { result ≡ specs.sign_samples values.now specs.initial_flips }
+{
+    let mut samples = vec![Moments::new()];
+    for x in values {
+        samples = both_signs(&samples, *x)?;
+    }
+    Ok(samples)
+}
+
+fn as_extreme(value: f64, observed: f64, side: Alternative) -> bool
+    ensures { result ≡ specs.as_extreme value observed side }
+{
+    match side {
+        Alternative::Less => value <= observed,
+        Alternative::Greater => value >= observed,
+        Alternative::TwoSided => value.abs() >= observed.abs(),
+    }
+}
+
+fn extreme_means(samples: &[Moments], observed: f64, side: Alternative) -> Result<f64, Error>
+    ensures { result ≡ specs.extreme_means samples.now observed side (specs.whole 0) }
+{
+    let mut count = 0.0f64;
+    for sample in samples {
+        let Some(value) = sample.mean()? else { return Err(Error::Undefined); };
+        if as_extreme(value, observed, side) { count = plus(count, 1.0); }
+    }
+    Ok(count)
+}
+
+/// Exact test of the mean of 1 to 16 finite paired differences.
+/// Under the null, each pair can be swapped independently with probability 1/2.
+pub fn sign_flip_mean(differences: &[f64], side: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.sign_flip_mean differences.now side }
+{
+    if differences.len() > 16 { return Err(Error::CountOverflow); }
+    let Some(observed) = moments(differences)?.mean()? else { return Err(Error::Undefined); };
+    let samples = sign_samples(differences)?;
+    let count = extreme_means(&samples, observed, side)?;
+    told(observed, f64::INFINITY, f64::INFINITY, over(count, float(samples.len())))
 }

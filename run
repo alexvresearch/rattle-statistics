@@ -28,7 +28,7 @@ case "${1-example}" in
     build-workload) compile benches/workload.rt build-workload ;;
     example) compile examples/quickstart.rt ;;
     test)
-        for name in main special distributions counts fit panel bootstrap_by paired_bootstrap wilcoxon mann_whitney hypotheses describe; do compile "tests/$name.rt"; done
+        for name in main special distributions counts fit panel bootstrap_by paired_bootstrap wilcoxon sign_flip mann_whitney hypotheses describe; do compile "tests/$name.rt"; done
         ;;
     prove)
         if [ -n "${RATTLE_SOURCE-}" ]; then

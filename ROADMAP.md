@@ -15,6 +15,7 @@ reference for what a statistics library covers.
 | Shape | Quantiles, skewness, kurtosis, trimmed, weighted, geometric and harmonic means, median deviation, histograms | |
 | Tests of means and variances | t for one sample, pairs and two samples, F, analysis of variance | |
 | Exact Mann-Whitney (unreleased on main) | All assignments with fixed group sizes, inclusive tails | Up to 16 distinct values across two nonempty samples |
+| Paired sign flips (unreleased on main) | Exact one-sided and two-sided tests of the mean, including zeros and ties | Up to 16 finite differences |
 | Exact signed ranks (unreleased on main) | All sign assignments, inclusive tails | 1 to 16 nonzero differences without tied magnitudes |
 | Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
 | Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher's test takes two rows and two columns |
@@ -28,7 +29,7 @@ reference for what a statistics library covers.
 
 1. Exact rank tests with tied values.
 2. Fitting gamma and Weibull distributions to positive observations.
-3. Permutation tests for independent samples and paired differences.
+3. Label permutations for independent samples and seeded sign flips for larger paired samples.
 4. Comparisons of pairs after an analysis of variance.
 5. Shapiro-Wilk and Anderson-Darling tests of normality.
 6. Kendall's correlation.

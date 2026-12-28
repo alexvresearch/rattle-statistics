@@ -69,7 +69,11 @@ That is `p`. A small one speaks against luck, but it isn't the chance that you a
 The tests with means suppose that the means are close to normal, which holds for
 large samples, or for small ones from a normal distribution. The rank tests
 don't, but they need independent values too. The tests in `ranks` use approximations.
-On main, [`exact::mann_whitney`](../examples/mann_whitney.rt) enumerates
+On main, [`exact::sign_flip_mean`](../examples/sign_flip.rt) tests the mean
+of up to 16 differences when either measurement in each pair could equally
+have received the treatment. Keep tied differences and zeros in the sample.
+
+[`exact::mann_whitney`](../examples/mann_whitney.rt) enumerates
 group assignments for two independent samples with up to 16 distinct values
 in total. For paired samples, [`exact::wilcoxon`](../examples/wilcoxon.rt) enumerates signs
 for up to 16 independent paired differences. It assumes symmetry about

@@ -1,9 +1,9 @@
 -- Tests that add up every outcome.
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌
 from Rattle.statistics.specs.Counting use count_least, count_mass, count_mean, count_tails, hypergeometric, poisson, repeated, unlikely
-from Rattle.statistics.specs.Hypotheses use Tested, told, with_result
-from Rattle.statistics.specs.Numbers use floor_of, product_of, ratio_of, sum_of, whole
-from Rattle.statistics.types use Alternative, Error, counts-Counts, counts-Law
+from Rattle.statistics.specs.Hypotheses use Tested, told, with_result, with_value
+from Rattle.statistics.specs.Numbers use floor_of, gap_of, product_of, ratio_of, sum_of, whole
+from Rattle.statistics.types use Alternative, Error, Moments, counts-Counts, counts-Law
 from RattleGenerated.Prelude use Err, Ok, Result, length
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use eq, le, lt
@@ -11,7 +11,8 @@ from RattleIeee.Float use Float, binary64, inf
 from native.Bool use eqb, ltb
 from std.Bool use Bool, cond, false, true, ◌||◌
 from Rattle.core.specs.Numbers.F64 use abs
-from Rattle.statistics.specs.Samples use all_finite
+from Rattle.statistics.specs.Samples use all_finite, empty, mean, pushed
+from Rattle.statistics.specs.Describing use collected
 from Rattle.statistics.specs.Special use share
 from std.List use List, [], ◌∷◌, ◌++◌
 
@@ -177,3 +178,41 @@ mann_whitney a b side =
                 (rank_tail (ratio_of tails.0 total) (ratio_of tails.1 total) side))))
           (Err Error.NonFinite))
         (Err Error.NonFinite)))
+
+-- One empty assignment. Each new difference extends every assignment
+-- twice, even when the two signs give the same mean.
+abbrev pub initial_flips : List Moments
+initial_flips = [ empty ]
+
+abbrev pub both_signs : List Moments → Float → List Moments → Result (List Moments) Error
+both_signs [] x done = Ok done
+both_signs (sample ∷ rest) x done =
+  with_result (pushed sample x) (λ same.
+    with_result (pushed sample (gap_of (whole 0) x)) (λ flipped.
+      both_signs rest x ((done ++ [ same ]) ++ [ flipped ])))
+
+abbrev pub sign_samples : List Float → List Moments → Result (List Moments) Error
+sign_samples [] samples = Ok samples
+sign_samples (x ∷ xs) samples =
+  with_result (both_signs samples x []) (λ next. sign_samples xs next)
+
+abbrev pub as_extreme : Float → Float → Alternative → Bool
+as_extreme value observed Alternative.Less = le value observed
+as_extreme value observed Alternative.Greater = le observed value
+as_extreme value observed Alternative.TwoSided = le (abs observed) (abs value)
+
+abbrev pub extreme_means : List Moments → Float → Alternative → Float → Result Float Error
+extreme_means [] observed side count = Ok count
+extreme_means (sample ∷ rest) observed side count =
+  with_value (mean sample) (λ value.
+    extreme_means rest observed side
+      (cond (as_extreme value observed side) (sum_of count (whole 1)) count))
+
+abbrev pub sign_flip_mean : List Float → Alternative → Tested
+sign_flip_mean values side =
+  cond (ltb 16 (length values)) (Err Error.CountOverflow)
+    (with_result (collected values empty) (λ sample.
+      with_value (mean sample) (λ observed.
+        with_result (sign_samples values initial_flips) (λ samples.
+          with_result (extreme_means samples observed side (whole 0)) (λ count.
+            told observed (inf false) (inf false) (ratio_of count (whole (length samples))))))))

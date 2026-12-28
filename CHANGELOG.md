@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Run `exact::sign_flip_mean` on up to 16 paired differences. Every sign
+  assignment counts, including those that give identical means.
+
 - Use `intervals::bootstrap_by` for a statistic of a finite sample or
   `intervals::bootstrap_rows` to resample complete rows of a copyable type.
 

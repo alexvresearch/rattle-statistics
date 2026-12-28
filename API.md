@@ -160,8 +160,31 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `binomial_test(successes, trials, probability, side)` | The successes. |
 | `poisson_test(seen, expected, side)` | The events seen. |
 | `fisher_exact_test((a, b), (c, d), side)` | The first cell. |
+| `sign_flip_mean(differences, side)` (unreleased on main) | Mean of paired differences under independent sign flips. |
 | `mann_whitney(a, b, side)` (unreleased on main) | Number of pairs with the value from `a` strictly larger. |
 | `wilcoxon(differences, side)` (unreleased on main) | Wilcoxon's positive rank sum with exact sign probabilities. |
+
+### Exact sign-flip test of a paired mean
+
+Pass `exact::sign_flip_mean` a slice of 1 to 16 finite differences, all
+taken in the same direction. Under the null, swapping the measurements
+within any pair leaves the joint distribution unchanged. Each of the 2^n
+sign assignments has equal weight. Zeros and repeated magnitudes are
+allowed. Even a zero contributes two assignments and counts toward the cap.
+
+The statistic is the original mean. `Less` counts means at or below it,
+`Greater` counts means at or above it, and `TwoSided` counts means at least
+as large in absolute value. The p-value is the count divided by the number
+of assignments. All-zero input gives 1 for every alternative. Means use
+`Moments` in input order, with comparisons on the rounded results.
+
+An empty sample returns `Error::Undefined`. More than 16 observations
+return `Error::CountOverflow` before checking values. A NaN or infinity
+returns `Error::NonFinite`. Errors from computing any mean propagate.
+
+The [layout example](examples/sign_flip.rt) includes both a tie and a zero.
+Use `exact::wilcoxon` for inference on signed ranks when its stricter
+input requirements hold.
 
 ### Exact Mann-Whitney test
 

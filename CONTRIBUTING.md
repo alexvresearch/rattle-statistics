@@ -47,6 +47,10 @@ bad indices, integer overflow, endless loops and panics.
 The [exact Mann-Whitney tests](tests/mann_whitney.rt) compare all splits
 of two through eight observations against a separate rank-sum calculation.
 
+The [paired sign-flip tests](tests/sign_flip.rt) compare all three tails to
+integer sums under every sign pattern through seven observations. The
+fixtures include ties, zeros and a mean whose unscaled sum would overflow.
+
 The [exact signed-rank tests](tests/wilcoxon.rt) enumerate all sign patterns
 through seven observations independently with integer masks. They check both
 inclusive tails and the two-sided probability for every pattern.
