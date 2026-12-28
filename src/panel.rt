@@ -34,8 +34,14 @@ fn step(pairs: PairedMoments, row: Row, group: usize, missing: Missing) -> Resul
     ensures { result ≡ specs.panel_step pairs row group missing }
 {
     if row.group != group { return Ok(pairs); }
-    let Some(x) = row.x else { return incomplete(pairs, missing); };
-    let Some(y) = row.y else { return incomplete(pairs, missing); };
+    observed(pairs, row.x, row.y, missing)
+}
+
+fn observed(pairs: PairedMoments, x: Option<f64>, y: Option<f64>, missing: Missing) -> Result<PairedMoments, Error>
+    ensures { result ≡ specs.observed pairs x y missing }
+{
+    let Some(x) = x else { return incomplete(pairs, missing); };
+    let Some(y) = y else { return incomplete(pairs, missing); };
     pairs.push(x, y)
 }
 
@@ -47,6 +53,34 @@ pub fn pairs(rows: &[Row], group: usize, missing: Missing) -> Result<PairedMomen
     let mut summary = PairedMoments::new();
     for row in rows {
         summary = step(summary, *row, group, missing)?;
+    }
+    Ok(summary)
+}
+
+fn column_step(pairs: PairedMoments, key: Option<i64>, x: Option<f64>, y: Option<f64>, group: i64, missing: Missing) -> Result<PairedMoments, Error>
+    ensures { result ≡ specs.column_step pairs key x y group missing }
+{
+    let Some(key) = key else { return incomplete(pairs, missing); };
+    if key != group { return Ok(pairs); }
+    observed(pairs, x, y, missing)
+}
+
+/// Read a group from aligned nullable columns. A missing key follows the
+/// missing-data policy. A known different key skips both measurements.
+pub fn column_pairs(keys: &[Option<i64>], xs: &[Option<f64>], ys: &[Option<f64>], group: i64, missing: Missing) -> Result<PairedMoments, Error>
+    ensures { result ≡ specs.column_pairs keys.now xs.now ys.now group missing }
+{
+    if keys.len() != xs.len() || keys.len() != ys.len() { return Err(Error::LengthMismatch); }
+    let mut keys = keys;
+    let mut xs = xs;
+    let mut ys = ys;
+    let mut summary = PairedMoments::new();
+    while let (Some((key, rest)), Some((x, more)), Some((y, others))) =
+        (keys.split_first(), xs.split_first(), ys.split_first()) {
+        summary = column_step(summary, *key, *x, *y, group, missing)?;
+        keys = rest;
+        xs = more;
+        ys = others;
     }
     Ok(summary)
 }

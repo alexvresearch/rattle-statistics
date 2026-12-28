@@ -96,6 +96,22 @@ fields, `x` and `y`. A call scans the slice once and ignores other groups.
   or one with all rows omitted returns an empty summary. `count()` gives the
   number of retained pairs.
 
+For separate nullable columns, use
+`panel::column_pairs(keys, xs, ys, group, missing)`. The keys are
+`&[Option<i64>]`, both measurements are `&[Option<f64>]` and the group
+is an `i64`. The result and coordinate rules are the same as for `pairs`.
+
+- Unequal lengths return `Error::LengthMismatch` before reading any values.
+- A missing key cannot be assigned to a group. `Reject` fails that call with
+  `Error::InvalidParameter` and `Omit` skips the row. A known different key
+  skips both coordinates before any measurement checks.
+- Each call scans the three columns together once. Keys stay signed integers,
+  so adjacent identifiers above 2^53 remain distinct.
+
+The [DataFrame example](examples/dataframe/main.rt) borrows `RecordBatch`
+columns through `int64` and `float64`. These accessors reject type mismatches.
+No DataFrame dependency is needed for Statistics itself.
+
 The [sensor example](examples/panel.rt) tests two correlations and applies
 Holm's correction in the order the sites were requested.
 

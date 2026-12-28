@@ -2,6 +2,8 @@
 
 ## Unreleased on main
 
+- Pass three nullable columns directly to `panel::column_pairs`. Group keys
+  remain signed integers and unequal lengths return `Error::LengthMismatch`.
 - Summarize matching rows with `panel::pairs`. Choose whether to reject
   incomplete measurements or omit both coordinates.
 - Fit normal, exponential and Poisson laws by maximum likelihood with

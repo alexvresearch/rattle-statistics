@@ -1,7 +1,13 @@
 use statistics::Error;
-use statistics::panel::{pairs, Missing, Row};
+use statistics::panel::{column_pairs, pairs, Missing, Row};
 
 fn main() {
+    columns();
+    let sample = column_pairs(
+        &[Some(-7i64), Some(1), Some(-7)],
+        &[Some(1.0), None, Some(3.0)],
+        &[Some(5.0), Some(9.0), Some(1.0)], -7, Missing::Reject).unwrap();
+    assert_eq!(sample.covariance(1).unwrap(), Some(-4.0));
     let rows = [
         Row { group: 1, x: Some(1.0), y: Some(5.0) },
         Row { group: 1, x: Some(80.0), y: None },
@@ -34,4 +40,23 @@ fn main() {
     assert!(matches!(pairs(&mixed, 3, Missing::Reject), Err(Error::InvalidParameter)));
     assert!(matches!(pairs(&mixed, 4, Missing::Reject), Err(Error::NonFinite)));
     println!("ok complete pairs by group and missing-data policy");
+}
+
+fn columns() {
+    // Adjacent identifiers above the exact integer range of binary64.
+    let site = 9007199254740993i64;
+    let keys = [Some(site), Some(9007199254740992i64), Some(site), Some(site), Some(site)];
+    let xs = [Some(1.0), Some(f64::NAN), None, Some(70.0), Some(3.0)];
+    let ys = [Some(5.0), Some(7.0), Some(80.0), None, Some(1.0)];
+    let kept = column_pairs(&keys, &xs, &ys, site, Missing::Omit).unwrap();
+    assert_eq!(kept.count(), 2);
+    assert_eq!(kept.covariance(1).unwrap(), Some(-4.0));
+    assert!(matches!(column_pairs(&keys, &xs, &ys, site, Missing::Reject), Err(Error::InvalidParameter)));
+    assert!(matches!(column_pairs(&keys, &xs, &ys, 9007199254740992, Missing::Omit), Err(Error::NonFinite)));
+    assert_eq!(column_pairs(&[], &[], &[], site, Missing::Reject).unwrap().count(), 0);
+    assert_eq!(column_pairs(&[None], &[Some(1.0)], &[Some(2.0)], site, Missing::Omit).unwrap().count(), 0);
+    assert!(matches!(column_pairs(&[None], &[Some(1.0)], &[Some(2.0)], site, Missing::Reject), Err(Error::InvalidParameter)));
+    assert!(matches!(column_pairs(&[None], &[], &[None], site, Missing::Reject), Err(Error::LengthMismatch)));
+    assert!(matches!(column_pairs(&[None], &[None], &[], site, Missing::Reject), Err(Error::LengthMismatch)));
+    assert!(matches!(column_pairs(&[], &[None], &[None], site, Missing::Omit), Err(Error::LengthMismatch)));
 }

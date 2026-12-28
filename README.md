@@ -88,10 +88,11 @@ The new route saves between 1.92 and 8.48 minutes
 | [groups.rt](examples/groups.rt), [paired.rt](examples/paired.rt), [regression.rt](examples/regression.rt) | Summaries that are kept apart and merged later |
 | [quantiles.rt](examples/quantiles.rt), [bootstrap.rt](examples/bootstrap.rt) | Medians, percentiles, and an interval from resamples |
 | [binomial.rt](examples/binomial.rt), [sign_test.rt](examples/sign_test.rt) | Exact chances of counts |
-| [dataframe](examples/dataframe/main.rt) | A mean and its interval for each group of a [DataFrame](https://github.com/alexvresearch/rattle-dataframe) |
+| [dataframe](examples/dataframe/main.rt) | Grouped means and intervals, plus covariance from nullable [DataFrame](https://github.com/alexvresearch/rattle-dataframe) columns on main |
 
 Run one with `./run examples/survey.rt`. For the last one use
-`examples/dataframe/run.sh ../rattle-dataframe`.
+`examples/dataframe/run.sh ../rattle-dataframe` with a local checkout that supports
+`RecordBatch` (tested with [d7c1932](https://github.com/alexvresearch/rattle-dataframe/tree/d7c19329ccd31ed8245e6e7c480b7e7377db3864)).
 
 ## Benchmarks
 

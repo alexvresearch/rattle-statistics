@@ -408,3 +408,10 @@ panel-pairs = record {
   loop-row = λ now. specs.panel_pairs now.row-iterator now.group now.missing now.summary
     ≡ specs.panel_pairs now.rows.now now.group now.missing specs.empty_pair;
 }
+
+abbrev pub panel-column_pairs : goal.panel-column_pairs-given {0}
+panel-column_pairs = record {
+  loop-key-measure = λ now. length now.keys;
+  loop-key = λ now. specs.column_fold now.keys.now now.xs.now now.ys.now now.group now.missing now.summary
+    ≡ specs.column_pairs now.args.keys.now now.args.xs.now now.args.ys.now now.group now.missing;
+}

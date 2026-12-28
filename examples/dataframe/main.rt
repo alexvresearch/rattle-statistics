@@ -1,9 +1,11 @@
 //! Combine readings for each sensor across two batches.
-use dataframe::DataFrame;
+use dataframe::{Column, DataFrame, RecordBatch};
+use statistics::panel::{column_pairs, Missing};
 use statistics::intervals::mean_interval;
 use statistics::Moments;
 
 fn main() {
+    paired_sensors();
     let rows = DataFrame::new(vec![
         ("indoor", 0usize, 19.), ("outside", 0, -4.),
         ("indoor", 0, 21.), ("outside", 1, 2.), ("indoor", 1, 26.),
@@ -27,4 +29,23 @@ fn main() {
     }
     let (count, mean, variance, _, _) = report.rows()[0].1;
     assert_eq!((count, mean, variance), (3usize, 22., 13.));
+}
+
+// Keep the measurements aligned when either instrument misses a reading.
+fn paired_sensors() {
+    let batch = RecordBatch::new(vec![
+        ("site".to_string(), Column::Int64(vec![Some(7), Some(2), Some(7), Some(2), Some(7), Some(7), None])),
+        ("a".to_string(), Column::Float64(vec![Some(1.), Some(2.), None, Some(4.), Some(9.), Some(3.), Some(8.)])),
+        ("b".to_string(), Column::Float64(vec![Some(5.), Some(1.), Some(7.), Some(3.), None, Some(1.), Some(8.)])),
+    ]).unwrap();
+    let sites = batch.int64("site").unwrap();
+    let a = batch.float64("a").unwrap();
+    let b = batch.float64("b").unwrap();
+    for site in [7i64, 2] {
+        let sample = column_pairs(sites, a, b, site, Missing::Omit).unwrap();
+        let covariance = sample.covariance(1).unwrap().unwrap();
+        println!("site {}  pairs={}  sample covariance={}", site, sample.count(), covariance);
+        assert_eq!(sample.count(), 2);
+        assert_eq!(covariance, if site == 7 { -4.0 } else { 2.0 });
+    }
 }

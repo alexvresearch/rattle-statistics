@@ -1,26 +1,28 @@
 -- A group is read in row order. A missing coordinate affects the entire pair.
 from Prim.Native.Nat use ℕ
-from Rattle.statistics.specs.Samples use pair_pushed
+from Rattle.statistics.specs.Samples use empty_pair, pair_pushed
 from Rattle.statistics.types use Error, PairedMoments, panel-Missing, panel-Row
-from RattleGenerated.Prelude use Err, None, Ok, Result, Some
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, length
 from native.Bool use eqb
-from std.Bool use cond
+from std.Bool use cond, ◌&&◌
 from std.List use List, [], ◌∷◌
+
+from RattleIntegers.Integer use eqb_ℤ, ℤ
+from RattleIeee.Float use Float
 
 abbrev pub incomplete : PairedMoments → panel-Missing → Result PairedMoments Error
 incomplete pairs panel-Missing.Omit = Ok pairs
 incomplete pairs panel-Missing.Reject = Err Error.InvalidParameter
 
+abbrev pub observed : PairedMoments → Option Float → Option Float → panel-Missing → Result PairedMoments Error
+observed pairs None y missing = incomplete pairs missing
+observed pairs (Some x) None missing = incomplete pairs missing
+observed pairs (Some x) (Some y) missing = pair_pushed pairs x y
+
 abbrev pub panel_step : PairedMoments → panel-Row → ℕ → panel-Missing → Result PairedMoments Error
 panel_step pairs row group missing =
   cond (eqb row.group group)
-    (elim row.x [
-        None ↦ incomplete pairs missing
-      | Some x ↦ elim row.y [
-            None ↦ incomplete pairs missing
-          | Some y ↦ pair_pushed pairs x y
-          ]
-      ])
+    (observed pairs row.x row.y missing)
     (Ok pairs)
 
 abbrev pub panel_pairs : List panel-Row → ℕ → panel-Missing → PairedMoments → Result PairedMoments Error
@@ -29,3 +31,24 @@ panel_pairs (row ∷ rest) group missing pairs = elim (panel_step pairs row grou
     Err e ↦ Err e
   | Ok next ↦ panel_pairs rest group missing next
   ]
+
+-- Keep signed group identifiers exact. A missing key has no known group.
+abbrev pub column_step : PairedMoments → Option ℤ → Option Float → Option Float → ℤ → panel-Missing → Result PairedMoments Error
+column_step pairs None x y group missing = incomplete pairs missing
+column_step pairs (Some key) x y group missing =
+  cond (eqb_ℤ key group) (observed pairs x y missing) (Ok pairs)
+
+abbrev pub column_fold : List (Option ℤ) → List (Option Float) → List (Option Float) → ℤ → panel-Missing → PairedMoments → Result PairedMoments Error
+column_fold [] xs ys group missing pairs = Ok pairs
+column_fold (key ∷ keys) [] ys group missing pairs = Ok pairs
+column_fold (key ∷ keys) (x ∷ xs) [] group missing pairs = Ok pairs
+column_fold (key ∷ keys) (x ∷ xs) (y ∷ ys) group missing pairs =
+  elim (column_step pairs key x y group missing) [
+      Err e ↦ Err e
+    | Ok next ↦ column_fold keys xs ys group missing next
+    ]
+
+abbrev pub column_pairs : List (Option ℤ) → List (Option Float) → List (Option Float) → ℤ → panel-Missing → Result PairedMoments Error
+column_pairs keys xs ys group missing =
+  cond (eqb (length keys) (length xs) && eqb (length keys) (length ys))
+    (column_fold keys xs ys group missing empty_pair) (Err Error.LengthMismatch)

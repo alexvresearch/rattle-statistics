@@ -10,7 +10,7 @@ reference for what a statistics library covers.
 | Continuous distributions | Normal, log-normal, uniform, exponential, gamma, chi-squared, beta, Student, F, Weibull, Pareto, Cauchy, logistic, Laplace | SciPy has about a hundred. Shapes go up to 1e9 |
 | Counts | Binomial, Poisson, geometric, negative binomial, hypergeometric | Means up to 1e9 |
 | Maximum likelihood fits (unreleased on main) | Normal, exponential and Poisson | Independent observations, equal exposure for counts, fixed zero location for waits |
-| Paired observations by group (unreleased on main) | Reject or omit incomplete pairs | One scan per integer group key |
+| Paired observations by group (unreleased on main) | Reject or omit incomplete pairs in rows or nullable columns | One scan per integer group key |
 | Summaries | Mean, variance, covariance, correlation, a fitted line, all mergeable | One explaining variable |
 | Shape | Quantiles, skewness, kurtosis, trimmed, weighted, geometric and harmonic means, median deviation, histograms | |
 | Tests of means and variances | t for one sample, pairs and two samples, F, analysis of variance | |
