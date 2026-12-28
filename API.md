@@ -148,7 +148,7 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 
 | `ranks` | Statistic |
 | --- | --- |
-| `rank_sum_test(a, b, side)` | Mann-Whitney's U of `a`. |
+| `rank_sum_test(a, b, side)` | Mann-Whitney's U of `a` with a normal approximation. |
 | `signed_rank_test(differences, side)` | Wilcoxon's positive rank sum with a normal approximation. Omits zeros and averages tied ranks. |
 | `rank_anova(groups)` | Kruskal-Wallis's H. |
 | `rank_correlation_test(x, y, side)` | Spearman's correlation. |
@@ -160,7 +160,29 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `binomial_test(successes, trials, probability, side)` | The successes. |
 | `poisson_test(seen, expected, side)` | The events seen. |
 | `fisher_exact_test((a, b), (c, d), side)` | The first cell. |
+| `mann_whitney(a, b, side)` (unreleased on main) | Number of pairs with the value from `a` strictly larger. |
 | `wilcoxon(differences, side)` (unreleased on main) | Wilcoxon's positive rank sum with exact sign probabilities. |
+
+### Exact Mann-Whitney test
+
+`exact::mann_whitney` compares two independent samples. Under the null,
+the labels are exchangeable. The test gives equal weight to each way of
+assigning the pooled ranks to groups of the original sizes. At the limit
+of 16 observations, two groups of eight give 12,870 assignments.
+
+The statistic U counts wins for `a` over `b`. `Less` includes U values
+at or below the observed count and `Greater` includes those at or above it.
+`TwoSided` doubles the smaller probability and caps the result at 1.
+See the [seedling example](examples/mann_whitney.rt).
+
+| Input, checked in order | Error |
+| --- | --- |
+| Either sample empty | `Undefined` |
+| More than 16 values in total | `CountOverflow` |
+| Any NaN or infinity | `NonFinite` |
+| Ties within or across groups, including opposite signed zeros | `InvalidParameter` |
+
+### Exact signed-rank test
 
 `exact::wilcoxon` takes a slice of independent paired differences. Under
 the null, each sign is equally likely given the magnitudes. Rank absolute

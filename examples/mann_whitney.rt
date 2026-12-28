@@ -1,0 +1,13 @@
+//! Compare independent groups of seedlings by their growth in millimeters.
+use statistics::Alternative::Greater;
+use statistics::exact::mann_whitney;
+
+fn main() {
+    let fed = [10., 7., 8.];
+    let control = [1., 4., 3., 6.];
+    let test = mann_whitney(&fed, &control, Greater).unwrap();
+    // Only one of the 35 ways to label three seedlings wins all 12 comparisons.
+    assert_eq!(test.statistic, 12.0);
+    assert_eq!(test.p, 1.0 / 35.0);
+    println!("Mann-Whitney U = {}, one-sided p = {}", test.statistic, test.p);
+}

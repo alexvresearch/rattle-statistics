@@ -1,4 +1,4 @@
-//! Tests that add up every outcome, for samples of any size.
+//! Tests that add up every outcome.
 
 use crate::counts::Counts;
 use crate::hypothesis::{told, Outcome};
@@ -155,8 +155,8 @@ fn inclusive(sums: &[f64], observed: f64) -> (f64, f64)
     (low, high)
 }
 
-fn wilcoxon_tail(low: f64, high: f64, alternative: Alternative) -> f64
-    ensures { result ≡ specs.wilcoxon_tail low high alternative }
+fn rank_tail(low: f64, high: f64, alternative: Alternative) -> f64
+    ensures { result ≡ specs.rank_tail low high alternative }
 {
     match alternative {
         Alternative::Less => low,
@@ -176,6 +176,85 @@ pub fn wilcoxon(differences: &[f64], alternative: Alternative) -> Result<Outcome
     let (observed, sums) = ranked_signs(differences)?;
     let (low, high) = inclusive(&sums, observed);
     let total = float(sums.len());
-    let p = wilcoxon_tail(over(low, total), over(high, total), alternative);
+    let p = rank_tail(over(low, total), over(high, total), alternative);
+    told(observed, f64::INFINITY, f64::INFINITY, p)
+}
+
+/// Count how often x wins against these values. Equal values are ties.
+fn against(x: f64, values: &[f64]) -> Result<f64, Error>
+    ensures { result ≡ specs.against x values.now (specs.whole 0) }
+{
+    let mut total = 0.0f64;
+    for y in values {
+        if x == *y { return Err(Error::InvalidParameter); }
+        if *y < x { total = plus(total, 1.0); }
+    }
+    Ok(total)
+}
+
+/// Also check each pair within a once for ties.
+fn sample_wins(a: &[f64], b: &[f64]) -> Result<f64, Error>
+    ensures { result ≡ specs.sample_wins a.now b.now (specs.whole 0) }
+{
+    let mut a = a;
+    let mut total = 0.0f64;
+    while let Some((x, rest)) = a.split_first() {
+        against(*x, rest)?;
+        total = plus(total, against(*x, b)?);
+        a = rest;
+    }
+    Ok(total)
+}
+
+// Each entry holds the number of labels used from a and b and the wins for a.
+type Labels = (f64, f64, f64);
+
+fn extend_labels(rows: &[Labels], n: f64, m: f64) -> Vec<Labels>
+    ensures { result ≡ specs.extend_labels rows.now n m [] }
+{
+    let mut done = Vec::new();
+    for row in rows {
+        if row.0 < n { done.push((plus(row.0, 1.0), row.1, plus(row.2, row.1))); }
+        if row.1 < m { done.push((row.0, plus(row.1, 1.0), row.2)); }
+    }
+    done
+}
+
+/// Enumerate assignments in rank order. Each pooled value supplies one
+/// position. The original order and the distances between values do not matter.
+fn labelings(pooled: &[f64], n: f64, m: f64) -> Vec<Labels>
+    ensures { result ≡ specs.labelings pooled.now n m specs.initial_labels }
+{
+    let mut rows = vec![(0.0f64, 0.0f64, 0.0f64)];
+    for position in pooled {
+        rows = extend_labels(&rows, n, m);
+    }
+    rows
+}
+
+fn u_scores(rows: &[Labels]) -> Vec<f64>
+    ensures { result ≡ specs.u_scores rows.now [] }
+{
+    let mut done = Vec::new();
+    for row in rows { done.push(row.2); }
+    done
+}
+
+/// Exact Mann-Whitney U test on two independent, nonempty samples.
+/// At most 16 observations in total, all finite and distinct.
+pub fn mann_whitney(a: &[f64], b: &[f64], alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.mann_whitney a.now b.now alternative }
+{
+    if a.is_empty() || b.is_empty() { return Err(Error::Undefined); }
+    if a.len() > 16 || b.len() > 16 - a.len() { return Err(Error::CountOverflow); }
+    if !all_finite(a) || !all_finite(b) { return Err(Error::NonFinite); }
+    let observed = sample_wins(a, b)?;
+    sample_wins(b, &[])?;
+    let mut pooled = a.to_vec();
+    pooled.extend_from_slice(b);
+    let scores = u_scores(&labelings(&pooled, float(a.len()), float(b.len())));
+    let (low, high) = inclusive(&scores, observed);
+    let total = float(scores.len());
+    let p = rank_tail(over(low, total), over(high, total), alternative);
     told(observed, f64::INFINITY, f64::INFINITY, p)
 }

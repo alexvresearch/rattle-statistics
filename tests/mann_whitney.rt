@@ -1,0 +1,75 @@
+use statistics::exact::mann_whitney;
+use statistics::Alternative::{Greater, Less, TwoSided};
+use statistics::Error;
+
+fn main() {
+    let test = mann_whitney(&[4.0, 5.0], &[1.0, 3.0, 2.0], Greater).unwrap();
+    assert_eq!(test.statistic, 6.0);
+    assert_eq!(test.p, 0.1);
+    let reversed = mann_whitney(&[1.0, 3.0, 2.0], &[4.0, 5.0], Less).unwrap();
+    assert_eq!(reversed.statistic, 0.0);
+    assert_eq!(reversed.p, test.p);
+    for n in 2usize..9 { exhaust(n); }
+
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(mann_whitney(&[bad], &[1.0], Greater), Err(Error::NonFinite)));
+        assert!(matches!(mann_whitney(&[1.0], &[bad], Greater), Err(Error::NonFinite)));
+    }
+    assert!(matches!(mann_whitney(&[], &[2.0], Less), Err(Error::Undefined)));
+    assert!(matches!(mann_whitney(&[2.0], &[], Less), Err(Error::Undefined)));
+    assert!(matches!(mann_whitney(&[3., 3.], &[1.], Less), Err(Error::InvalidParameter)));
+    assert!(matches!(mann_whitney(&[1.], &[3., 3.], Less), Err(Error::InvalidParameter)));
+    assert!(matches!(mann_whitney(&[0.], &[-0.], Less), Err(Error::InvalidParameter)));
+    assert!(matches!(mann_whitney(&[1., 3.], &[3., 2.], Less), Err(Error::InvalidParameter)));
+
+    let a = [1., 2., 3., 4., 5., 6., 7., 8.];
+    let b = [9., 10., 11., 12., 13., 14., 15., 16.];
+    assert_eq!(mann_whitney(&a, &b, Less).unwrap().p, 1.0 / 12870.0);
+    assert_eq!(mann_whitney(&b, &a, TwoSided).unwrap().p, 2.0 / 12870.0);
+    assert!(matches!(mann_whitney(&a, &[0.0; 9], Less), Err(Error::CountOverflow)));
+    assert!(matches!(mann_whitney(&[0.0; 17], &b, Less), Err(Error::CountOverflow)));
+    println!("ok exact Mann-Whitney, all splits through n=8, ties and size limits");
+}
+
+// Independent rank-sum formula. Enumerate subsets with an integer bit mask.
+fn score(mask: usize, n: usize) -> (usize, usize) {
+    let mut k = 0usize;
+    let mut sum = 0usize;
+    for i in 0..n {
+        if mask & (1usize << i) != 0 {
+            k += 1;
+            sum += i + 1;
+        }
+    }
+    (k, sum - k * (k + 1) / 2)
+}
+
+fn exhaust(n: usize) {
+    let limit = (1usize << n) - 1;
+    for mask in 1usize..limit {
+        let mut a = Vec::new();
+        let mut b = Vec::new();
+        for j in 0..n {
+            let i = n - 1 - j;
+            let value = (i * i) as f64 - 4.0;
+            if mask & (1usize << i) != 0 { a.push(value); } else { b.push(value); }
+        }
+        let (k, observed) = score(mask, n);
+        let mut low = 0usize;
+        let mut high = 0usize;
+        let mut ways = 0usize;
+        for other in 1usize..limit {
+            let (count, u) = score(other, n);
+            if count == k {
+                ways += 1;
+                if u <= observed { low += 1; }
+                if u >= observed { high += 1; }
+            }
+        }
+        let result = mann_whitney(&a, &b, TwoSided).unwrap();
+        assert_eq!(result.statistic, observed as f64);
+        assert_eq!(result.p, (2 * low.min(high)).min(ways) as f64 / ways as f64);
+        assert_eq!(mann_whitney(&a, &b, Less).unwrap().p, low as f64 / ways as f64);
+        assert_eq!(mann_whitney(&a, &b, Greater).unwrap().p, high as f64 / ways as f64);
+    }
+}

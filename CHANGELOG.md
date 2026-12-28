@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Compare two independent samples with `exact::mann_whitney` when all values
+  are distinct and the two samples together have at most 16 observations.
+  `ranks::rank_sum_test` keeps its approximation.
 - Use `exact::wilcoxon` for 1 to 16 finite, nonzero paired differences with
   distinct magnitudes. `ranks::signed_rank_test` keeps its approximation.
 

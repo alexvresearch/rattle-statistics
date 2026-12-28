@@ -9,7 +9,7 @@ from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, inf
 from native.Bool use eqb, ltb
-from std.Bool use Bool, cond, false, true
+from std.Bool use Bool, cond, false, true, ◌||◌
 from Rattle.core.specs.Numbers.F64 use abs
 from Rattle.statistics.specs.Samples use all_finite
 from Rattle.statistics.specs.Special use share
@@ -103,10 +103,10 @@ inclusive (x ∷ xs) observed low high =
   inclusive xs observed (cond (le x observed) (sum_of low (whole 1)) low)
     (cond (le observed x) (sum_of high (whole 1)) high)
 
-abbrev pub wilcoxon_tail : Float → Float → Alternative → Float
-wilcoxon_tail low high Alternative.Less = low
-wilcoxon_tail low high Alternative.Greater = high
-wilcoxon_tail low high Alternative.TwoSided =
+abbrev pub rank_tail : Float → Float → Alternative → Float
+rank_tail low high Alternative.Less = low
+rank_tail low high Alternative.Greater = high
+rank_tail low high Alternative.TwoSided =
   share (product_of (whole 2) (cond (lt low high) low high))
 
 abbrev pub wilcoxon : List Float → Alternative → Tested
@@ -118,5 +118,62 @@ wilcoxon values side =
           let tails = inclusive table.1 table.0 (whole 0) (whole 0) in
           let total = whole (length table.1) in
           told table.0 (inf false) (inf false)
-            (wilcoxon_tail (ratio_of tails.0 total) (ratio_of tails.1 total) side)))
+            (rank_tail (ratio_of tails.0 total) (ratio_of tails.1 total) side)))
+        (Err Error.NonFinite)))
+
+-- Count strict wins and refuse equal values, including opposite signed zeros.
+abbrev pub against : Float → List Float → Float → Result Float Error
+against x [] total = Ok total
+against x (y ∷ rest) total =
+  cond (eq x y) (Err Error.InvalidParameter)
+    (against x rest (cond (lt y x) (sum_of total (whole 1)) total))
+
+abbrev pub sample_wins : List Float → List Float → Float → Result Float Error
+sample_wins [] b total = Ok total
+sample_wins (x ∷ rest) b total =
+  with_result (against x rest (whole 0)) (λ _.
+    with_result (against x b (whole 0)) (λ wins.
+      sample_wins rest b (sum_of total wins)))
+
+-- Assign labels in increasing order of pooled rank. A first-sample
+-- observation beats every second-sample observation already assigned.
+abbrev pub Labels : Type 0
+Labels = List (Float × Float × Float)
+
+abbrev pub initial_labels : Labels
+initial_labels = [ (whole 0, whole 0, whole 0) ]
+
+abbrev pub extend_labels : Labels → Float → Float → Labels → Labels
+extend_labels [] n m done = done
+extend_labels (row ∷ rest) n m done =
+  let first = cond (lt row.0 n)
+        (done ++ [ (sum_of row.0 (whole 1), row.1, sum_of row.2 row.1) ]) done in
+  let both = cond (lt row.1 m)
+        (first ++ [ (row.0, sum_of row.1 (whole 1), row.2) ]) first in
+  extend_labels rest n m both
+
+abbrev pub labelings : List Float → Float → Float → Labels → Labels
+labelings [] n m rows = rows
+labelings (_ ∷ rest) n m rows = labelings rest n m (extend_labels rows n m [])
+
+abbrev pub u_scores : Labels → List Float → List Float
+u_scores [] done = done
+u_scores (row ∷ rest) done = u_scores rest (done ++ [ row.2 ])
+
+abbrev pub mann_whitney : List Float → List Float → Alternative → Tested
+mann_whitney a b side =
+  let n = length a in
+  let m = length b in
+  cond (eqb n 0 || eqb m 0) (Err Error.Undefined)
+    (cond (ltb 16 n || ltb (16 - n) m) (Err Error.CountOverflow)
+      (cond (all_finite a)
+        (cond (all_finite b)
+          (with_result (sample_wins a b (whole 0)) (λ observed.
+            with_result (sample_wins b [] (whole 0)) (λ _.
+              let scores = u_scores (labelings (a ++ b) (whole n) (whole m) initial_labels) [] in
+              let tails = inclusive scores observed (whole 0) (whole 0) in
+              let total = whole (length scores) in
+              told observed (inf false) (inf false)
+                (rank_tail (ratio_of tails.0 total) (ratio_of tails.1 total) side))))
+          (Err Error.NonFinite))
         (Err Error.NonFinite)))

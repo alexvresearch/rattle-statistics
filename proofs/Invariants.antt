@@ -454,3 +454,31 @@ exact-inclusive = record {
   loop-x = λ now. specs.inclusive now.x-iterator now.observed now.low now.high
     ≡ specs.inclusive now.sums.now now.observed zero zero;
 }
+
+abbrev pub exact-against : goal.exact-against-given {0}
+exact-against = record {
+  loop-y = λ now. specs.against now.x now.y-iterator now.total ≡ specs.against now.x now.values.now zero;
+}
+
+abbrev pub exact-sample_wins : goal.exact-sample_wins-given {0}
+exact-sample_wins = record {
+  loop-a-measure = λ now. length now.a;
+  loop-a = λ now. specs.sample_wins now.a.now now.b.now now.total ≡ specs.sample_wins now.args.a.now now.b.now zero;
+}
+
+abbrev pub exact-extend_labels : goal.exact-extend_labels-given {0}
+exact-extend_labels = record {
+  loop-row = λ now. specs.extend_labels now.row-iterator now.n now.m now.done
+    ≡ specs.extend_labels now.rows.now now.n now.m [];
+}
+
+abbrev pub exact-labelings : goal.exact-labelings-given {0}
+exact-labelings = record {
+  loop-position = λ now. specs.labelings now.position-iterator now.n now.m now.rows
+    ≡ specs.labelings now.pooled.now now.n now.m specs.initial_labels;
+}
+
+abbrev pub exact-u_scores : goal.exact-u_scores-given {0}
+exact-u_scores = record {
+  loop-row = λ now. specs.u_scores now.row-iterator now.done ≡ specs.u_scores now.rows.now [];
+}
