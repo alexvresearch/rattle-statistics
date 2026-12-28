@@ -1,8 +1,8 @@
 -- Continuous distributions: a standard shape, and the scale that a value has on it.
 from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌/◌, ◌%◌
-from Rattle.statistics.specs.Numbers use exp_m1_of, exp_of, gap_of, ln_1p_of, ln_of, number, product_of, ratio_of, root_of, sum_of
+from Rattle.statistics.specs.Numbers use exp_m1_of, exp_of, gap_of, ln_1p_of, ln_of, number, product_of, ratio_of, root_of, sum_of, whole
 from Rattle.statistics.specs.Randoms use Random, exponential_from, gamma_from, inside_from, normal_from, uniform_from
-from Rattle.statistics.specs.Special use beta_parts, binomial_mass, deviance, gamma_parts, is_shape, ln_ratio, log_gamma, poisson_mass, stirling
+from Rattle.statistics.specs.Special use beta_parts, binomial_mass, deviance, gamma_parts, is_shape, ln_ratio, log_gamma, poisson_mass, share, stirling
 from Rattle.statistics.types use Error, distribution-Distribution, distribution-Scale, distribution-Shape
 from Rattle.core.specs.Numbers.F64 use abs, from_bits, to_bits
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
@@ -54,6 +54,11 @@ normal mean deviation = made (is_finite mean && is_unit deviation) distribution-
 
 abbrev pub log_normal : Float → Float → Result Law Error
 log_normal mean deviation = made (is_finite mean && is_unit deviation) distribution-Shape.Normal (distribution-Scale.Log mean deviation)
+
+abbrev pub triangular : Float → Float → Float → Result Law Error
+triangular low mode high =
+  made (is_unit (gap_of high low) && le low mode && le mode high)
+    (distribution-Shape.Triangular low mode high) (distribution-Scale.Straight n0 n1)
 
 abbrev pub uniform : Float → Float → Result Law Error
 uniform low high =
@@ -152,6 +157,44 @@ fisher_density m n z =
 abbrev falling : Float → Float
 falling z = exp_of (opposite (abs z))
 
+abbrev pub triangle_density : Float → Float → Float → Float → Float
+triangle_density a b c x =
+  let width = gap_of c a in
+  let height = cond (lt x b) (ratio_of (gap_of x a) (gap_of b a)) (ratio_of (gap_of c x) (gap_of c b)) in
+  cond (lt x a || lt c x) n0
+    (cond (eq x b) (ratio_of n2 width) (ratio_of (product_of n2 height) width))
+
+abbrev pub triangle_side : Float → Float → Float → Float → Float × Float
+triangle_side a b c x =
+  let width = gap_of c a in
+  let side = gap_of b a in
+  let part = ratio_of (gap_of x a) width in
+  let near = product_of part (ratio_of (gap_of x a) side) in
+  let far = sum_of (ratio_of (gap_of c x) width) (product_of part (ratio_of (gap_of b x) side)) in
+  (near, share far)
+
+abbrev pub triangle_tails : Float → Float → Float → Float → Float × Float
+triangle_tails a b c x =
+  let width = gap_of c a in
+  let back = triangle_side c b a x in
+  cond (le x a) (n0, n1)
+    (cond (le c x) (n1, n0)
+      (cond (lt x b) (triangle_side a b c x)
+        (cond (lt b x) (back.1, back.0)
+          (ratio_of (gap_of b a) width, ratio_of (gap_of c b) width))))
+
+abbrev pub triangle_cut : Float → Float → Float → Float → Float
+triangle_cut a b c p =
+  let width = gap_of c a in
+  let f = ratio_of (gap_of b a) width in
+  let rest = gap_of n1 p in
+  let top = sum_of p (product_of rest f) in
+  let bottom = sum_of n1 (root_of (product_of rest (gap_of n1 f))) in
+  cond (eq p n0) a
+    (cond (eq p f) b
+      (cond (lt p f) (sum_of a (product_of (product_of width (root_of p)) (root_of f)))
+        (sum_of a (ratio_of (product_of width top) bottom))))
+
 unfoldable pub shape_density : Shape → Float → Float
 shape_density distribution-Shape.Normal z = product_of (of_bits binary64 4600858325139338833) (exp_of (product_of (of_bits binary64 13826050856027422720) (product_of z z)))
 shape_density (distribution-Shape.Gamma a) z =
@@ -163,6 +206,7 @@ shape_density distribution-Shape.Logistic z =
   let both = sum_of n1 (falling z) in
   ratio_of (ratio_of (falling z) both) both
 shape_density distribution-Shape.Laplace z = product_of half (falling z)
+shape_density (distribution-Shape.Triangular a b c) z = triangle_density a b c z
 shape_density distribution-Shape.Uniform z = cond (le n0 z && le z n1) n1 n0
 
 -- ---- Tails: the part below and the part above
@@ -200,6 +244,7 @@ tails (distribution-Shape.Student v) z = mirrored z (student_tail v z)
 tails (distribution-Shape.Fisher m n) z = fisher_tails m n z
 tails distribution-Shape.Logistic z = mirrored z (ratio_of (falling z) (sum_of n1 (falling z)))
 tails distribution-Shape.Laplace z = mirrored z (product_of half (falling z))
+tails (distribution-Shape.Triangular a b c) z = triangle_tails a b c z
 tails distribution-Shape.Uniform z = cond (le z n0) (n0, n1) (cond (le n1 z) (n1, n0) (z, gap_of n1 z))
 
 -- ---- The place with a tail
@@ -239,6 +284,7 @@ guess (distribution-Shape.Student v) tail upper =
 guess distribution-Shape.Normal tail upper = bound tail
 guess distribution-Shape.Logistic tail upper = bound tail
 guess distribution-Shape.Laplace tail upper = bound tail
+guess (distribution-Shape.Triangular a b c) tail upper = bound tail
 guess distribution-Shape.Uniform tail upper = bound tail
 
 unfoldable pub halfway : Float → Float → Float
@@ -283,6 +329,7 @@ unfoldable pub upper : Shape → Float → Float
 upper (distribution-Shape.Gamma a) tail = cond (eq a n1) (opposite (ln_of tail)) (search (distribution-Shape.Gamma a) tail true)
 upper (distribution-Shape.Beta a b) tail = search (distribution-Shape.Beta a b) tail true
 upper (distribution-Shape.Fisher m n) tail = ratio_of n1 (search (distribution-Shape.Fisher n m) tail false)
+upper (distribution-Shape.Triangular a b c) tail = triangle_cut c b a tail
 upper distribution-Shape.Uniform tail = gap_of n1 tail
 upper distribution-Shape.Logistic tail = gap_of (ln_1p_of (opposite tail)) (ln_of tail)
 upper distribution-Shape.Laplace tail = opposite (ln_of (product_of n2 tail))
@@ -293,6 +340,7 @@ unfoldable pub lower : Shape → Float → Float
 lower (distribution-Shape.Gamma a) tail = cond (eq a n1) (opposite (ln_1p_of (opposite tail))) (search (distribution-Shape.Gamma a) tail false)
 lower (distribution-Shape.Beta a b) tail = search (distribution-Shape.Beta a b) tail false
 lower (distribution-Shape.Fisher m n) tail = search (distribution-Shape.Fisher m n) tail false
+lower (distribution-Shape.Triangular a b c) tail = triangle_cut a b c tail
 lower distribution-Shape.Uniform tail = tail
 lower distribution-Shape.Logistic tail = opposite (upper distribution-Shape.Logistic tail)
 lower distribution-Shape.Laplace tail = opposite (upper distribution-Shape.Laplace tail)
@@ -329,6 +377,9 @@ place_from distribution-Shape.Logistic r =
 place_from distribution-Shape.Laplace r =
   let u = inside_from r in
   (cond (lt u.0 half) (ln_of (product_of n2 u.0)) (opposite (ln_of (product_of n2 (gap_of n1 u.0)))), u.1)
+place_from (distribution-Shape.Triangular a b c) r =
+  let u = uniform_from r in
+  (cond (le u.0 half) (triangle_cut a b c u.0) (triangle_cut c b a (gap_of n1 u.0)), u.1)
 place_from distribution-Shape.Uniform r = uniform_from r
 
 unfoldable pub draw_from : Law → Random → Float × Random
@@ -356,6 +407,7 @@ shape_mean (distribution-Shape.Student v) = cond (lt n1 v) n0 canonical_nan
 shape_mean (distribution-Shape.Fisher m n) = cond (lt n2 n) (ratio_of n (gap_of n n2)) canonical_nan
 shape_mean distribution-Shape.Logistic = n0
 shape_mean distribution-Shape.Laplace = n0
+shape_mean (distribution-Shape.Triangular a b c) = sum_of b (ratio_of (gap_of (gap_of c b) (gap_of b a)) (whole 3))
 shape_mean distribution-Shape.Uniform = half
 
 unfoldable pub shape_variance : Shape → Float
@@ -372,6 +424,11 @@ shape_variance (distribution-Shape.Fisher m n) =
     canonical_nan
 shape_variance distribution-Shape.Logistic = (of_bits binary64 4614590543250524115)
 shape_variance distribution-Shape.Laplace = n2
+shape_variance (distribution-Shape.Triangular a b c) =
+  let width = gap_of c a in
+  let f = ratio_of (gap_of b a) width in
+  let factor = gap_of n1 (product_of f (gap_of n1 f)) in
+  product_of (product_of (ratio_of factor (whole 18)) width) width
 shape_variance distribution-Shape.Uniform = ratio_of n1 (of_bits binary64 4622945017495814144)
 
 -- On a logarithmic scale the shape is normal or exponential.

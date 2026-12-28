@@ -1,0 +1,63 @@
+//! Independent SciPy fixtures from triangular_reference.py.
+use statistics::{Distribution, Error, Random};
+
+fn near(actual: f64, expected: f64) {
+    assert!((actual - expected).abs() < 1e-12);
+}
+
+fn check(mode: f64, mean: f64, variance: f64, density: f64, below: f64, above: f64, p10: f64, p90: f64) {
+    let law = Distribution::triangular(2., mode, 10.).unwrap();
+    near(law.mean().unwrap(), mean);
+    near(law.variance().unwrap(), variance);
+    near(law.density(7.), density);
+    near(law.below(7.), below);
+    near(law.above(7.), above);
+    near(law.quantile(0.1).unwrap(), p10);
+    near(law.quantile_above(0.1).unwrap(), p90);
+    assert_eq!(law.density(mode), 0.25);
+    assert_eq!(law.below(mode), (mode - 2.) / 8.);
+    assert_eq!(law.density(1.), 0.0);
+    assert_eq!(law.density(11.), 0.0);
+    assert_eq!(law.below(2.), 0.0);
+    assert_eq!(law.above(10.), 0.0);
+    assert_eq!(law.quantile(0.), Ok(2.));
+    assert_eq!(law.quantile(1.), Ok(10.));
+    assert_eq!(law.quantile_above(0.), Ok(10.));
+    assert_eq!(law.quantile_above(1.), Ok(2.));
+    assert_eq!(law.quantile(-0.1), Err(Error::InvalidProbability));
+    assert_eq!(law.quantile_above(f64::NAN), Err(Error::InvalidProbability));
+    for i in 0usize..101 {
+        let p = i as f64 / 100.;
+        near(law.below(law.quantile(p).unwrap()), p);
+        near(law.above(law.quantile_above(p).unwrap()), p);
+    }
+    let mut actual = Random::new(481);
+    let mut replay = Random::new(481);
+    let draws = law.sample(100, &mut actual);
+    for i in 0usize..100 {
+        assert_eq!(draws[i], law.quantile(replay.uniform()).unwrap());
+        assert!(draws[i] >= 2. && draws[i] <= 10.);
+    }
+    assert_eq!(actual, replay);
+}
+
+fn main() {
+    check(2., 14./3., 32./9., 0.09375, 0.859375, 0.140625, 2.41053361559589, 7.470177871865297);
+    check(4., 16./3., 26./9., 0.125, 0.8125, 0.1875, 3.264911064067352, 7.809109769979336);
+    check(10., 22./3., 32./9., 0.15625, 0.390625, 0.609375, 4.529822128134704, 9.58946638440411);
+    for (a, b, c) in [(1., 1., 1.), (3., 2., 1.), (1., 0., 2.), (1., 3., 2.),
+        (-f64::MAX, 0., f64::MAX), (0., f64::NAN, 1.), (0., 0., f64::INFINITY), (f64::NEG_INFINITY, 0., 1.)] {
+        assert_eq!(Distribution::triangular(a, b, c), Err(Error::InvalidParameter));
+    }
+    // Both inverses must preserve tiny probabilities near an endpoint peak.
+    let left = Distribution::triangular(0., 0., 1.).unwrap();
+    let right = Distribution::triangular(-1., 0., 0.).unwrap();
+    for p in [1e-250, 1e-30, 1e-10] {
+        near(left.below(left.quantile(p).unwrap()) / p, 1.);
+        near(right.above(right.quantile_above(p).unwrap()) / p, 1.);
+    }
+    let wide = Distribution::triangular(-1e200, 0., 1.).unwrap();
+    assert_eq!(wide.quantile(1.), Ok(1.));
+    assert_eq!(wide.density(2.), 0.);
+    assert_eq!(wide.above(0.), 1e-200);
+}

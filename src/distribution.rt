@@ -4,13 +4,13 @@
 use crate::Error;
 use crate::number::{exp, exp_m1, ln, ln_1p, minus, over, plus, root, times};
 use crate::random::Random;
-use crate::special::{beta_parts, binomial_mass, deviance, gamma_parts, is_shape, ln_ratio, log_gamma, poisson_mass, stirling};
+use crate::special::{beta_parts, binomial_mass, deviance, gamma_parts, is_shape, ln_ratio, log_gamma, poisson_mass, share, stirling};
 
 ghost { from Prim.Native.Nat use ◌-◌ };
 ghost { from std.List use [] };
 ghost { from std.Path use ◌≡◌ };
 
-/// A standard shape, without a place or a size.
+/// A shape evaluated in the coordinates supplied by its scale.
 #[derive(Clone, Copy, Debug, Drop, PartialEq)]
 pub(crate) enum Shape {
     Normal,
@@ -21,6 +21,8 @@ pub(crate) enum Shape {
     Logistic,
     Laplace,
     Uniform,
+    // Preserve all three knots so a rounded width cannot move an endpoint.
+    Triangular(f64, f64, f64),
 }
 
 /// How a value becomes a place on the standard shape.
@@ -78,6 +80,14 @@ impl Distribution {
     {
         let width = minus(high, low);
         make(low.is_finite() && high.is_finite() && is_unit(width), Shape::Uniform, Scale::Straight(low, width))
+    }
+
+    /// Triangular density with a peak at mode, including either endpoint.
+    pub fn triangular(low: f64, mode: f64, high: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.triangular low mode high }
+    {
+        let valid = is_unit(minus(high, low)) && low <= mode && mode <= high;
+        make(valid, Shape::Triangular(low, mode, high), Scale::Straight(0.0, 1.0))
     }
 
     /// The waiting time for an event that comes this often per unit of time.
@@ -410,6 +420,10 @@ impl Shape {
                 if u < 0.5 { ln(times(2.0, u)) } else { minus(0.0, ln(times(2.0, minus(1.0, u)))) }
             }
             Shape::Uniform => random.uniform(),
+            Shape::Triangular(a, b, c) => {
+                let u = random.uniform();
+                if u <= 0.5 { triangle_cut(a, b, c, u) } else { triangle_cut(c, b, a, minus(1.0, u)) }
+            }
         }
     }
 
@@ -431,6 +445,7 @@ impl Shape {
             }
             Shape::Laplace => times(0.5, exp(minus(0.0, z.abs()))),
             Shape::Uniform => if z >= 0.0 && z <= 1.0 { 1.0 } else { 0.0 },
+            Shape::Triangular(a, b, c) => triangle_density(a, b, c, z),
         }
     }
 
@@ -451,6 +466,7 @@ impl Shape {
             }
             Shape::Laplace => mirrored(z, times(0.5, exp(minus(0.0, z.abs())))),
             Shape::Uniform => if z <= 0.0 { (0.0, 1.0) } else if z >= 1.0 { (1.0, 0.0) } else { (z, minus(1.0, z)) },
+            Shape::Triangular(a, b, c) => triangle_tails(a, b, c, z),
         }
     }
 
@@ -462,6 +478,7 @@ impl Shape {
             Shape::Gamma(a) => if a == 1.0 { minus(0.0, ln_1p(minus(0.0, tail))) } else { self.search(tail, false) },
             Shape::Beta(..) | Shape::Fisher(..) => self.search(tail, false),
             Shape::Uniform => tail,
+            Shape::Triangular(a, b, c) => triangle_cut(a, b, c, tail),
             Shape::Normal | Shape::Student(_) | Shape::Logistic | Shape::Laplace => minus(0.0, self.upper(tail)),
         }
     }
@@ -475,6 +492,7 @@ impl Shape {
             Shape::Beta(..) => self.search(tail, true),
             Shape::Fisher(m, n) => over(1.0, Shape::Fisher(n, m).search(tail, false)),
             Shape::Uniform => minus(1.0, tail),
+            Shape::Triangular(a, b, c) => triangle_cut(c, b, a, tail),
             Shape::Logistic => minus(ln_1p(minus(0.0, tail)), ln(tail)),
             Shape::Laplace => minus(0.0, ln(times(2.0, tail))),
             Shape::Normal | Shape::Student(_) => if tail == 0.5 { 0.0 } else { self.search(tail, true) },
@@ -495,7 +513,7 @@ impl Shape {
                 let w = bound(tail);
                 root(times(v, exp_m1(over(times(w, w), v))))
             }
-            Shape::Normal | Shape::Logistic | Shape::Laplace | Shape::Uniform => bound(tail),
+            Shape::Normal | Shape::Logistic | Shape::Laplace | Shape::Uniform | Shape::Triangular(..) => bound(tail),
         }
     }
 
@@ -548,6 +566,7 @@ impl Shape {
             Shape::Student(v) => if v > 1.0 { 0.0 } else { f64::NAN },
             Shape::Fisher(_, n) => if n > 2.0 { over(n, minus(n, 2.0)) } else { f64::NAN },
             Shape::Uniform => 0.5,
+            Shape::Triangular(a, b, c) => plus(b, over(minus(minus(c, b), minus(b, a)), 3.0)),
         }
     }
 
@@ -574,6 +593,12 @@ impl Shape {
             Shape::Logistic => 3.289868133696453,
             Shape::Laplace => 2.0,
             Shape::Uniform => over(1.0, 12.0),
+            Shape::Triangular(a, b, c) => {
+                let width = minus(c, a);
+                let fraction = over(minus(b, a), width);
+                let factor = minus(1.0, times(fraction, minus(1.0, fraction)));
+                times(times(over(factor, 18.0), width), width)
+            },
         }
     }
 
@@ -677,4 +702,57 @@ fn fisher_density(m: f64, n: f64, z: f64) -> f64
     let r = times(over(m, n), z);
     let mass = binomial_mass(a, b, part_of(r), over(1.0, plus(1.0, r)));
     over(times(mass, times(over(a, plus(a, b)), b)), z)
+}
+
+fn triangle_density(a: f64, b: f64, c: f64, x: f64) -> f64
+    ensures { result ≡ specs.triangle_density a b c x }
+{
+    if x < a || x > c { return 0.0; }
+    let width = minus(c, a);
+    if x == b { return over(2.0, width); }
+    let height = if x < b { over(minus(x, a), minus(b, a)) } else { over(minus(c, x), minus(c, b)) };
+    over(times(2.0, height), width)
+}
+
+// From endpoint a towards mode b. Compute the other tail as two positive
+// areas to retain it even when the first probability rounds to one.
+fn triangle_side(a: f64, b: f64, c: f64, x: f64) -> (f64, f64)
+    ensures { result ≡ specs.triangle_side a b c x }
+{
+    let width = minus(c, a);
+    let side = minus(b, a);
+    let part = over(minus(x, a), width);
+    let near = times(part, over(minus(x, a), side));
+    let far = plus(over(minus(c, x), width), times(part, over(minus(b, x), side)));
+    (near, share(far))
+}
+
+fn triangle_tails(a: f64, b: f64, c: f64, x: f64) -> (f64, f64)
+    ensures { result ≡ specs.triangle_tails a b c x }
+{
+    if x <= a { return (0.0, 1.0); }
+    if x >= c { return (1.0, 0.0); }
+    if x < b { return triangle_side(a, b, c, x); }
+    if x > b {
+        let (upper, lower) = triangle_side(c, b, a, x);
+        return (lower, upper);
+    }
+    let width = minus(c, a);
+    (over(minus(b, a), width), over(minus(c, b), width))
+}
+
+// From either endpoint, for a probability up to one half. Beyond the mode,
+// rationalize 1 - sqrt((1-p)(1-f)) to avoid cancellation near that endpoint.
+fn triangle_cut(a: f64, b: f64, c: f64, p: f64) -> f64
+    ensures { result ≡ specs.triangle_cut a b c p }
+{
+    if p == 0.0 { return a; }
+    let width = minus(c, a);
+    let f = over(minus(b, a), width);
+    if p == f { return b; }
+    if p < f { return plus(a, times(times(width, root(p)), root(f))); }
+    let rest = minus(1.0, p);
+    let top = plus(p, times(rest, f));
+    let bottom = plus(1.0, root(times(rest, minus(1.0, f))));
+    plus(a, over(times(width, top), bottom))
 }

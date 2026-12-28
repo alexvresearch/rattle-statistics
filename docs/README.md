@@ -32,6 +32,13 @@ Use `above(x)` instead of `1.0 - below(x)`. It keeps its digits when it is tiny:
 for a standard normal, `above(20.0)` is 2.75e-89. In the same way,
 `quantile_above(1e-20)` works where `quantile(1.0 - 1e-20)` can't.
 
+On main, try the [repair forecast](../examples/triangular.rt) when you
+can specify bounds and a most likely value. With a minimum of two hours,
+a peak at four and a maximum of ten, `Distribution::triangular(2., 4., 10.)`
+puts the chance of exceeding seven hours at 18.75%. The 90th percentile
+is about 7.81 hours. These probabilities depend on the assumed triangular
+shape between the bounds.
+
 Counts work alike, with `exactly`, `at_most` and `at_least`. All of them include
 the count itself. `Binomial` is an older type that adds up weights one by one.
 `Counts::binomial` is much faster when there are many trials.

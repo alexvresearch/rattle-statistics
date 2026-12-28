@@ -63,6 +63,11 @@ check shape, scale and the product of densities against those results.
 The [exact Mann-Whitney tests](tests/mann_whitney.rt) compare all splits
 of two through eight observations against a separate rank-sum calculation.
 
+The [triangular tests](tests/triangular.rt) compare moments, density, tails
+and quantiles against [SciPy](tests/triangular_reference.py) for a peak in
+the interior and at each endpoint. They also replay seeded draws and check
+the final generator state.
+
 The [Kendall tests](tests/kendall.rt) check the coefficient under ties on
 one or both axes and compare all exact alternatives to [SciPy
 references](tests/kendall_reference.py), including the eight-row limit.

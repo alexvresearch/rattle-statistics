@@ -7,7 +7,7 @@ reference for what a statistics library covers.
 
 | Area | Supported | Limits |
 | --- | --- | --- |
-| Continuous distributions | Normal, log-normal, uniform, exponential, gamma, chi-squared, beta, Student, F, Weibull, Pareto, Cauchy, logistic, Laplace | SciPy has about a hundred. Shapes go up to 1e9 |
+| Continuous distributions | Normal, log-normal, uniform, exponential, gamma, chi-squared, beta, Student, F, Weibull, Pareto, Cauchy, logistic, Laplace and triangular (unreleased on main) | SciPy has about a hundred. Shapes go up to 1e9 |
 | Counts | Binomial, Poisson, geometric, negative binomial, hypergeometric | Means up to 1e9 |
 | Maximum likelihood fits (unreleased on main) | Normal, exponential, Poisson, gamma and Weibull | Independent observations, equal exposure for counts, fixed zero location for waits and lifetimes |
 | Paired observations by group (unreleased on main) | Reject or omit incomplete pairs in rows or nullable columns | One scan per integer group key |
@@ -37,5 +37,5 @@ reference for what a statistics library covers.
 4. Asymptotic Kendall inference with tie correction.
 5. Sample sizes for tests with estimated variances.
 6. Several variables: covariance matrices and the multivariate normal, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
-7. More distributions: triangular, truncated normal, von Mises, Gumbel.
+7. More distributions: truncated normal, von Mises, Gumbel.
 8. A comparison with SciPy's speed.

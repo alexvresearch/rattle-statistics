@@ -112,7 +112,7 @@ distribution-impl-Shape-search-loop-left-preserved known =
     (peel_counted (specs.search_from known.args.self known.args.tail known.args.upper) (specs.search_next known.args.self known.args.tail known.args.upper) (λ n. refl) it.left more) in
   let same = it.invariant in
   let none = λ (out : it.left ≡ 0). ap (λ n. specs.search_from known.args.self known.args.tail known.args.upper n it.low it.high it.z) out in
-  grind (auto, step, same, none)
+  grind (auto, step, same, none) steps 6400000
 
 pub distribution-impl-Shape-search-returns : needs.distribution-impl-Shape-search-returns-goal
 unfolding search_from

@@ -13,6 +13,7 @@ Shapes and degrees of freedom go up to 1e9.
 | --- | --- |
 | `Distribution::normal(mean, deviation)` | The bell curve. |
 | `log_normal(mean, deviation)` | Its logarithm is normal, with this mean and deviation. |
+| `triangular(low, mode, high)` (unreleased on main) | Bounded density with a straight line on each side of the peak. |
 | `uniform(low, high)` | Equal chances everywhere in between. |
 | `exponential(rate)` | The wait for an event that happens so often per unit of time. |
 | `gamma(shape, scale)`, `chi_squared(freedom)` | Sums of waits, sums of squares. |
@@ -28,6 +29,23 @@ Shapes and degrees of freedom go up to 1e9.
 | `quantile(p)`, `quantile_above(p)` | Where `below` or `above` is `p`. |
 | `mean()`, `variance()`, `deviation()` | `None` if there is none. |
 | `draw(random)`, `sample(count, random)` | One number, or many. |
+
+### Triangular forecasts (unreleased on main)
+
+`Distribution::triangular(low, mode, high)` requires finite parameters,
+a positive finite width `high - low`, and `low <= mode <= high`. An
+invalid combination returns `Error::InvalidParameter`. Density is zero
+outside the support and peaks at 2 / width. Either endpoint may be the
+peak, in which case the density slopes in just one direction.
+
+The mass below the mode is (mode − low) / width. Both tails use the
+distances to the original endpoints. The inverse uses square roots,
+with `quantile(0)` and `quantile(1)` returning the lower and upper
+endpoints respectively. Very small probabilities can still yield an
+endpoint when the quantile rounds to it. A draw applies the inverse
+to one `Random::uniform()` value. The mean is the average of all three
+parameters. With f equal to the mass below the mode, the variance is
+width² × (1 − f + f²) / 18.
 
 ## Counts
 

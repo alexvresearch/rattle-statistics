@@ -2,6 +2,8 @@
 
 ## Unreleased on main
 
+- Forecast bounded values with `Distribution::triangular(low, mode, high)`,
+  including endpoint modes, inverse tails and seeded samples.
 - Measure rank agreement with `ranks::kendall_tau_b`, including ties.
   Use `exact::kendall` for two to eight untied rows.
 - Test the difference of two means with `exact::permutation_mean`. Keep

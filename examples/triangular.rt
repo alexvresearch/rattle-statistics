@@ -1,0 +1,17 @@
+//! A repair usually takes four hours and is bounded between two and ten.
+use statistics::{Distribution, Random};
+
+fn main() {
+    let repair = Distribution::triangular(2., 4., 10.).unwrap();
+    let overrun = repair.above(7.);
+    let budget = repair.quantile_above(0.10).unwrap();
+    println!("Chance of exceeding seven hours = {:.2}%", 100. * overrun);
+    println!("Budget {:.2} hours for 90% coverage", budget);
+    let mut random = Random::new(481);
+    let mut late = 0usize;
+    for hours in repair.sample(1000, &mut random) {
+        if hours > 7. { late += 1; }
+    }
+    println!("In 1,000 simulated repairs, {late} ran over seven hours.");
+    assert_eq!(overrun, 0.1875);
+}

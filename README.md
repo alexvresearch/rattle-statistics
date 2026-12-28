@@ -16,7 +16,7 @@
 **rattle-statistics** answers questions about samples, in
 [Rattle](https://github.com/anthropics/rattle).
 
-- **14 continuous distributions and 5 of counts**, with densities, both tails, quantiles and draws
+- **15 continuous distributions on main (14 in 0.1.0) and 5 of counts**, with densities, both tails, quantiles and draws
 - **Summaries** that you can merge: mean, variance, covariance, correlation and a fitted line
 - **Tests**: t, F, chi-squared, analysis of variance, rank tests, Kolmogorov-Smirnov, and exact tests for counts
 - **Intervals** for means, differences, variances, proportions and correlations, and a bootstrap
@@ -25,7 +25,7 @@
 
 Every function has a [proved contract](CONTRIBUTING.md#proof-coverage) that names
 the exact floating-point operations and their order. The tests also compare the
-distributions with exact values from 130-digit arithmetic. Densities and tails
+original distributions with exact values from 130-digit arithmetic. Densities and tails
 are at most 3e-14 off there.
 
 ## Quick start
@@ -89,6 +89,7 @@ The new route saves between 1.92 and 8.48 minutes
 | [mann_whitney.rt](examples/mann_whitney.rt) | Exact comparison of two independent groups of seedlings (unreleased on main) |
 | [gamma_fit.rt](examples/gamma_fit.rt) | Compare gamma and Weibull estimates for the same aircraft service intervals (unreleased on main) |
 | [weibull_fit.rt](examples/weibull_fit.rt) | Estimate the chance of another 100 hours between aircraft equipment failures (unreleased on main) |
+| [triangular.rt](examples/triangular.rt) | Forecast repair time from two bounds and the most likely duration (unreleased on main) |
 | [kendall.rt](examples/kendall.rt) | Measure agreement between judges with tied scores or test untied rankings exactly (unreleased on main) |
 | [permutation_mean.rt](examples/permutation_mean.rt) | Compare milk-first guesses in Fisher’s tea-tasting experiment by enumerating 70 assignments (unreleased on main) |
 | [sign_flip.rt](examples/sign_flip.rt) | Exact test of mean time saved on paired tasks, including ties and zeros (unreleased on main) |
