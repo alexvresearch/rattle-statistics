@@ -2,7 +2,7 @@
 
 use crate::describe::moments;
 use crate::number::{exp, float, float_wide, floor_wide, ln, ln_1p, minus, over, plus, times};
-use crate::special::{ln_ratio, LARGEST};
+use crate::special::{deviance, ln_ratio, LARGEST};
 use crate::{all_finite, Counts, Distribution, Error};
 
 ghost { from std.List use [] };
@@ -166,4 +166,120 @@ pub fn weibull(values: &[f64]) -> Result<WeibullFit, WeibullError>
     let shape = weibull_shape(&logs);
     let (residual, weight) = weibull_score(&logs, shape);
     finish_weibull(high, shape, residual, weight)
+}
+
+/// Zero-location gamma estimate and signed profile score times shape.
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
+pub struct GammaFit {
+    pub distribution: Distribution,
+    pub shape: f64,
+    pub scale: f64,
+    pub residual: f64,
+}
+
+#[derive(Clone, Copy, Debug, Drop, PartialEq, Eq)]
+pub enum GammaError {
+    NonFinite,
+    InvalidSupport,
+    NoSpread,
+    NoConvergence,
+    InvalidScale,
+}
+
+// Divide by the maximum before summing to avoid overflowing the mean.
+fn relative_sum(values: &[f64], high: f64) -> f64
+    ensures { result ≡ specs.relative_sum values.now high (specs.whole 0) }
+{
+    let mut sum = 0.0f64;
+    for x in values { sum = plus(sum, over(*x, high)); }
+    sum
+}
+
+// The mean of r - 1 - log(r), r = x / mean, is the log of the arithmetic
+// mean minus the mean logarithm. Preserve its small quadratic terms near 1.
+fn gamma_loss(values: &[f64], high: f64, center: f64) -> f64
+    ensures { result ≡ specs.gamma_loss values.now high center (specs.whole 0) }
+{
+    let mut sum = 0.0f64;
+    for x in values {
+        let ratio = over(over(*x, high), center);
+        let loss = if ratio > 0.5 {
+            deviance(1.0, ratio)
+        } else {
+            minus(minus(ratio, 1.0), minus(ln_ratio(*x, high), ln(center)))
+        };
+        sum = plus(sum, loss);
+    }
+    sum
+}
+
+// Bernoulli expansion of log(x) - digamma(x) for x >= 16.
+fn psi_series(x: f64) -> f64
+    ensures { result ≡ specs.psi_series x }
+{
+    let r = over(1.0, times(x, x));
+    let a = minus(over(1.0, 240.0), times(r, over(1.0, 132.0)));
+    let b = minus(over(1.0, 252.0), times(r, a));
+    let c = minus(over(1.0, 120.0), times(r, b));
+    let d = minus(over(1.0, 12.0), times(r, c));
+    plus(over(0.5, x), times(r, d))
+}
+
+// Shift the difference directly to avoid subtracting two large logarithms.
+fn psi_gap(x: f64) -> f64
+    ensures { result ≡ specs.psi_gap x }
+{
+    let mut sum = 0.0f64;
+    let mut at = x;
+    let mut left = 16usize;
+    while left > 0 && at < 16.0 {
+        let reciprocal = over(1.0, at);
+        sum = plus(sum, minus(reciprocal, ln_1p(reciprocal)));
+        at = plus(at, 1.0);
+        left -= 1;
+    }
+    plus(sum, psi_series(at))
+}
+
+fn gamma_score(loss: f64, k: f64) -> f64
+    ensures { result ≡ specs.gamma_score loss k }
+{
+    times(k, minus(psi_gap(k), loss))
+}
+
+fn gamma_shape(loss: f64) -> f64
+    ensures { result ≡ specs.gamma_shape loss }
+{
+    let mut low = 0.0f64;
+    let mut high = LARGEST;
+    let mut left = 96usize;
+    while left > 0 {
+        let mid = times(plus(low, high), 0.5);
+        if gamma_score(loss, mid) > 0.0 { low = mid; } else { high = mid; }
+        left -= 1;
+    }
+    times(plus(low, high), 0.5)
+}
+
+/// Estimate shape and scale from complete positive observations. Require
+/// a bracketed shape at most 1e9 and absolute scaled score at most 1e-10.
+pub fn gamma(values: &[f64]) -> Result<GammaFit, GammaError>
+    ensures { result ≡ specs.fit_gamma values.now }
+{
+    if !all_finite(values) { return Err(GammaError::NonFinite); }
+    let (low, high) = lifetime_bounds(values);
+    if !(low > 0.0) { return Err(GammaError::InvalidSupport); }
+    if !(low < high) { return Err(GammaError::NoSpread); }
+    let n = float(values.len());
+    let center = over(relative_sum(values, high), n);
+    let loss = over(gamma_loss(values, high, center), n);
+    if !(gamma_score(loss, LARGEST) <= 0.0) { return Err(GammaError::NoConvergence); }
+    let shape = gamma_shape(loss);
+    let residual = gamma_score(loss, shape);
+    if !(residual.abs() <= 1e-10) { return Err(GammaError::NoConvergence); }
+    let scale = times(high, over(center, shape));
+    match Distribution::gamma(shape, scale) {
+        Err(_) => Err(GammaError::InvalidScale),
+        Ok(distribution) => Ok(GammaFit { distribution, shape, scale, residual }),
+    }
 }

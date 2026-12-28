@@ -2,7 +2,8 @@ from RattleGenerated.Prelude use ThisTarget
 mod Fitting {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.statistics.crate.needs {𝓁} as needs
 use Rattle.statistics.specs as specs
-from Rattle.statistics.specs.Fitting use shape_steps, weibull_shape
+from Rattle.statistics.specs.Fitting use shape_steps, weibull_shape, gamma_steps, gamma_shape, psi_gap
+from Prim.Native.Nat use ◌<◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.statistics.crate.proofs.Countdown use peel
 from std.Path use ap, refl, ◌≡◌
@@ -27,4 +28,47 @@ fit-weibull_shape-returns known =
 pub fit-weibull_shape-loop-left-init : needs.fit-weibull_shape-loop-left-init-goal
 unfolding weibull_shape
 fit-weibull_shape-loop-left-init known =
+  grind auto
+
+pub fit-psi_gap-loop-left-init : needs.fit-psi_gap-loop-left-init-goal
+unfolding psi_gap
+fit-psi_gap-loop-left-init known =
+  grind auto
+
+pub fit-psi_gap-loop-left-preserved : needs.fit-psi_gap-loop-left-preserved-goal
+fit-psi_gap-loop-left-preserved known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.sum it.at) (peel (specs.psi_from) (specs.psi_next) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.psi_from n it.sum it.at) out in
+  grind (auto, step, same, none)
+
+pub fit-psi_gap-returns : needs.fit-psi_gap-returns-goal
+fit-psi_gap-returns known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.sum it.at) (peel (specs.psi_from) (specs.psi_next) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.psi_from n it.sum it.at) out in
+  grind (auto, step, same, none)
+
+pub fit-gamma_shape-loop-left-preserved : needs.fit-gamma_shape-loop-left-preserved-goal
+unfolding gamma_steps
+fit-gamma_shape-loop-left-preserved known =
+  let it = known.loop-left in
+  let loss = known.args.loss in
+  let step = ap (λ go. go it.low it.high)
+    (peel (gamma_steps loss) (specs.bisect_gamma loss) (λ n. refl) it.left known.loop-left-test.is) in
+  grind (auto, step)
+
+pub fit-gamma_shape-returns : needs.fit-gamma_shape-returns-goal
+unfolding gamma_steps
+fit-gamma_shape-returns known =
+  let it = known.loop-left in
+  let none : it.left ≡ 0 = omega only known.loop-left-test.is in
+  let end = ap (λ n. gamma_steps known.args.loss n it.low it.high) none in
+  grind (auto, end)
+
+pub fit-gamma_shape-loop-left-init : needs.fit-gamma_shape-loop-left-init-goal
+unfolding gamma_shape
+fit-gamma_shape-loop-left-init known =
   grind auto

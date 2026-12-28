@@ -2,6 +2,8 @@
 
 ## Unreleased on main
 
+- Fit a zero-location gamma law with `fit::gamma`. The result includes shape,
+  scale, a signed score and the fitted distribution.
 - Plan a two-sided z test with `planning::MeanTest`. Compute power and find
   the smallest equal arm sizes given a known common variance and a cap.
 - Fit a zero-location Weibull law to positive lifetimes with `fit::weibull`.

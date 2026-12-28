@@ -1,0 +1,15 @@
+//! Hours between air-conditioning failures on one aircraft.
+//! Proschan (1963), reproduced in Davison and Hinkley, Table 1.2.
+//! https://statwww.epfl.ch/davison/BMA/CUPsample.pdf#page=14
+use statistics::fit::{gamma, weibull};
+
+fn main() {
+    let hours = [3., 5., 7., 18., 43., 85., 91., 98., 100., 130., 230., 487.];
+    let fit = gamma(&hours).unwrap();
+    let alternative = weibull(&hours).unwrap();
+    let survival = fit.distribution.above(100.0);
+    println!("Gamma shape {}  scale {} hours  residual {}", fit.shape, fit.scale, fit.residual);
+    println!("Chance of a gap over 100 hours under gamma {} and Weibull {}",
+        survival, alternative.distribution.above(100.0));
+    assert!((fit.shape - 0.7064931748042885).abs() < 1e-12);
+}

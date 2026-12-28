@@ -531,3 +531,28 @@ planning-impl-MeanTest-scan = record {
   loop-tested-measure = λ now. now.cap - now.tested;
   loop-tested = λ now. (now.tested ≤ now.cap) × specs.Missed now.self.now now.target now.tested;
 }
+
+abbrev pub fit-relative_sum : goal.fit-relative_sum-given {0}
+fit-relative_sum = record {
+  loop-x = λ now. specs.relative_sum now.x-iterator now.high now.sum
+    ≡ specs.relative_sum now.values.now now.high zero;
+}
+
+abbrev pub fit-gamma_loss : goal.fit-gamma_loss-given {0}
+fit-gamma_loss = record {
+  loop-x = λ now. specs.gamma_loss now.x-iterator now.high now.center now.sum
+    ≡ specs.gamma_loss now.values.now now.high now.center zero;
+}
+
+abbrev pub fit-psi_gap : goal.fit-psi_gap-given {0}
+fit-psi_gap = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.psi_from now.left now.sum now.at ≡ specs.psi_gap now.x;
+}
+
+abbrev pub fit-gamma_shape : goal.fit-gamma_shape-given {0}
+fit-gamma_shape = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.gamma_steps now.loss now.left now.low now.high
+    ≡ specs.gamma_shape now.loss;
+}

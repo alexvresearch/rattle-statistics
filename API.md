@@ -95,6 +95,37 @@ not the error in the estimated parameters.
 | No bracket within the shape cap or failed residual check | `NoConvergence` |
 | The distribution constructor rejects the estimated parameters | `InvalidScale` |
 
+### Gamma observations with location fixed at zero
+
+`fit::gamma(values)` takes independent, complete, strictly positive
+observations and returns `Result<fit::GammaFit, fit::GammaError>`.
+The fields are `distribution`, `shape`, `scale` in the original units and
+`residual`. The scale equals the arithmetic mean divided by shape.
+
+For shape k and sample mean m, the signed residual is k times the
+profile log-likelihood derivative per observation.
+
+```text
+r        = x / m
+loss     = mean(r - 1 - ln(r))
+residual = k (ln(k) - digamma(k) - loss)
+```
+
+The mean uses values divided by the sample maximum. The loss uses a
+series near r = 1 to retain the small departure from a constant sample.
+The log minus digamma difference uses recurrence up to 16 and a Bernoulli
+expansion through the inverse tenth power. The limiting residual at zero
+is 1. The computed residual must be nonpositive at 1e9. The solver bisects
+96 times, raising the lower endpoint for positive residuals and lowering
+the upper endpoint otherwise. The final midpoint must have absolute
+residual at most 1e-10. This checks the approximate score. It gives no
+bound on parameter error, especially for nearly constant data.
+
+`GammaError` uses the same checks in the same order as `WeibullError`
+above. Nearly constant observations can require a shape beyond the cap
+(`NoConvergence`). A scale that rounds to zero or infinity gives
+`InvalidScale`. The fit uses constant extra space and linear time.
+
 ## Summaries
 
 | Call | Result |

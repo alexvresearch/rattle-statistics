@@ -1,0 +1,39 @@
+//! Independent profile likelihood maxima from gamma_reference.py.
+use statistics::fit::{gamma, GammaError};
+use statistics::Distribution;
+
+fn check(xs: &[f64], shape: f64, scale: f64, likelihood: f64, tolerance: f64) {
+    let fit = gamma(xs).unwrap();
+    assert!((fit.shape / shape - 1.0).abs() < tolerance);
+    assert!((fit.scale / scale - 1.0).abs() < tolerance);
+    assert!(fit.residual.abs() <= 1e-10);
+    assert_eq!(Distribution::gamma(fit.shape, fit.scale), Ok(fit.distribution));
+    let mut product = 1.0f64;
+    for x in xs { product *= fit.distribution.density(*x); }
+    assert!((product / likelihood - 1.0).abs() < tolerance);
+}
+
+fn main() {
+    check(&[1., 2., 3., 4.], 4.265428054776558, 0.5861076468516266, 0.0022239767348689083, 1e-12);
+    check(&[1., 1., 2., 2., 5., 10.], 1.4972644466876728, 2.3375964130737787, 1.757140828679874e-6, 1e-12);
+    check(&[3., 5., 7., 18., 43., 85., 91., 98., 100., 130., 230., 487.],
+        0.7064931748042885, 152.9856723149157, 4.1876019118758575e-30, 1e-12);
+    check(&[9999., 10000., 10001.], 149999999.41666666, 6.666666692592593e-5, 0.02602707500034246, 1e-9);
+    for unit in [1e-250, 1e250, 4e307] {
+        let fit = gamma(&[unit, 2.0 * unit, 3.0 * unit, 4.0 * unit]).unwrap();
+        assert!((fit.shape - 4.265428054776558).abs() < 1e-12);
+        assert!((fit.scale / unit - 0.5861076468516266).abs() < 1e-12);
+    }
+    assert_eq!(gamma(&[]), Err(GammaError::NoSpread));
+    assert_eq!(gamma(&[4.]), Err(GammaError::NoSpread));
+    assert_eq!(gamma(&[4., 4.]), Err(GammaError::NoSpread));
+    for bad in [0.0, -0.0, -1.0] {
+        assert_eq!(gamma(&[2., bad]), Err(GammaError::InvalidSupport));
+    }
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(gamma(&[0., bad]), Err(GammaError::NonFinite));
+    }
+    assert_eq!(gamma(&[1., 1.000001]), Err(GammaError::NoConvergence));
+    assert_eq!(gamma(&[1e-300, 1e308]), Err(GammaError::InvalidScale));
+    assert_eq!(gamma(&[f64::from_bits(1), f64::from_bits(2)]), Err(GammaError::InvalidScale));
+}

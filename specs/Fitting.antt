@@ -1,17 +1,17 @@
 -- Each observation contributes one push to the summary, in slice order.
 from Prim.Native.Nat use ℕ, suc, zero
 from Rattle.core.specs.Numbers.F64 use abs
-from Rattle.statistics.specs.Special use ln_ratio
+from Rattle.statistics.specs.Special use deviance, ln_ratio
 from Rattle.statistics.specs.Counting use poisson
 from Rattle.statistics.specs.Numbers use exp_of, floor_of, gap_of, ln_1p_of, ln_of, product_of, ratio_of, sum_of, whole
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use eq, le, lt
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from Rattle.statistics.specs.Describing use collected
-from Rattle.statistics.specs.Distributions use exponential, normal, weibull
+from Rattle.statistics.specs.Distributions use exponential, gamma, normal, weibull
 from Rattle.statistics.specs.Hypotheses use with_result
 from Rattle.statistics.specs.Samples use all_finite, empty, mean, std_dev
-from Rattle.statistics.types use Error, counts-Counts, distribution-Distribution, fit-WeibullError, fit-WeibullFit
+from Rattle.statistics.types use Error, counts-Counts, distribution-Distribution, fit-WeibullError, fit-WeibullFit, fit-GammaError, fit-GammaFit
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, length
 from RattleIeee.Float use Float, binary64, inf
 from std.List use List, [], ◌∷◌, ◌++◌
@@ -124,3 +124,74 @@ fit_weibull values =
         (cond (le (weibull_score logs shape_cap).0 (whole 0))
           (finish_weibull bounds.1 k final.0 final.1)
           (Err fit-WeibullError.NoConvergence))))
+
+abbrev pub relative_sum : List Float → Float → Float → Float
+relative_sum [] high sum = sum
+relative_sum (x ∷ xs) high sum = relative_sum xs high (sum_of sum (ratio_of x high))
+
+abbrev pub gamma_loss : List Float → Float → Float → Float → Float
+gamma_loss [] high center sum = sum
+gamma_loss (x ∷ xs) high center sum =
+  let r = ratio_of (ratio_of x high) center in
+  let loss = cond (lt (of_bits binary64 4602678819172646912) r)
+        (deviance (whole 1) r)
+        (gap_of (gap_of r (whole 1)) (gap_of (ln_ratio x high) (ln_of center))) in
+  gamma_loss xs high center (sum_of sum loss)
+
+-- Difference between the logarithm and digamma, shifted to at least 16.
+abbrev pub psi_series : Float → Float
+psi_series x =
+  let r = ratio_of (whole 1) (product_of x x) in
+  let a = gap_of (ratio_of (whole 1) (whole 240)) (product_of r (ratio_of (whole 1) (whole 132))) in
+  let b = gap_of (ratio_of (whole 1) (whole 252)) (product_of r a) in
+  let c = gap_of (ratio_of (whole 1) (whole 120)) (product_of r b) in
+  let d = gap_of (ratio_of (whole 1) (whole 12)) (product_of r c) in
+  sum_of (ratio_of (of_bits binary64 4602678819172646912) x) (product_of r d)
+
+abbrev pub psi_next : (Float → Float → Float) → Float → Float → Float
+psi_next go sum at =
+  let reciprocal = ratio_of (whole 1) at in
+  cond (lt at (whole 16))
+    (go (sum_of sum (gap_of reciprocal (ln_1p_of reciprocal))) (sum_of at (whole 1)))
+    (sum_of sum (psi_series at))
+
+abbrev pub psi_from : ℕ → Float → Float → Float
+psi_from zero = λ sum at. sum_of sum (psi_series at)
+psi_from (suc left) = psi_next (psi_from left)
+
+unfoldable pub psi_gap : Float → Float
+psi_gap x = psi_from 16 (whole 0) x
+
+abbrev pub gamma_score : Float → Float → Float
+gamma_score loss k = product_of k (gap_of (psi_gap k) loss)
+
+abbrev pub bisect_gamma : Float → (Float → Float → Float) → Float → Float → Float
+bisect_gamma loss next low high =
+  let mid = midpoint low high in
+  cond (lt (whole 0) (gamma_score loss mid)) (next mid high) (next low mid)
+
+unfoldable pub gamma_steps : Float → ℕ → Float → Float → Float
+gamma_steps loss zero = midpoint
+gamma_steps loss (suc n) = bisect_gamma loss (gamma_steps loss n)
+
+unfoldable pub gamma_shape : Float → Float
+gamma_shape loss = gamma_steps loss 96 (whole 0) shape_cap
+
+abbrev pub fit_gamma : List Float → Result fit-GammaFit fit-GammaError
+fit_gamma values =
+  let bounds = lifetime_bounds values (inf false) (whole 0) in
+  let n = whole (length values) in
+  let center = ratio_of (relative_sum values bounds.1 (whole 0)) n in
+  let loss = ratio_of (gamma_loss values bounds.1 center (whole 0)) n in
+  let k = gamma_shape loss in
+  let residual = gamma_score loss k in
+  let scale = product_of bounds.1 (ratio_of center k) in
+  cond (not (all_finite values)) (Err fit-GammaError.NonFinite)
+    (cond (not (lt (whole 0) bounds.0)) (Err fit-GammaError.InvalidSupport)
+      (cond (not (lt bounds.0 bounds.1)) (Err fit-GammaError.NoSpread)
+        (cond (le (gamma_score loss shape_cap) (whole 0) && le (abs residual) (of_bits binary64 4457293557087583675))
+          (elim (gamma k scale) [
+              Err _ ↦ Err fit-GammaError.InvalidScale
+            | Ok law ↦ Ok (record { distribution = law; shape = k; scale = scale; residual = residual; })
+            ])
+          (Err fit-GammaError.NoConvergence))))

@@ -51,7 +51,9 @@ To fit complete lifetimes with a changing failure rate, use
 The [worked example](../examples/weibull_fit.rt) uses
 [12 service intervals from Proschan's aircraft study](https://statwww.epfl.ch/davison/BMA/CUPsample.pdf#page=14).
 The fitted probability that an interval exceeds 100 hours is about 35%.
-The fit assumes all intervals ended in a failure. Ongoing intervals require
+The [gamma fit](../examples/gamma_fit.rt) on the same data gives shape
+0.706 and scale 153 hours, putting the same probability near 37%.
+Both fits assume all intervals ended in a failure. Ongoing intervals require
 a method that accounts for censoring.
 
 ## Plan a two-arm experiment (unreleased on main)
