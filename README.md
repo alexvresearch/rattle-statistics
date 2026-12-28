@@ -107,7 +107,11 @@ Times in **milliseconds** on one core. Lower is faster.
 
 The mean is slower because it also carries what each sum rounds away. These are
 the best of several runs in Linux x86-64 Docker under Rosetta on an Apple M4 Pro.
-It hasn't been compared with SciPy's speed yet. [How to run them](benches/README.md)
+[How to run the NumPy comparisons](benches/README.md)
+
+For a comparison with SciPy, see the [A/B screening benchmark](benches/workload-tuning.md).
+It tests 4,608 metrics across 24 experiments. Both implementations flagged
+the same 962 results after correcting for multiple comparisons.
 
 ## Documentation
 
