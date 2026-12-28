@@ -314,3 +314,75 @@ pub fn sign_flip_mean(differences: &[f64], side: Alternative) -> Result<Outcome,
     let count = extreme_means(&samples, observed, side)?;
     told(observed, f64::INFINITY, f64::INFINITY, over(count, float(samples.len())))
 }
+
+type Split = (Moments, Moments);
+
+// Branch on the label of this observation, never exceeding either group
+// size. Keep both successors even when the measurements are identical.
+fn assign_label(rows: &[Split], x: f64, n: usize, m: usize) -> Result<Vec<Split>, Error>
+    ensures { result ≡ specs.assign_label rows.now x n m [] }
+{
+    let mut done = Vec::new();
+    for row in rows {
+        if row.0.count() < n { done.push((row.0.push(x)?, row.1)); }
+        if row.1.count() < m { done.push((row.0, row.1.push(x)?)); }
+    }
+    Ok(done)
+}
+
+fn mean_splits(pooled: &[f64], n: usize, m: usize) -> Result<Vec<Split>, Error>
+    ensures { result ≡ specs.mean_splits pooled.now n m specs.first_split }
+{
+    let mut rows = vec![(Moments::new(), Moments::new())];
+    for x in pooled {
+        rows = assign_label(&rows, *x, n, m)?;
+    }
+    Ok(rows)
+}
+
+fn mean_gap(a: &Moments, b: &Moments) -> Result<f64, Error>
+    ensures { result ≡ specs.mean_gap a.now b.now }
+{
+    let Some(left) = a.mean()? else { return Err(Error::Undefined); };
+    let Some(right) = b.mean()? else { return Err(Error::Undefined); };
+    let diff = minus(left, right);
+    if !diff.is_finite() { return Err(Error::Overflow); }
+    Ok(diff)
+}
+
+fn extreme_splits(rows: &[Split], n: usize, m: usize, observed: f64, side: Alternative) -> Result<f64, Error>
+    ensures { result ≡ specs.extreme_splits rows.now n m observed side (specs.whole 0) }
+{
+    let mut count = 0.0f64;
+    for row in rows {
+        if row.0.count() != n || row.1.count() != m { return Err(Error::LengthMismatch); }
+        let value = mean_gap(&row.0, &row.1)?;
+        if as_extreme(value, observed, side) { count = plus(count, 1.0); }
+    }
+    Ok(count)
+}
+
+fn permutation_tail(a: &[f64], b: &[f64], observed: f64, side: Alternative) -> Result<f64, Error>
+    ensures { result ≡ specs.permutation_tail a.now b.now observed side }
+{
+    let mut pooled = a.to_vec();
+    pooled.extend_from_slice(b);
+    let rows = mean_splits(&pooled, a.len(), b.len())?;
+    let count = extreme_splits(&rows, a.len(), b.len(), observed, side)?;
+    Ok(over(count, float(rows.len())))
+}
+
+/// Exact test of mean(a) minus mean(b) under exchangeable group labels.
+/// Enumerate all assignments with the original sizes, up to 16 observations
+/// in total. Two-sided tests compare absolute differences, including ties.
+pub fn permutation_mean(a: &[f64], b: &[f64], side: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.permutation_mean a.now b.now side }
+{
+    if a.is_empty() || b.is_empty() { return Err(Error::Undefined); }
+    if a.len() > 16 || b.len() > 16 - a.len() { return Err(Error::CountOverflow); }
+    let left = moments(a)?;
+    let right = moments(b)?;
+    let observed = mean_gap(&left, &right)?;
+    let p = permutation_tail(a, b, observed, side)?;
+    told(observed, f64::INFINITY, f64::INFINITY, p)
+}

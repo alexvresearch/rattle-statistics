@@ -2,6 +2,8 @@
 
 ## Unreleased on main
 
+- Test the difference of two means with `exact::permutation_mean`. Keep
+  the original group sizes and count every tied observation separately.
 - Compare all pairs after one-way ANOVA with `hypothesis::contrasts` and
   `holm_contrasts`. Each pair uses the same pooled residual variance.
 - Fit a zero-location gamma law with `fit::gamma`. The result includes shape,

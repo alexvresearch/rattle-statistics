@@ -248,6 +248,7 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `binomial_test(successes, trials, probability, side)` | The successes. |
 | `poisson_test(seen, expected, side)` | The events seen. |
 | `fisher_exact_test((a, b), (c, d), side)` | The first cell. |
+| `permutation_mean(a, b, side)` (unreleased on main) | Difference of means under all assignments with the original sample sizes. |
 | `sign_flip_mean(differences, side)` (unreleased on main) | Mean of paired differences under independent sign flips. |
 | `mann_whitney(a, b, side)` (unreleased on main) | Number of pairs with the value from `a` strictly larger. |
 | `wilcoxon(differences, side)` (unreleased on main) | Wilcoxon's positive rank sum with exact sign probabilities. |
@@ -283,6 +284,37 @@ no residual degrees of freedom, or zero within-group variation gives
 variation. Unrepresentable variance, statistic or limits give `Overflow`.
 Summary and Student distribution errors propagate, including the limit
 of 1e9 degrees of freedom. Output size is quadratic in the group count.
+
+### Exact permutation test of two means
+
+`exact::permutation_mean(a: &[f64], b: &[f64], side: Alternative)`
+returns `Result<Outcome, Error>`. The statistic is mean(a) − mean(b).
+Under the null every assignment of the pooled observations to the
+original group sizes must be equally likely. This holds, for example,
+under complete random assignment with no treatment effect on any unit.
+Equal population means alone do not guarantee exchangeability.
+
+For sizes n and m, each of the C(n + m, n) choices of positions for the
+first group has equal weight. Repeated values retain their separate
+positions. Each group uses `Moments` in pooled order (a followed by b).
+Comparisons use the rounded differences, so very close values can be
+sensitive to rounding.
+
+- `Less` counts differences at or below the observed difference.
+- `Greater` counts differences at or above it.
+- `TwoSided` counts differences at least as large in absolute value.
+  For unequal sample sizes this can differ from twice the smaller tail.
+
+The p-value divides that count by the total number of assignments,
+including the observed one. The two freedom fields are infinite.
+An empty group returns `Undefined`. A combined size over 16 returns
+`CountOverflow` before checking values. NaN or infinity gives `NonFinite`.
+Errors from computing any mean propagate. A nonfinite difference in any
+assignment gives `Overflow`.
+
+The [tea-tasting example](examples/permutation_mean.rt) compares a binary
+outcome with the corresponding one-sided Fisher test. For paired data,
+use the sign-flip test below when its assumptions hold.
 
 ### Exact sign-flip test of a paired mean
 

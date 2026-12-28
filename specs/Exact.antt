@@ -1,4 +1,5 @@
 -- Tests that add up every outcome.
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌
 from Rattle.statistics.specs.Counting use count_least, count_mass, count_mean, count_tails, hypergeometric, poisson, repeated, unlikely
 from Rattle.statistics.specs.Hypotheses use Tested, told, with_result, with_value
@@ -216,3 +217,64 @@ sign_flip_mean values side =
         with_result (sign_samples values initial_flips) (λ samples.
           with_result (extreme_means samples observed side (whole 0)) (λ count.
             told observed (inf false) (inf false) (ratio_of count (whole (length samples))))))))
+
+-- Enumerate position labels, retaining duplicate summaries. One pooled
+-- observation advances exactly one arm of each admissible successor.
+abbrev Splits : Type 0
+Splits = List (Moments × Moments)
+
+abbrev pub first_split : Splits
+first_split = [ (empty, empty) ]
+
+abbrev pub assign_label : Splits → Float → ℕ → ℕ → Splits → Result Splits Error
+assign_label [] x n m done = Ok done
+assign_label (row ∷ rows) x n m done =
+  let left = cond (ltb row.0.n n)
+        (with_result (pushed row.0 x) (λ a. Ok (done ++ [ (a, row.1) ]))) (Ok done) in
+  with_result left (λ first.
+    let right = cond (ltb row.1.n m)
+          (with_result (pushed row.1 x) (λ b. Ok (first ++ [ (row.0, b) ]))) (Ok first) in
+    with_result right (λ both. assign_label rows x n m both))
+
+abbrev pub mean_splits : List Float → ℕ → ℕ → Splits → Result Splits Error
+mean_splits [] n m rows = Ok rows
+mean_splits (x ∷ xs) n m rows =
+  with_result (assign_label rows x n m []) (λ next. mean_splits xs n m next)
+
+abbrev pub mean_gap : Moments → Moments → Result Float Error
+mean_gap a b =
+  with_value (mean a) (λ left. with_value (mean b) (λ right.
+    let diff = gap_of left right in
+    cond (is_finite diff) (Ok diff) (Err Error.Overflow)))
+
+-- Include only complete assignments. Any size mismatch is an error.
+abbrev pub extreme_splits : Splits → ℕ → ℕ → Float → Alternative → Float → Result Float Error
+extreme_splits [] n m observed side count = Ok count
+extreme_splits (row ∷ rows) n m observed side count =
+  cond (eqb row.0.n n)
+    (cond (eqb row.1.n m)
+      (with_result (mean_gap row.0 row.1) (λ diff.
+        extreme_splits rows n m observed side
+          (cond (as_extreme diff observed side) (sum_of count (whole 1)) count)))
+      (Err Error.LengthMismatch))
+    (Err Error.LengthMismatch)
+
+abbrev pub permutation_tail : List Float → List Float → Float → Alternative → Result Float Error
+permutation_tail a b observed side =
+  let n = length a in
+  let m = length b in
+  with_result (mean_splits (a ++ b) n m first_split) (λ rows.
+    with_result (extreme_splits rows n m observed side (whole 0)) (λ count.
+      Ok (ratio_of count (whole (length rows)))))
+
+abbrev pub permutation_mean : List Float → List Float → Alternative → Tested
+permutation_mean a b side =
+  let n = length a in
+  let m = length b in
+  cond (eqb n 0 || eqb m 0) (Err Error.Undefined)
+    (cond (ltb 16 n || ltb (16 - n) m) (Err Error.CountOverflow)
+      (with_result (collected a empty) (λ left.
+        with_result (collected b empty) (λ right.
+          with_result (mean_gap left right) (λ observed.
+            with_result (permutation_tail a b observed side) (λ p.
+              told observed (inf false) (inf false) p))))))

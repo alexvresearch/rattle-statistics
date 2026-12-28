@@ -1,0 +1,17 @@
+//! Fisher's tea tasting experiment, using the counts in R's fisher.test example.
+//! https://stat.ethz.ch/R-manual/R-devel/library/stats/html/fisher.test.html
+use statistics::exact::{fisher_exact_test, permutation_mean};
+use statistics::Alternative::Greater;
+
+fn main() {
+    // A one means the taster guessed milk first. Group by how each cup was poured.
+    let milk_first = [1., 1., 1., 0.];
+    let tea_first = [1., 0., 0., 0.];
+    let test = permutation_mean(&milk_first, &tea_first, Greater).unwrap();
+    let table = fisher_exact_test((3, 1), (1, 3), Greater).unwrap();
+    assert!((test.p - table.p).abs() < 1e-12);
+    // Of the 70 possible sets of four milk-first cups, 16 yield three
+    // milk-first guesses in that group and one yields all four.
+    assert_eq!(test.p, 17.0 / 70.0);
+    println!("Difference in milk-first guess rates = {}, one-sided p = {}", test.statistic, test.p);
+}

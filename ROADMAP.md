@@ -17,6 +17,7 @@ reference for what a statistics library covers.
 | Pairwise contrasts (unreleased on main) | Pooled t tests, Holm probabilities and Bonferroni intervals | Independent normal groups with a common variance |
 | Tests of means and variances | t for one sample, pairs and two samples, F, analysis of variance | |
 | Exact Mann-Whitney (unreleased on main) | All assignments with fixed group sizes, inclusive tails | Up to 16 distinct values across two nonempty samples |
+| Independent label permutations (unreleased on main) | Exact difference of means with fixed group sizes and ties | Two nonempty groups, up to 16 observations total |
 | Paired sign flips (unreleased on main) | Exact one-sided and two-sided tests of the mean, including zeros and ties | Up to 16 finite differences |
 | Exact signed ranks (unreleased on main) | All sign assignments, inclusive tails | 1 to 16 nonzero differences without tied magnitudes |
 | Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
@@ -30,7 +31,7 @@ reference for what a statistics library covers.
 ## Next
 
 1. Exact rank tests with tied values.
-2. Label permutations for independent samples and seeded sign flips for larger paired samples.
+2. Seeded label permutations and sign flips for larger samples.
 3. Shapiro-Wilk and Anderson-Darling tests of normality.
 4. Kendall's correlation.
 5. Sample sizes for tests with estimated variances.

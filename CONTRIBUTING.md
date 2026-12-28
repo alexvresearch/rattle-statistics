@@ -63,6 +63,10 @@ check shape, scale and the product of densities against those results.
 The [exact Mann-Whitney tests](tests/mann_whitney.rt) compare all splits
 of two through eight observations against a separate rank-sum calculation.
 
+The [permutation tests](tests/permutation_mean.rt) compare all three tails
+against independent subset masks and integer sums for every nonempty split
+through eight observations, including repeated values and unequal groups.
+
 The [paired sign-flip tests](tests/sign_flip.rt) compare all three tails to
 integer sums under every sign pattern through seven observations. The
 fixtures include ties, zeros and a mean whose unscaled sum would overflow.

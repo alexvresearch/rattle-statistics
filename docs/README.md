@@ -91,9 +91,19 @@ That is `p`. A small one speaks against luck, but it isn't the chance that you a
 | Do the rows of a table of counts differ? | `independence_test` |
 | Do counts fit what was expected? | `fit_test` |
 
-The tests with means suppose that the means are close to normal, which holds for
+The t tests suppose that the means are close to normal, which holds for
 large samples, or for small ones from a normal distribution. The rank tests
 don't, but they need independent values too. The tests in `ranks` use approximations.
+
+On main, [`exact::permutation_mean`](../examples/permutation_mean.rt) compares
+two independent groups of up to 16 observations in total. Use it when
+all assignments with those group sizes are equally likely under the null.
+Equal means alone are insufficient. In the
+[tea-tasting example from R](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/fisher.test.html),
+the taster guessed milk first on three of four milk-first cups and one of
+four tea-first cups. Of the 70 ways to label four cups as milk first, 17
+give a difference at least as large as the observed 0.5.
+
 On main, [`exact::sign_flip_mean`](../examples/sign_flip.rt) tests the mean
 of up to 16 differences when either measurement in each pair could equally
 have received the treatment. Keep tied differences and zeros in the sample.

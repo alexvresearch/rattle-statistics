@@ -579,3 +579,21 @@ abbrev pub hypothesis-contrast_ps : goal.hypothesis-contrast_ps-given {0}
 hypothesis-contrast_ps = record {
   loop-row = λ now. specs.contrast_ps now.row-iterator now.done ≡ specs.contrast_ps now.rows.now [];
 }
+
+abbrev pub exact-assign_label : goal.exact-assign_label-given {0}
+exact-assign_label = record {
+  loop-row = λ now. specs.assign_label now.row-iterator now.x now.n now.m now.done
+    ≡ specs.assign_label now.rows.now now.x now.n now.m [];
+}
+
+abbrev pub exact-mean_splits : goal.exact-mean_splits-given {0}
+exact-mean_splits = record {
+  loop-x = λ now. specs.mean_splits now.x-iterator now.n now.m now.rows
+    ≡ specs.mean_splits now.pooled.now now.n now.m specs.first_split;
+}
+
+abbrev pub exact-extreme_splits : goal.exact-extreme_splits-given {0}
+exact-extreme_splits = record {
+  loop-row = λ now. specs.extreme_splits now.row-iterator now.n now.m now.observed now.side now.count
+    ≡ specs.extreme_splits now.rows.now now.n now.m now.observed now.side zero;
+}
