@@ -1,0 +1,23 @@
+//! Dried plant weights from Dobson (1983), PlantGrowth in R.
+//! https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/PlantGrowth.html
+use statistics::describe::moments;
+use statistics::hypothesis::{anova, contrasts, holm_contrasts};
+
+fn main() {
+    let control = moments(&[4.17, 5.58, 5.18, 6.11, 4.5, 4.61, 5.17, 4.53, 5.33, 5.14]).unwrap();
+    let one = moments(&[4.81, 4.17, 4.41, 3.59, 5.87, 3.83, 6.03, 4.89, 4.32, 4.69]).unwrap();
+    let two = moments(&[6.31, 5.12, 5.54, 5.5, 5.37, 5.29, 4.92, 6.15, 5.8, 5.26]).unwrap();
+    let groups = [control, one, two];
+    let overall = anova(&groups).unwrap();
+    let pairs = contrasts(&groups, 0.05).unwrap();
+    let adjusted = holm_contrasts(&pairs).unwrap();
+    let names = ["control", "treatment 1", "treatment 2"];
+    println!("One-way ANOVA p = {}", overall.p);
+    for i in 0..pairs.len() {
+        let row = pairs[i];
+        println!("{} minus {} = {:.3}, simultaneous interval [{:.3}, {:.3}], Holm p = {:.4}",
+            names[row.first], names[row.second], row.difference, row.low, row.high, adjusted[i]);
+    }
+    assert!((adjusted[2] - 0.013377707814616495).abs() < 1e-10);
+    assert!((pairs[2].high + 0.15342142873263276).abs() < 1e-10);
+}

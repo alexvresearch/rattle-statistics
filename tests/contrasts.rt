@@ -1,0 +1,52 @@
+//! Independent indicator-model regression and SciPy tails in contrasts_reference.py.
+use statistics::describe::moments;
+use statistics::hypothesis::{anova, contrasts, holm_contrasts};
+use statistics::{Error, Moments};
+
+fn near(actual: f64, expected: f64) {
+    assert!((actual - expected).abs() < 1e-10);
+}
+
+fn main() {
+    let groups = [moments(&[1., 3.]).unwrap(), moments(&[2., 4., 6.]).unwrap(), moments(&[9.]).unwrap()];
+    let pairs = contrasts(&groups, 0.05).unwrap();
+    let adjusted = holm_contrasts(&pairs).unwrap();
+    assert_eq!(pairs.len(), 3);
+    assert_eq!(adjusted.len(), 3);
+    let test = anova(&groups).unwrap();
+    for (index, i, j, diff, se, p, holm, low, high) in [
+        (0, 0, 1, -2., 1.6666666666666667, 0.3162621146981047, 0.3162621146981047, -10.094428787948296, 6.094428787948292),
+        (1, 0, 2, -7., 2.23606797749979, 0.0520455487437588, 0.1561366462312764, -17.85981580533017, 3.85981580533017),
+        (2, 1, 2, -5., 2.1081851067789197, 0.09835191578389754, 0.19670383156779508, -15.23873253118108, 5.238732531181084),
+    ] {
+        let row = pairs[index];
+        assert_eq!(row.first, i);
+        assert_eq!(row.second, j);
+        assert_eq!(row.freedom, test.error_freedom);
+        assert_eq!(row.freedom, 3.);
+        near(row.variance, 10.0 / 3.0);
+        near(row.difference, diff);
+        near(row.standard_error, se);
+        near(row.statistic, diff / se);
+        near(row.p, p);
+        near(adjusted[index], holm);
+        near(row.low, low);
+        near(row.high, high);
+    }
+    let a = groups[0];
+    let b = groups[2];
+    let tied = contrasts(&[a, a, a, a], 0.05).unwrap();
+    assert_eq!(tied.len(), 6);
+    for row in &tied { assert_eq!(row.p, 1.0); }
+    let two = contrasts(&[a, b], 0.05).unwrap();
+    assert_eq!(two.len(), 1);
+    assert_eq!(holm_contrasts(&two).unwrap()[0], two[0].p);
+    assert_eq!(contrasts(&[], 0.05), Err(Error::Undefined));
+    assert_eq!(contrasts(&[a], 0.05), Err(Error::Undefined));
+    assert_eq!(contrasts(&[a, Moments::new()], 0.05), Err(Error::Undefined));
+    assert_eq!(contrasts(&[b, b], 0.05), Err(Error::Undefined));
+    assert_eq!(contrasts(&[b, moments(&[4., 4.]).unwrap()], 0.05), Err(Error::Undefined));
+    for alpha in [0., 1., -0.5, 2., f64::NAN, f64::INFINITY, f64::from_bits(1)] {
+        assert_eq!(contrasts(&groups, alpha), Err(Error::InvalidProbability));
+    }
+}

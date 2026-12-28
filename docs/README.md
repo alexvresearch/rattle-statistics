@@ -109,6 +109,19 @@ For `fit_test` and `independence_test`, expect five or more in each cell.
 Choose the direction before you look. `Alternative::Greater` asks whether the
 first is larger, and `TwoSided` takes both directions.
 
+### Compare group means after ANOVA (unreleased on main)
+
+The [PlantGrowth example](../examples/contrasts.rt) compares a control
+and two treatments. For independent normal observations with equal
+variance, `contrasts(&groups, 0.05)` pools the residual variation from
+all three groups and gives simultaneous 95% Bonferroni intervals.
+Use `holm_contrasts(&pairs)` on the complete family for adjusted p-values.
+
+Treatment 1 averaged 0.865 less dried weight than treatment 2. The
+interval for treatment 1 minus treatment 2 is [−1.577, −0.153], with
+Holm p = 0.0134. Both comparisons against the control include zero
+in their intervals.
+
 ### Several tests at once (unreleased on main)
 
 Choose the family in advance. Include every raw p-value, even when only

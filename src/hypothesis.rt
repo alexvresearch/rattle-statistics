@@ -4,7 +4,7 @@
 use crate::distribution::Shape;
 use crate::number::{float, minus, over, plus, root, times};
 use crate::special::share;
-use crate::{Alternative, Error, Moments, PairedMoments};
+use crate::{Alternative, Distribution, Error, Moments, PairedMoments};
 
 ghost { from native.List use length };
 ghost { from std.List use [] };
@@ -306,4 +306,116 @@ pub fn independence_test(table: &[&[usize]]) -> Result<Outcome, Error>
     let Some(columns) = column_totals(first, rows) else { return Err(Error::InvalidParameter); };
     let statistic = table_misfit(table, &columns, sum(&columns));
     chi_squared(statistic, times(float(rows.len()), minus(float(first.len()), 1.0)))
+}
+
+/// One difference of group means, with a two-sided test and a simultaneous
+/// Bonferroni interval. The signed estimate is mean(first) minus mean(second).
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
+pub struct Contrast {
+    pub first: usize,
+    pub second: usize,
+    pub difference: f64,
+    pub variance: f64,
+    pub freedom: f64,
+    pub standard_error: f64,
+    pub statistic: f64,
+    pub p: f64,
+    pub low: f64,
+    pub high: f64,
+}
+
+// Common residual degrees of freedom, residual mean square and critical t.
+type Pool = (f64, f64, f64);
+// Original index, group mean and reciprocal sample size.
+type Arm = (usize, f64, f64);
+
+fn contrast_pool(groups: &[Moments], alpha: f64) -> Result<Pool, Error>
+    ensures { result ≡ specs.contrast_pool groups.now alpha }
+{
+    if !(alpha > 0.0 && alpha < 1.0) { return Err(Error::InvalidProbability); }
+    let k = float(groups.len());
+    let (count, total) = overall(groups)?;
+    let (_, within) = squares(groups, over(total, count))?;
+    let freedom = minus(count, k);
+    if !(k > 1.0 && freedom > 0.0 && within > 0.0) { return Err(Error::Undefined); }
+    let variance = over(within, freedom);
+    if !(variance > 0.0 && variance.is_finite()) { return Err(Error::Overflow); }
+    let tail = over(alpha, times(k, minus(k, 1.0)));
+    if !(tail > 0.0) { return Err(Error::InvalidProbability); }
+    let critical = Distribution::student(freedom)?.quantile_above(tail)?;
+    Ok((freedom, variance, critical))
+}
+
+fn arms(groups: &[Moments]) -> Result<Vec<Arm>, Error>
+    ensures { result ≡ specs.arms groups.now [] }
+{
+    let mut done = Vec::new();
+    for group in groups {
+        let Some(mean) = group.mean()? else { return Err(Error::Undefined); };
+        let index = done.len();
+        done.push((index, mean, over(1.0, float(group.count()))));
+    }
+    Ok(done)
+}
+
+fn contrast(pool: Pool, a: Arm, b: Arm) -> Result<Contrast, Error>
+    ensures { result ≡ specs.contrast pool a b }
+{
+    let difference = minus(a.1, b.1);
+    let standard_error = times(root(pool.1), root(plus(a.2, b.2)));
+    let statistic = over(difference, standard_error);
+    let width = times(pool.2, standard_error);
+    let low = minus(difference, width);
+    let high = plus(difference, width);
+    if !statistic.is_finite() || !low.is_finite() || !high.is_finite() { return Err(Error::Overflow); }
+    let p = judge(Shape::Student(pool.0), statistic, Alternative::TwoSided);
+    if !p.is_finite() { return Err(Error::Undefined); }
+    Ok(Contrast { first: a.0, second: b.0, difference, variance: pool.1, freedom: pool.0,
+        standard_error, statistic, p, low, high })
+}
+
+fn contrast_row(pool: Pool, first: Arm, rest: &[Arm]) -> Result<Vec<Contrast>, Error>
+    ensures { result ≡ specs.contrast_row pool first rest.now [] }
+{
+    let mut done = Vec::new();
+    for other in rest { done.push(contrast(pool, first, *other)?); }
+    Ok(done)
+}
+
+fn contrast_rows(pool: Pool, groups: &[Arm]) -> Result<Vec<Contrast>, Error>
+    ensures { result ≡ specs.contrast_rows pool groups.now [] }
+{
+    let mut groups = groups;
+    let mut done = Vec::new();
+    while let Some((first, rest)) = groups.split_first() {
+        let row = contrast_row(pool, *first, rest)?;
+        done.extend_from_slice(&row);
+        groups = rest;
+    }
+    Ok(done)
+}
+
+/// All i < j in input order, using the within-group variance of the entire
+/// one-way ANOVA. Alpha is the total error probability for the intervals.
+pub fn contrasts(groups: &[Moments], alpha: f64) -> Result<Vec<Contrast>, Error>
+    ensures { result ≡ specs.contrasts groups.now alpha }
+{
+    let pool = contrast_pool(groups, alpha)?;
+    let points = arms(groups)?;
+    contrast_rows(pool, &points)
+}
+
+fn contrast_ps(rows: &[Contrast]) -> Vec<f64>
+    ensures { result ≡ specs.contrast_ps rows.now [] }
+{
+    let mut done = Vec::new();
+    for row in rows { done.push(row.p); }
+    done
+}
+
+/// Adjust the two-sided probabilities of a family, in contrast order.
+pub fn holm_contrasts(rows: &[Contrast]) -> Result<Vec<f64>, Error>
+    ensures { specs.Holm (specs.contrast_ps rows.now []) result }
+{
+    crate::ranks::holm(&contrast_ps(rows))
 }

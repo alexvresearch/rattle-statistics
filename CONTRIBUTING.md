@@ -45,6 +45,11 @@ bad indices, integer overflow, endless loops and panics.
 | [Tests](specs/Hypotheses.antt), [rank tests](specs/Ranking.antt), [exact tests](specs/Exact.antt) | The statistic, the freedom, the probability and every error. Ranks count the smaller and equal values of the sample |
 | [Intervals](specs/Intervals.antt), [shapes and densities](specs/Describing.antt) | Both ends, each bin, and every step of a sum |
 
+[Contrast references](tests/contrasts_reference.py) fit indicator columns
+by NumPy least squares and use SciPy Student tails. The [public tests](tests/contrasts.rt)
+check pair order, shared variance, degrees of freedom, raw and adjusted
+probabilities, and both limits for unequal group sizes.
+
 [Planning references](tests/power_reference.py) use Python’s NormalDist to check power at the crossing and one size below it.
 
 [Gamma references](tests/gamma_reference.py) maximize the profile log

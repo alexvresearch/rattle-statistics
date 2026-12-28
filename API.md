@@ -252,6 +252,38 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `mann_whitney(a, b, side)` (unreleased on main) | Number of pairs with the value from `a` strictly larger. |
 | `wilcoxon(differences, side)` (unreleased on main) | Wilcoxon's positive rank sum with exact sign probabilities. |
 
+### Pairwise contrasts after one-way ANOVA (unreleased on main)
+
+`hypothesis::contrasts(groups: &[Moments], alpha: f64)` returns
+`Result<Vec<Contrast>, Error>`. Supply k independent normal groups with
+a common variance. Sizes may differ. Each pair of zero-based indices
+`first < second` appears once in lexicographic order, starting with
+(0, 1), (0, 2) and so on. The function uses the complete set of groups
+regardless of the omnibus F test result.
+
+| Field | Meaning |
+| --- | --- |
+| `difference` | Mean of the first group minus mean of the second |
+| `freedom` | Total count minus k, shared by every pair |
+| `variance` | Sum of within-group squared deviations divided by `freedom` |
+| `standard_error` | √variance × √(1/n₁ + 1/n₂) for this pair |
+| `statistic`, `p` | Difference divided by standard error and its raw two-sided Student probability |
+| `low`, `high` | Difference plus or minus the standard error times the Student upper quantile at alpha / (k(k − 1)) |
+
+Pass the full result to `hypothesis::holm_contrasts(rows: &[Contrast])`
+for `Result<Vec<f64>, Error>` with Holm-adjusted probabilities in the same
+order. The intervals use Bonferroni for simultaneous coverage of at least
+1 − alpha. Holm can reject a comparison whose Bonferroni interval includes
+zero. Filtering the rows before adjustment changes the family.
+
+Alpha must be strictly between zero and one and the divided tail must stay
+positive (`InvalidProbability`). An empty group, fewer than two groups,
+no residual degrees of freedom, or zero within-group variation gives
+`Undefined`. A singleton is allowed if the other groups provide residual
+variation. Unrepresentable variance, statistic or limits give `Overflow`.
+Summary and Student distribution errors propagate, including the limit
+of 1e9 degrees of freedom. Output size is quadratic in the group count.
+
 ### Exact sign-flip test of a paired mean
 
 Pass `exact::sign_flip_mean` a slice of 1 to 16 finite differences, all

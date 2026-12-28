@@ -2,6 +2,8 @@
 
 ## Unreleased on main
 
+- Compare all pairs after one-way ANOVA with `hypothesis::contrasts` and
+  `holm_contrasts`. Each pair uses the same pooled residual variance.
 - Fit a zero-location gamma law with `fit::gamma`. The result includes shape,
   scale, a signed score and the fitted distribution.
 - Plan a two-sided z test with `planning::MeanTest`. Compute power and find

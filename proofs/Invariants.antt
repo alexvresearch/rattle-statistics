@@ -556,3 +556,26 @@ fit-gamma_shape = record {
   loop-left = λ now. specs.gamma_steps now.loss now.left now.low now.high
     ≡ specs.gamma_shape now.loss;
 }
+
+abbrev pub hypothesis-arms : goal.hypothesis-arms-given {0}
+hypothesis-arms = record {
+  loop-group = λ now. specs.arms now.group-iterator now.done ≡ specs.arms now.groups.now [];
+}
+
+abbrev pub hypothesis-contrast_row : goal.hypothesis-contrast_row-given {0}
+hypothesis-contrast_row = record {
+  loop-other = λ now. specs.contrast_row now.pool now.first now.other-iterator now.done
+    ≡ specs.contrast_row now.pool now.first now.rest.now [];
+}
+
+abbrev pub hypothesis-contrast_rows : goal.hypothesis-contrast_rows-given {0}
+hypothesis-contrast_rows = record {
+  loop-groups-measure = λ now. length now.groups;
+  loop-groups = λ now. specs.contrast_rows now.pool now.groups.now now.done
+    ≡ specs.contrast_rows now.pool now.args.groups.now [];
+}
+
+abbrev pub hypothesis-contrast_ps : goal.hypothesis-contrast_ps-given {0}
+hypothesis-contrast_ps = record {
+  loop-row = λ now. specs.contrast_ps now.row-iterator now.done ≡ specs.contrast_ps now.rows.now [];
+}

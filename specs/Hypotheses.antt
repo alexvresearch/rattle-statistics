@@ -1,10 +1,11 @@
 -- Tests of hypotheses.
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Prim.Native.Nat use ℕ
-from Rattle.statistics.specs.Distributions use tails
+from Rattle.statistics.specs.Distributions use tails, student, quantile_above
 from Rattle.statistics.specs.Numbers use gap_of, product_of, ratio_of, root_of, sum_of, whole
 from Rattle.statistics.specs.Samples use correlation, mean, variance
 from Rattle.statistics.specs.Special use share
-from Rattle.statistics.types use Alternative, Error, Moments, PairedMoments, distribution-Shape, hypothesis-Outcome
+from Rattle.statistics.types use Alternative, Error, Moments, PairedMoments, distribution-Shape, hypothesis-Outcome, hypothesis-Contrast
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, length
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use lt
@@ -12,7 +13,7 @@ from RattleIeee.Float use Float, binary64, inf, is_nan
 from RattleOwnership.References use RefValue
 from native.Bool use eqb
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌∷◌
+from std.List use List, [], ◌∷◌, ◌++◌
 
 abbrev Shape : Type 0
 Shape = distribution-Shape
@@ -202,3 +203,75 @@ independence_test (first ∷ rest) =
     | Some columns ↦ chi_squared_test (table_misfit columns (sum_from columns n0) (first ∷ rest) n0)
         (product_of (whole (length rest)) (gap_of (whole (length first.now)) n1))
     ]
+
+-- One pooled variance and one Bonferroni cutoff for all k(k-1)/2 pairs.
+abbrev Pool : Type 0
+Pool = Float × Float × Float
+
+abbrev Arm : Type 0
+Arm = ℕ × Float × Float
+
+abbrev pub contrast_pool : List Moments → Float → Result Pool Error
+contrast_pool groups alpha =
+  let k = whole (length groups) in
+  let tail = ratio_of alpha (product_of k (gap_of k n1)) in
+  cond (lt n0 alpha && lt alpha n1)
+    (with_result (overall groups n0 n0) (λ all.
+      with_result (group_squares (ratio_of all.1 all.0) groups n0 n0) (λ squares.
+        let freedom = gap_of all.0 k in
+        let mse = ratio_of squares.1 freedom in
+        cond (lt n1 k && lt n0 freedom && lt n0 squares.1)
+          (cond (lt n0 mse && is_finite mse)
+            (cond (lt n0 tail)
+              (with_result (student freedom) (λ law.
+                with_result (quantile_above law tail) (λ critical. Ok (freedom, mse, critical))))
+              (Err Error.InvalidProbability))
+            (Err Error.Overflow))
+          unknown)))
+    (Err Error.InvalidProbability)
+
+-- Index each group by the number of preceding groups.
+abbrev pub arms : List Moments → List Arm → Result (List Arm) Error
+arms [] done = Ok done
+arms (group ∷ rest) done =
+  with_value (mean group) (λ center.
+    arms rest (done ++ [ (length done, center, ratio_of n1 (whole group.n)) ]))
+
+abbrev pub contrast : Pool → Arm → Arm → Result hypothesis-Contrast Error
+contrast pool a b =
+  let diff = gap_of a.1 b.1 in
+  let se = product_of (root_of pool.1) (root_of (sum_of a.2 b.2)) in
+  let t = ratio_of diff se in
+  let width = product_of pool.2 se in
+  let low = gap_of diff width in
+  let high = sum_of diff width in
+  let p = judge (distribution-Shape.Student pool.0) t Alternative.TwoSided in
+  cond (is_finite t && is_finite low && is_finite high)
+    (cond (is_finite p)
+      (Ok (record { first = a.0; second = b.0; difference = diff; variance = pool.1;
+                    freedom = pool.0; standard_error = se; statistic = t; p = p; low = low; high = high; }))
+      unknown)
+    (Err Error.Overflow)
+
+abbrev Rows : Type 0
+Rows = List hypothesis-Contrast
+
+abbrev pub contrast_row : Pool → Arm → List Arm → Rows → Result Rows Error
+contrast_row pool a [] done = Ok done
+contrast_row pool a (b ∷ rest) done =
+  with_result (contrast pool a b) (λ pair. contrast_row pool a rest (done ++ [ pair ]))
+
+-- A first index sees only its strict suffix, once each, in original order.
+abbrev pub contrast_rows : Pool → List Arm → Rows → Result Rows Error
+contrast_rows pool [] done = Ok done
+contrast_rows pool (a ∷ rest) done =
+  with_result (contrast_row pool a rest []) (λ row. contrast_rows pool rest (done ++ row))
+
+abbrev pub contrasts : List Moments → Float → Result Rows Error
+contrasts groups alpha =
+  with_result (contrast_pool groups alpha) (λ pool.
+    with_result (arms groups []) (λ points. contrast_rows pool points []))
+
+abbrev pub contrast_ps : Rows → List Float → List Float
+contrast_ps [] done = done
+contrast_ps (row ∷ rows) done = contrast_ps rows (done ++ [ row.p ])

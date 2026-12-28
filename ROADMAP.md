@@ -14,6 +14,7 @@ reference for what a statistics library covers.
 | Summaries | Mean, variance, covariance, correlation, a fitted line, all mergeable | One explaining variable |
 | Shape | Quantiles, skewness, kurtosis, trimmed, weighted, geometric and harmonic means, median deviation, histograms | |
 | Planning (unreleased on main) | Power and minimum sample size for a two-sided z test | Two independent normal arms of equal size, known common variance |
+| Pairwise contrasts (unreleased on main) | Pooled t tests, Holm probabilities and Bonferroni intervals | Independent normal groups with a common variance |
 | Tests of means and variances | t for one sample, pairs and two samples, F, analysis of variance | |
 | Exact Mann-Whitney (unreleased on main) | All assignments with fixed group sizes, inclusive tails | Up to 16 distinct values across two nonempty samples |
 | Paired sign flips (unreleased on main) | Exact one-sided and two-sided tests of the mean, including zeros and ties | Up to 16 finite differences |
@@ -30,10 +31,9 @@ reference for what a statistics library covers.
 
 1. Exact rank tests with tied values.
 2. Label permutations for independent samples and seeded sign flips for larger paired samples.
-3. Comparisons of pairs after an analysis of variance.
-4. Shapiro-Wilk and Anderson-Darling tests of normality.
-5. Kendall's correlation.
-6. Sample sizes for tests with estimated variances.
-7. Several variables: covariance matrices and the multivariate normal, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
-8. More distributions: triangular, truncated normal, von Mises, Gumbel.
-9. A comparison with SciPy's speed.
+3. Shapiro-Wilk and Anderson-Darling tests of normality.
+4. Kendall's correlation.
+5. Sample sizes for tests with estimated variances.
+6. Several variables: covariance matrices and the multivariate normal, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
+7. More distributions: triangular, truncated normal, von Mises, Gumbel.
+8. A comparison with SciPy's speed.
