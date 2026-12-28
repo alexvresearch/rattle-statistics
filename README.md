@@ -84,6 +84,7 @@ The new route saves between 1.92 and 8.48 minutes
 | --- | --- |
 | [survey.rt](examples/survey.rt) | Which of two pages makes more visitors sign up |
 | [waiting.rt](examples/waiting.rt) | How long a queue gets, by drawing 5,000 hours at random |
+| [wilcoxon.rt](examples/wilcoxon.rt) | Exact signed-rank test of travel time savings (unreleased on main) |
 | [panel.rt](examples/panel.rt) | Correlations by site with missing measurements and Holm-adjusted probabilities (unreleased on main) |
 | [groups.rt](examples/groups.rt), [paired.rt](examples/paired.rt), [regression.rt](examples/regression.rt) | Summaries that are kept apart and merged later |
 | [paired_bootstrap.rt](examples/paired_bootstrap.rt) | Bootstrap interval for median minutes saved on matched routes (unreleased on main) |

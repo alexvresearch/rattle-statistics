@@ -149,7 +149,7 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `ranks` | Statistic |
 | --- | --- |
 | `rank_sum_test(a, b, side)` | Mann-Whitney's U of `a`. |
-| `signed_rank_test(differences, side)` | Wilcoxon's sum of the ranks above zero. |
+| `signed_rank_test(differences, side)` | Wilcoxon's positive rank sum with a normal approximation. Omits zeros and averages tied ranks. |
 | `rank_anova(groups)` | Kruskal-Wallis's H. |
 | `rank_correlation_test(x, y, side)` | Spearman's correlation. |
 | `same_distribution_test(a, b)`, `distribution_test(values, law)` | The widest gap, by Kolmogorov and Smirnov. |
@@ -160,6 +160,26 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `binomial_test(successes, trials, probability, side)` | The successes. |
 | `poisson_test(seen, expected, side)` | The events seen. |
 | `fisher_exact_test((a, b), (c, d), side)` | The first cell. |
+| `wilcoxon(differences, side)` (unreleased on main) | Wilcoxon's positive rank sum with exact sign probabilities. |
+
+`exact::wilcoxon` takes a slice of independent paired differences. Under
+the null, each sign is equally likely given the magnitudes. Rank absolute
+differences from 1 for the smallest, then add the ranks of the positive
+differences. The statistic is this sum for all three alternatives.
+`Less` includes sums at or below the observed sum and `Greater` includes
+sums at or above it. `TwoSided` doubles the smaller tail and caps it at 1.
+
+The test enumerates all 2^n sign assignments, up to 65,536. Input checks
+run in this order.
+
+| Input | Error |
+| --- | --- |
+| Empty | `Undefined` |
+| More than 16 differences | `CountOverflow` |
+| Any NaN or infinity | `NonFinite` |
+| Either signed zero or repeated absolute values | `InvalidParameter` |
+
+The [route example](examples/wilcoxon.rt) shows a one-sided test.
 
 `describe::normality_test(values)` is Jarque and Bera's, for large samples. `SignTest` counts wins
 and losses with `push(x, y)` and `merge(other)`, and `p_value(side)` tests them.

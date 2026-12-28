@@ -1,15 +1,19 @@
 -- Tests that add up every outcome.
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌
 from Rattle.statistics.specs.Counting use count_least, count_mass, count_mean, count_tails, hypergeometric, poisson, repeated, unlikely
-from Rattle.statistics.specs.Hypotheses use Tested, told
-from Rattle.statistics.specs.Numbers use floor_of, product_of, sum_of, whole
+from Rattle.statistics.specs.Hypotheses use Tested, told, with_result
+from Rattle.statistics.specs.Numbers use floor_of, product_of, ratio_of, sum_of, whole
 from Rattle.statistics.types use Alternative, Error, counts-Counts, counts-Law
-from RattleGenerated.Prelude use Err, Ok, Result
+from RattleGenerated.Prelude use Err, Ok, Result, length
 from RattleIeee.Bits use of_bits
-from RattleIeee.Compare use lt
+from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, inf
-from native.Bool use ltb
-from std.Bool use cond, false, true
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.statistics.specs.Samples use all_finite
+from Rattle.statistics.specs.Special use share
+from std.List use List, [], ◌∷◌, ◌++◌
 
 abbrev Law : Type 0
 Law = counts-Law
@@ -65,3 +69,54 @@ poisson_test seen expected alternative =
 -- The cells a b in the first row and c d in the second.
 abbrev pub fisher_exact_test : ℕ → ℕ → ℕ → ℕ → Alternative → Tested
 fisher_exact_test a b c d alternative = tested (hypergeometric (a + b + c + d) (a + b) (a + c)) a alternative
+
+-- Each rank is one plus the number of strictly smaller magnitudes.
+-- Seeing the same magnitude twice makes the untied test inapplicable.
+abbrev pub unseen : Bool
+unseen = false
+
+abbrev pub null_signs : List Float
+null_signs = [ whole 0 ]
+
+abbrev pub position_of : List Float → Float → Float → Bool → Result Float Error
+position_of [] size rank seen = Ok rank
+position_of (x ∷ xs) size rank seen =
+  cond (eq (abs x) size)
+    (cond seen (Err Error.InvalidParameter) (position_of xs size rank true))
+    (position_of xs size (cond (lt (abs x) size) (sum_of rank (whole 1)) rank) seen)
+
+-- Each sign assignment has two extensions, without or with this rank.
+abbrev pub signs : List Float → Float → List Float → List Float
+signs [] rank done = done
+signs (x ∷ xs) rank done = signs xs rank ((done ++ [ x ]) ++ [ sum_of x rank ])
+
+abbrev pub ranked_signs : List Float → List Float → Float → List Float → Result (Float × List Float) Error
+ranked_signs all [] positive sums = Ok (positive, sums)
+ranked_signs all (x ∷ xs) positive sums =
+  cond (eq x (whole 0)) (Err Error.InvalidParameter)
+    (with_result (position_of all (abs x) (whole 1) false) (λ rank.
+      ranked_signs all xs (cond (lt (whole 0) x) (sum_of positive rank) positive) (signs sums rank [])))
+
+abbrev pub inclusive : List Float → Float → Float → Float → Float × Float
+inclusive [] observed low high = (low, high)
+inclusive (x ∷ xs) observed low high =
+  inclusive xs observed (cond (le x observed) (sum_of low (whole 1)) low)
+    (cond (le observed x) (sum_of high (whole 1)) high)
+
+abbrev pub wilcoxon_tail : Float → Float → Alternative → Float
+wilcoxon_tail low high Alternative.Less = low
+wilcoxon_tail low high Alternative.Greater = high
+wilcoxon_tail low high Alternative.TwoSided =
+  share (product_of (whole 2) (cond (lt low high) low high))
+
+abbrev pub wilcoxon : List Float → Alternative → Tested
+wilcoxon values side =
+  cond (eqb (length values) 0) (Err Error.Undefined)
+    (cond (ltb 16 (length values)) (Err Error.CountOverflow)
+      (cond (all_finite values)
+        (with_result (ranked_signs values values (whole 0) [ whole 0 ]) (λ table.
+          let tails = inclusive table.1 table.0 (whole 0) (whole 0) in
+          let total = whole (length table.1) in
+          told table.0 (inf false) (inf false)
+            (wilcoxon_tail (ratio_of tails.0 total) (ratio_of tails.1 total) side)))
+        (Err Error.NonFinite)))

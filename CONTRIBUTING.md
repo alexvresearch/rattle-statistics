@@ -44,6 +44,10 @@ bad indices, integer overflow, endless loops and panics.
 | [Tests](specs/Hypotheses.antt), [rank tests](specs/Ranking.antt), [exact tests](specs/Exact.antt) | The statistic, the freedom, the probability and every error. Ranks count the smaller and equal values of the sample |
 | [Intervals](specs/Intervals.antt), [shapes and densities](specs/Describing.antt) | Both ends, each bin, and every step of a sum |
 
+The [exact signed-rank tests](tests/wilcoxon.rt) enumerate all sign patterns
+through seven observations independently with integer masks. They check both
+inclusive tails and the two-sided probability for every pattern.
+
 The paired bootstrap proof assumes the supplied statistic meets its callback
 contract for any input slice. It specifies the pairs passed to each call, the
 first failed score, the generator state and the sorted scores on success.

@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Use `exact::wilcoxon` for 1 to 16 finite, nonzero paired differences with
+  distinct magnitudes. `ranks::signed_rank_test` keeps its approximation.
+
 - Resample whole pairs and supply a statistic to `intervals::paired_bootstrap`.
   A failed statistic stops the run after that sample.
 - Pass three nullable columns directly to `panel::column_pairs`. Group keys

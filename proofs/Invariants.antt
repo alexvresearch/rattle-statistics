@@ -13,6 +13,7 @@ from Rattle.statistics.crate.given use left_weights-given
 from Rattle.statistics.specs use remaining, left_weights as weights
 from native.List use replicate
 from std.List use [], ◌++◌
+from std.Bool use false
 
 abbrev pub all_finite : all_finite-given {𝓁, _}
 all_finite = record {
@@ -429,4 +430,27 @@ intervals-paired_bootstrap generics = record {
   loop-left = λ now. let step = specs.Replicates (generics.F-Fn.post now.score) now.rows.now in
     (out : _) → (after : _) → step now.left now.done now.random.old out after
       → step now.count [] now.args.random.old out after;
+}
+
+abbrev pub exact-position_of : goal.exact-position_of-given {0}
+exact-position_of = record {
+  loop-x = λ now. specs.position_of now.x-iterator now.size now.rank now.seen
+    ≡ specs.position_of now.values.now now.size (specs.whole 1) false;
+}
+
+abbrev pub exact-signs : goal.exact-signs-given {0}
+exact-signs = record {
+  loop-x = λ now. specs.signs now.x-iterator now.rank now.done ≡ specs.signs now.sums.now now.rank [];
+}
+
+abbrev pub exact-ranked_signs : goal.exact-ranked_signs-given {0}
+exact-ranked_signs = record {
+  loop-x = λ now. specs.ranked_signs now.values.now now.x-iterator now.positive now.sums
+    ≡ specs.ranked_signs now.values.now now.values.now zero specs.null_signs;
+}
+
+abbrev pub exact-inclusive : goal.exact-inclusive-given {0}
+exact-inclusive = record {
+  loop-x = λ now. specs.inclusive now.x-iterator now.observed now.low now.high
+    ≡ specs.inclusive now.sums.now now.observed zero zero;
 }

@@ -54,7 +54,7 @@ That is `p`. A small one speaks against luck, but it isn't the chance that you a
 | Question | Test |
 | --- | --- |
 | Is the mean different from a number? | `t_test` |
-| Did the same subjects change? | `t_test` of the differences with 0, or `signed_rank_test` |
+| Did the same subjects change? | `t_test` of the differences with 0, `signed_rank_test`, or `exact::wilcoxon` for small untied samples |
 | Do two groups have different means? | `welch_t_test` |
 | Does one group tend to have larger values? | `rank_sum_test` |
 | Do several groups differ? | `anova`, or `rank_anova` |
@@ -68,9 +68,12 @@ That is `p`. A small one speaks against luck, but it isn't the chance that you a
 
 The tests with means suppose that the means are close to normal, which holds for
 large samples, or for small ones from a normal distribution. The rank tests
-don't, but they need independent values too. Their probabilities are
-approximations, good from about ten values on. For `fit_test` and
-`independence_test`, expect five or more in each cell.
+don't, but they need independent values too. The tests in `ranks` use approximations.
+On main, [`exact::wilcoxon`](../examples/wilcoxon.rt) enumerates signs
+for up to 16 independent paired differences. It assumes symmetry about
+zero under the null and requires nonzero differences of distinct magnitudes.
+
+For `fit_test` and `independence_test`, expect five or more in each cell.
 
 Choose the direction before you look. `Alternative::Greater` asks whether the
 first is larger, and `TwoSided` takes both directions.

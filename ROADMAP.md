@@ -14,6 +14,7 @@ reference for what a statistics library covers.
 | Summaries | Mean, variance, covariance, correlation, a fitted line, all mergeable | One explaining variable |
 | Shape | Quantiles, skewness, kurtosis, trimmed, weighted, geometric and harmonic means, median deviation, histograms | |
 | Tests of means and variances | t for one sample, pairs and two samples, F, analysis of variance | |
+| Exact signed ranks (unreleased on main) | All sign assignments, inclusive tails | 1 to 16 nonzero differences without tied magnitudes |
 | Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
 | Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher's test takes two rows and two columns |
 | Multiple tests (unreleased on main) | Bonferroni, Holm and Benjamini-Hochberg adjusted p-values | One family at a time |
@@ -24,7 +25,7 @@ reference for what a statistics library covers.
 
 ## Next
 
-1. Exact probabilities of the rank tests for small samples.
+1. Exact Mann-Whitney probabilities for small samples.
 2. Fitting gamma and Weibull distributions to positive observations.
 3. Bootstrap callbacks for single measurements and arbitrary row types, and permutation tests.
 4. Comparisons of pairs after an analysis of variance.

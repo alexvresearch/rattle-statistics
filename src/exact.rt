@@ -2,12 +2,14 @@
 
 use crate::counts::Counts;
 use crate::hypothesis::{told, Outcome};
-use crate::number::{float_wide, floor_wide, times, plus};
-use crate::{Alternative, Error};
+use crate::number::{float, float_wide, floor_wide, over, plus, times};
+use crate::special::share;
+use crate::{all_finite, Alternative, Error};
 
 const LARGEST: u64 = 1_099_511_627_775;
 
 ghost { from Prim.Native.Nat use ◌<◌ };
+ghost { from std.List use [] };
 ghost { from std.Path use ◌≡◌ };
 
 /// How surprising a count is. Looking to either side adds all counts that
@@ -95,4 +97,85 @@ pub fn fisher_exact_test(first: (u32, u32), second: (u32, u32), alternative: Alt
     let row = a as u64 + b as u64;
     let column = a as u64 + c as u64;
     count_test(&Counts::hypergeometric(row + c as u64 + d as u64, row, column)?, a as u64, alternative)
+}
+
+/// Count smaller magnitudes directly. The size occurs once for its own row.
+fn position_of(values: &[f64], size: f64) -> Result<f64, Error>
+    ensures { result ≡ specs.position_of values.now size (specs.whole 1) specs.unseen }
+{
+    let mut rank = 1.0f64;
+    let mut seen = false;
+    for x in values {
+        if (*x).abs() == size {
+            if seen { return Err(Error::InvalidParameter); }
+            seen = true;
+        } else if (*x).abs() < size {
+            rank = plus(rank, 1.0);
+        }
+    }
+    Ok(rank)
+}
+
+/// Retain multiplicities. For each previous assignment the next sign
+/// contributes either zero or its full rank.
+fn signs(sums: &[f64], rank: f64) -> Vec<f64>
+    ensures { result ≡ specs.signs sums.now rank [] }
+{
+    let mut done = Vec::new();
+    for x in sums {
+        done.push(*x);
+        done.push(plus(*x, rank));
+    }
+    done
+}
+
+fn ranked_signs(values: &[f64]) -> Result<(f64, Vec<f64>), Error>
+    ensures { result ≡ specs.ranked_signs values.now values.now (specs.whole 0) specs.null_signs }
+{
+    let mut positive = 0.0f64;
+    let mut sums = vec![0.0f64];
+    for x in values {
+        if *x == 0.0 { return Err(Error::InvalidParameter); }
+        let rank = position_of(values, (*x).abs())?;
+        if *x > 0.0 { positive = plus(positive, rank); }
+        sums = signs(&sums, rank);
+    }
+    Ok((positive, sums))
+}
+
+fn inclusive(sums: &[f64], observed: f64) -> (f64, f64)
+    ensures { result ≡ specs.inclusive sums.now observed (specs.whole 0) (specs.whole 0) }
+{
+    let mut low = 0.0f64;
+    let mut high = 0.0f64;
+    for x in sums {
+        if *x <= observed { low = plus(low, 1.0); }
+        if observed <= *x { high = plus(high, 1.0); }
+    }
+    (low, high)
+}
+
+fn wilcoxon_tail(low: f64, high: f64, alternative: Alternative) -> f64
+    ensures { result ≡ specs.wilcoxon_tail low high alternative }
+{
+    match alternative {
+        Alternative::Less => low,
+        Alternative::Greater => high,
+        Alternative::TwoSided => share(times(2.0, if low < high { low } else { high })),
+    }
+}
+
+/// Exact Wilcoxon signed-rank test for 1 to 16 finite nonzero differences
+/// with distinct magnitudes. The statistic is the sum of positive ranks.
+pub fn wilcoxon(differences: &[f64], alternative: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.wilcoxon differences.now alternative }
+{
+    if differences.is_empty() { return Err(Error::Undefined); }
+    if differences.len() > 16 { return Err(Error::CountOverflow); }
+    if !all_finite(differences) { return Err(Error::NonFinite); }
+    let (observed, sums) = ranked_signs(differences)?;
+    let (low, high) = inclusive(&sums, observed);
+    let total = float(sums.len());
+    let p = wilcoxon_tail(over(low, total), over(high, total), alternative);
+    told(observed, f64::INFINITY, f64::INFINITY, p)
 }

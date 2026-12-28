@@ -1,0 +1,12 @@
+//! Minutes saved by six drivers on a second route, one difference per driver.
+use statistics::Alternative::Greater;
+use statistics::exact::wilcoxon;
+
+fn main() {
+    let saved = [4.0, -1.0, 8.0, 5.0, 3.0, 2.0];
+    let test = wilcoxon(&saved, Greater).unwrap();
+    // Only all positive signs and a single loss at rank one reach this sum.
+    assert_eq!(test.statistic, 20.0);
+    assert_eq!(test.p, 2.0 / 64.0);
+    println!("Positive rank sum {}, one-sided p = {}", test.statistic, test.p);
+}
