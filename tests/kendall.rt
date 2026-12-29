@@ -1,5 +1,5 @@
 //! SciPy fixtures from kendall_reference.py.
-use statistics::ranks::kendall_tau_b;
+use statistics::ranks::{kendall_tau_b, kendall_test};
 use statistics::exact::kendall;
 use statistics::Alternative::{Greater, Less, TwoSided};
 use statistics::Error;
@@ -18,7 +18,35 @@ fn check(x: &[f64], y: &[f64], tau: f64, low: f64, high: f64, both: f64) {
     }
 }
 
+// References from kendall_test_reference.py, two-sided, less and greater.
+fn asymptotic() {
+    let x = [1., 2., 2., 3., 4., 4., 4., 5., 6., 7., 8., 8.];
+    let y = [2., 1., 3., 3., 5., 4., 5., 5., 9., 7., 7., 8.];
+    near_test(&x, &y, 0.8032786885245903, [0.0005604591412369093, 0.9997197704293815, 0.00028022957061845467]);
+    let x = [1., 2., 3., 4., 5., 6., 7., 8., 9., 10.];
+    let y = [3., 1., 2., 10., 9., 4., 5., 8., 7., 6.];
+    near_test(&x, &y, 0.28888888888888886, [0.24492877823603043, 0.8775356108819847, 0.12246438911801522]);
+    let x = [1., 1., 1., 2., 2., 2., 3., 3., 3.];
+    let y = [5., 5., 1., 4., 4., 2., 0., 0., 0.];
+    near_test(&x, &y, -0.7258661863112977, [0.016426423738194744, 0.008213211869097372, 0.9917867881309026]);
+    // SciPy divides by zero for two rows. The variance is one.
+    near(kendall_test(&[1., 2.], &[5., 9.], Greater).unwrap().p, 0.15865525393145707);
+    assert_eq!(kendall_test(&[1., 1.], &[5., 9.], Less), Err(Error::Undefined));
+    assert_eq!(kendall_test(&[1.], &[5., 9.], Less), Err(Error::LengthMismatch));
+    assert_eq!(kendall_test(&[1., f64::NAN], &[5., 9.], Less), Err(Error::NonFinite));
+}
+
+fn near_test(x: &[f64], y: &[f64], tau: f64, p: [f64; 3]) {
+    for (side, p) in [(TwoSided, p[0]), (Less, p[1]), (Greater, p[2])] {
+        for test in [kendall_test(x, y, side).unwrap(), kendall_test(y, x, side).unwrap()] {
+            near(test.statistic, tau);
+            assert!((test.p / p - 1.0).abs() < 1e-11);
+        }
+    }
+}
+
 fn main() {
+    asymptotic();
     let x = [1., 1., 2., 3., 4.];
     let y = [1., 1., 3., 2., 3.];
     near(kendall_tau_b(&x, &y).unwrap(), 0.7071067811865475);

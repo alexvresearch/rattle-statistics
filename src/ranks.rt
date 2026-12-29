@@ -531,8 +531,8 @@ fn pair_counts(xs: &[f64], ys: &[f64]) -> PairCounts
     c
 }
 
-// Tau-b, concordant pairs and whether either ranking contains a tie.
-pub(crate) fn kendall_summary(xs: &[f64], ys: &[f64]) -> Result<(f64, f64, bool), Error>
+// Tau-b, concordant and discordant pairs, and whether either ranking contains a tie.
+pub(crate) fn kendall_summary(xs: &[f64], ys: &[f64]) -> Result<(f64, f64, f64, bool), Error>
     ensures { result ≡ specs.kendall_summary xs.now ys.now }
 {
     if xs.len() != ys.len() { return Err(Error::LengthMismatch); }
@@ -543,7 +543,7 @@ pub(crate) fn kendall_summary(xs: &[f64], ys: &[f64]) -> Result<(f64, f64, bool)
     let comparable = plus(up, down);
     let denom = root(times(plus(comparable, only_x), plus(comparable, only_y)));
     if !(denom > 0.0) { return Err(Error::Undefined); }
-    Ok((over(minus(up, down), denom), up, only_x > 0.0 || only_y > 0.0 || both > 0.0))
+    Ok((over(minus(up, down), denom), up, down, only_x > 0.0 || only_y > 0.0 || both > 0.0))
 }
 
 /// Kendall's tau-b for matched observations, allowing ties on either axis.
@@ -552,4 +552,66 @@ pub fn kendall_tau_b(xs: &[f64], ys: &[f64]) -> Result<f64, Error>
     ensures { result ≡ specs.kendall_tau_b xs.now ys.now }
 {
     Ok(kendall_summary(xs, ys)?.0)
+}
+
+// Over groups of `t` equal values: t(t-1), t(t-1)(t-2) and t(t-1)(2t+5).
+type TieSums = (f64, f64, f64);
+
+/// Each value adds the sum of its group over `t`.
+fn tie_sums(sorted: &[u64], keys: &[u64]) -> TieSums
+    requires rises { specs.Rises sorted.now }
+    ensures { result ≡ specs.tie_sums (specs.up_to sorted.now) keys.now specs.no_ties }
+{
+    let mut sums = (0.0f64, 0.0f64, 0.0f64);
+    for key in keys {
+        let ties = minus(float(up_to(sorted, *key)), float(less(sorted, *key)));
+        let others = minus(ties, 1.0);
+        sums = (
+            plus(sums.0, others),
+            plus(sums.1, times(others, minus(ties, 2.0))),
+            plus(sums.2, times(others, plus(times(2.0, ties), 5.0))),
+        );
+    }
+    sums
+}
+
+fn ties_of(values: &[f64]) -> TieSums
+    ensures { result ≡ specs.ties_of values.now }
+{
+    let keys = keys(values);
+    let sorted = sorted(&keys);
+    tie_sums(&sorted, &keys)
+}
+
+/// The variance of concordant minus discordant pairs when the rows of one
+/// ranking are shuffled, given the ties of both.
+fn kendall_variance(n: f64, x: TieSums, y: TieSums) -> f64
+    ensures { result ≡ specs.kendall_variance n x y }
+{
+    let pairs = times(n, minus(n, 1.0));
+    let untied = times(pairs, plus(times(2.0, n), 5.0));
+    let first = over(minus(minus(untied, x.2), y.2), 18.0);
+    let second = over(times(x.0, y.0), times(2.0, pairs));
+    let triples = times(x.1, y.1);
+    // Two rows have no triples.
+    let third = if triples > 0.0 { over(triples, times(times(9.0, pairs), minus(n, 2.0))) } else { 0.0 };
+    plus(plus(first, second), third)
+}
+
+/// Whether two quantities rise and fall together, by Kendall's tau-b. The
+/// probability is by the normal distribution, corrected for ties but not for
+/// steps. [`kendall`](crate::kendall) is exact for up to eight rows without ties.
+pub fn kendall_test(x: &[f64], y: &[f64], side: Alternative) -> Result<Outcome, Error>
+    ensures { result ≡ specs.kendall_test x.now y.now side }
+{
+    let (tau, up, down, _) = kendall_summary(x, y)?;
+    let variance = kendall_variance(float(x.len()), ties_of(x), ties_of(y));
+    if !(variance > 0.0) { return Err(Error::Undefined); }
+    let (below, above) = Shape::Normal.tails(over(minus(up, down), root(variance)));
+    let p = match side {
+        Alternative::Greater => above,
+        Alternative::Less => below,
+        Alternative::TwoSided => share(times(2.0, if below < above { below } else { above })),
+    };
+    told(tau, f64::INFINITY, f64::INFINITY, p)
 }

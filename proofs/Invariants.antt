@@ -629,3 +629,41 @@ exact-kendall_scores = record {
   loop-row = λ now. specs.kendall_scores now.row-iterator now.offsets now.scores
     ≡ specs.kendall_scores now.x.now [] specs.null_signs;
 }
+
+abbrev pub ranks-tie_sums : goal.ranks-tie_sums-given {0}
+ranks-tie_sums = record {
+  loop-key = λ now. specs.tie_sums (specs.up_to now.sorted.now) now.key-iterator now.sums
+    ≡ specs.tie_sums (specs.up_to now.sorted.now) now.keys.now specs.no_ties;
+}
+
+abbrev pub exact-flipped : goal.exact-flipped-given {0}
+exact-flipped = record {
+  loop-x = λ now. specs.flipped now.x-iterator now.sample now.random.old
+    ≡ specs.flipped now.values.now specs.empty now.args.random.old;
+}
+
+abbrev pub exact-count_flips : goal.exact-count_flips-given {0}
+exact-count_flips = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.count_flips now.left now.values.now now.observed now.side now.count now.random.old
+    ≡ specs.count_flips now.rounds now.values.now now.observed now.side zero now.args.random.old;
+}
+
+abbrev pub exact-dealt : goal.exact-dealt-given {0}
+exact-dealt = record {
+  loop-x = λ now. record {
+    left : now.left ≡ length now.x-iterator;
+    room : now.wanted ≤ now.left;
+    first : now.split.0.n + now.wanted ≡ now.n;
+    all : now.split.0.n + now.split.1.n + now.left ≡ length now.pooled.now;
+    same : specs.dealt now.x-iterator now.wanted now.split now.random.old
+      ≡ specs.dealt now.pooled.now now.n specs.no_split now.args.random.old;
+  };
+}
+
+abbrev pub exact-count_deals : goal.exact-count_deals-given {0}
+exact-count_deals = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.count_deals now.left now.pooled.now now.n now.observed now.side now.count now.random.old
+    ≡ specs.count_deals now.rounds now.pooled.now now.n now.observed now.side zero now.args.random.old;
+}

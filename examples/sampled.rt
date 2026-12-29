@@ -1,0 +1,18 @@
+//! Did a new layout change how long visitors stay? With 40 visitors in each
+//! group there are too many ways to deal the labels, so sample 9,999 of them.
+use statistics::Alternative::TwoSided;
+use statistics::Random;
+use statistics::exact::sampled_permutation_mean;
+
+fn main() {
+    let mut random = Random::new(2026);
+    let mut old = Vec::new();
+    let mut new = Vec::new();
+    for _ in 0usize..40 {
+        old.push(3.0 * random.exponential());
+        new.push(6.0 * random.exponential());
+    }
+    let test = sampled_permutation_mean(&new, &old, 9999, TwoSided, &mut random).unwrap();
+    println!("New minus old: {:.2} minutes, p = {:.4}", test.statistic, test.p);
+    assert!(test.p < 0.05);
+}

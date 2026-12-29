@@ -1,0 +1,56 @@
+//! Sampled assignments against the exact tests, which visit all of them.
+use statistics::Alternative::{Greater, Less, TwoSided};
+use statistics::exact::{permutation_mean, sampled_permutation_mean, sampled_sign_flip_mean, sign_flip_mean};
+use statistics::{Error, Random};
+
+const ROUNDS: usize = 20000;
+
+// Five standard errors of a sampled share.
+fn close(sampled: f64, exact: f64) {
+    let error = (exact * (1.0 - exact) / ROUNDS as f64).sqrt() + 1.0 / ROUNDS as f64;
+    assert!((sampled - exact).abs() < 5.0 * error);
+}
+
+fn main() {
+    let differences = [1.2, -0.4, 0.0, 2.2, 0.9, 0.9, -1.1, 1.7, 0.3, 0.8];
+    let a = [3.1, 4.0, 4.0, 5.5, 6.1];
+    let b = [2.0, 4.0, 3.2, 1.1, 2.7, 3.9];
+    let mut random = Random::new(7);
+    for side in [Greater, Less, TwoSided] {
+        let all = sign_flip_mean(&differences, side).unwrap();
+        let some = sampled_sign_flip_mean(&differences, ROUNDS, side, &mut random).unwrap();
+        assert_eq!(all.statistic, some.statistic);
+        close(some.p, all.p);
+        let all = permutation_mean(&a, &b, side).unwrap();
+        let some = sampled_permutation_mean(&a, &b, ROUNDS, side, &mut random).unwrap();
+        assert_eq!(all.statistic, some.statistic);
+        close(some.p, all.p);
+    }
+
+    // The observed assignment counts, so an extreme result is not zero.
+    let mut large = Vec::new();
+    let mut small = Vec::new();
+    for i in 0usize..200 {
+        large.push(1000.0 + i as f64);
+        small.push(i as f64);
+    }
+    assert_eq!(sampled_permutation_mean(&large, &small, 999, Greater, &mut random).unwrap().p, 0.001);
+    assert_eq!(sampled_sign_flip_mean(&large, 999, TwoSided, &mut random).unwrap().p, 0.001);
+    // Every assignment ties when all values are equal.
+    assert_eq!(sampled_permutation_mean(&[2.0; 30], &[2.0; 20], 99, TwoSided, &mut random).unwrap().p, 1.0);
+    assert_eq!(sampled_sign_flip_mean(&[0.0; 30], 99, Greater, &mut random).unwrap().p, 1.0);
+
+    // One seed, one answer.
+    let one = sampled_permutation_mean(&a, &b, 500, Less, &mut Random::new(3)).unwrap();
+    let two = sampled_permutation_mean(&a, &b, 500, Less, &mut Random::new(3)).unwrap();
+    assert_eq!(one, two);
+
+    let mut same = Random::new(1);
+    assert_eq!(sampled_sign_flip_mean(&a, 0, Less, &mut same), Err(Error::InvalidResampleSize));
+    assert_eq!(sampled_permutation_mean(&a, &b, 0, Less, &mut same), Err(Error::InvalidResampleSize));
+    assert_eq!(sampled_sign_flip_mean(&[], 9, Less, &mut same), Err(Error::Undefined));
+    assert_eq!(sampled_permutation_mean(&a, &[], 9, Less, &mut same), Err(Error::Undefined));
+    assert_eq!(sampled_permutation_mean(&a, &[f64::NAN], 9, Less, &mut same), Err(Error::NonFinite));
+    assert_eq!(same, Random::new(1));
+    println!("sampled assignments ok");
+}

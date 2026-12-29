@@ -366,3 +366,8 @@ ranks-adjust-returns known =
   subst (λ f. specs.Adjustment f (specs.in_unit_interval ps) bh (specs.p_keys bh ps) out) (sym finite)
     (subst (λ v. specs.Adjustment true v bh (specs.p_keys bh ps) out) (sym valid)
       (subst (λ keys. specs.Corrected bh keys out) input made))
+
+pub ranks-ties_of-returns : needs.ranks-ties_of-returns-goal
+ranks-ties_of-returns known =
+  let same = same-places _ _ known.sorted-sorted.ensures.same in
+  grind (auto, same)

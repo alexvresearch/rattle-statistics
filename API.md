@@ -257,6 +257,7 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `rank_sum_test(a, b, side)` | Mann-Whitney's U of `a` with a normal approximation. |
 | `signed_rank_test(differences, side)` | Wilcoxon's positive rank sum with a normal approximation. Omits zeros and averages tied ranks. |
 | `rank_anova(groups)` | Kruskal-Wallis's H. |
+| `kendall_test(x, y, side)` (unreleased on main) | Kendall’s coefficient with a normal approximation that allows ties. |
 | `kendall_tau_b(x, y)` (unreleased on main) | Kendall’s coefficient with ties, without a p-value. |
 | `rank_correlation_test(x, y, side)` | Spearman's correlation. |
 | `same_distribution_test(a, b)`, `distribution_test(values, law)` | The widest gap, by Kolmogorov and Smirnov. |
@@ -269,6 +270,7 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `fisher_exact_test((a, b), (c, d), side)` | The first cell. |
 | `permutation_mean(a, b, side)` (unreleased on main) | Difference of means under all assignments with the original sample sizes. |
 | `kendall(x, y, side)` (unreleased on main) | Kendall’s coefficient and exact test for untied rankings. |
+| `sampled_permutation_mean(a, b, rounds, side, random)`, `sampled_sign_flip_mean(differences, rounds, side, random)` (unreleased on main) | The same tests by random assignments, for samples of any size. |
 | `sign_flip_mean(differences, side)` (unreleased on main) | Mean of paired differences under independent sign flips. |
 | `mann_whitney(a, b, side)` (unreleased on main) | Number of pairs with the value from `a` strictly larger. |
 | `wilcoxon(differences, side)` (unreleased on main) | Wilcoxon's positive rank sum with exact sign probabilities. |
@@ -335,6 +337,21 @@ gives `Undefined`. For an otherwise defined coefficient any tie on either
 axis gives `InvalidParameter` in the exact test. There is no automatic
 switch to an approximation.
 
+`ranks::kendall_test(x, y, side)` is that approximation, for more rows or
+for ties. It judges C − D as normal with a mean of zero and the variance
+under random relative orders. For n rows, let t be the size of each group
+of equal values, and sum over the groups of either column.
+
+```text
+m = n (n - 1)
+A = sum of t (t - 1)    B = sum of t (t - 1) (t - 2)    E = sum of t (t - 1) (2t + 5)
+variance = (m (2n + 5) - Ex - Ey) / 18 + Ax Ay / (2m) + Bx By / (9m (n - 2))
+```
+
+There is no correction for steps, as in SciPy's `method="asymptotic"`. The
+[tests](tests/kendall.rt) agree with it to 1e-11. Two rows work, with the last
+term left out. The error rules are those of `kendall_tau_b`.
+
 ### Exact permutation test of two means
 
 `exact::permutation_mean(a: &[f64], b: &[f64], side: Alternative)`
@@ -387,6 +404,32 @@ returns `Error::NonFinite`. Errors from computing any mean propagate.
 The [layout example](examples/sign_flip.rt) includes both a tie and a zero.
 Use `exact::wilcoxon` for inference on signed ranks when its stricter
 input requirements hold.
+
+### Sampled assignments (unreleased on main)
+
+`exact::sampled_permutation_mean(a, b, rounds, side, &mut random)` and
+`exact::sampled_sign_flip_mean(differences, rounds, side, &mut random)` are
+the two tests above for samples of any size. They draw `rounds` random
+assignments and don't visit all of them.
+
+```text
+p = (extreme assignments + 1) / (rounds + 1)
+```
+
+The added one is the observed assignment. It keeps the probability above
+zero and the test valid for any number of rounds. With 9,999 rounds the
+smallest possible p-value is 0.0001. Near p = 0.05 its standard error is
+then about 0.002.
+
+Labels are dealt one value at a time, in pooled order. A value joins the
+first group with probability `places left / values left`, so every assignment
+with the original sizes is as likely as the others, and the contract proves that
+the sizes hold. Each sign takes one random bit. The same seed gives the same result.
+
+Zero rounds give `InvalidResampleSize` before anything is drawn. An empty
+sample gives `Undefined`. Other errors are those of the exact tests, without
+their limit of 16. The [layout example](examples/sampled.rt) compares two
+groups of 40 visitors.
 
 ### Exact Mann-Whitney test
 

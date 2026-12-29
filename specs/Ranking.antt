@@ -352,7 +352,7 @@ pair_counts (x ∷ xs) [] c = c
 pair_counts (x ∷ xs) (y ∷ ys) c =
   pair_counts xs ys (compare_rest x y xs ys c)
 
-abbrev pub kendall_summary : List Float → List Float → Result (Float × Float × Bool) Error
+abbrev pub kendall_summary : List Float → List Float → Result (Float × Float × Float × Bool) Error
 kendall_summary xs ys =
   let c = pair_counts xs ys no_pairs in
   let comparable = sum_of c.0 c.1 in
@@ -362,7 +362,7 @@ kendall_summary xs ys =
     (cond (ltb 134217728 (length xs)) (Err Error.CountOverflow)
       (cond (all_finite xs && all_finite ys)
         (cond (lt n0 denom)
-          (Ok (ratio_of (gap_of c.0 c.1) denom, c.0, ties))
+          (Ok (ratio_of (gap_of c.0 c.1) denom, c.0, c.1, ties))
           (Err Error.Undefined))
         (Err Error.NonFinite)))
     (Err Error.LengthMismatch)
@@ -371,4 +371,49 @@ abbrev pub kendall_tau_b : List Float → List Float → Result Float Error
 kendall_tau_b xs ys = elim (kendall_summary xs ys) [
     Err e ↦ Err e
   | Ok summary ↦ Ok summary.0
+  ]
+
+-- Sums over groups of t equal values: t(t-1), t(t-1)(t-2) and t(t-1)(2t+5).
+-- Each value of a group adds one t-th of its sum.
+abbrev TieSums : Type 0
+TieSums = Float × Float × Float
+
+abbrev pub no_ties : TieSums
+no_ties = (n0, n0, n0)
+
+abbrev pub tie_sums : (ℕ → ℕ) → List ℕ → TieSums → TieSums
+tie_sums upto [] sums = sums
+tie_sums upto (key ∷ rest) sums =
+  let ties = gap_of (whole (upto key)) (whole (less upto key)) in
+  let others = gap_of ties n1 in
+  tie_sums upto rest
+    ( sum_of sums.0 others
+    , sum_of sums.1 (product_of others (gap_of ties n2))
+    , sum_of sums.2 (product_of others (sum_of (product_of n2 ties) (whole 5))) )
+
+abbrev pub ties_of : List Float → TieSums
+ties_of values = tie_sums (up_to (keys values)) (keys values) no_ties
+
+abbrev pub kendall_variance : Float → TieSums → TieSums → Float
+kendall_variance n x y =
+  let pairs = product_of n (gap_of n n1) in
+  let untied = product_of pairs (sum_of (product_of n2 n) (whole 5)) in
+  let first = ratio_of (gap_of (gap_of untied x.2) y.2) (whole 18) in
+  let second = ratio_of (product_of x.0 y.0) (product_of n2 pairs) in
+  let triples = product_of x.1 y.1 in
+  let third = cond (lt n0 triples) (ratio_of triples (product_of (product_of (whole 9) pairs) (gap_of n n2))) n0 in
+  sum_of (sum_of first second) third
+
+abbrev pub one_side : Float × Float → Alternative → Float
+one_side parts Alternative.Greater = parts.1
+one_side parts Alternative.Less = parts.0
+one_side parts Alternative.TwoSided = share (product_of n2 (cond (lt parts.0 parts.1) parts.0 parts.1))
+
+abbrev pub kendall_test : List Float → List Float → Alternative → Tested
+kendall_test x y side = elim (kendall_summary x y) [
+    Err e ↦ Err e
+  | Ok summary ↦
+      let variance = kendall_variance (whole (length x)) (ties_of x) (ties_of y) in
+      let parts = tails distribution-Shape.Normal (ratio_of (gap_of summary.1 summary.2) (root_of variance)) in
+      cond (lt n0 variance) (told summary.0 (inf false) (inf false) (one_side parts side)) (Err Error.Undefined)
   ]

@@ -1,12 +1,13 @@
 -- Tests that add up every outcome.
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.statistics.specs.Ranking use kendall_summary
-from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Rattle.statistics.specs.Counting use count_least, count_mass, count_mean, count_tails, hypergeometric, poisson, repeated, unlikely
 from Rattle.statistics.specs.Hypotheses use Tested, told, with_result, with_value
 from Rattle.statistics.specs.Numbers use floor_of, gap_of, product_of, ratio_of, sum_of, whole
+from Rattle.statistics.specs.Randoms use Random, below_from, next_bits
 from Rattle.statistics.types use Alternative, Error, Moments, counts-Counts, counts-Law
-from RattleGenerated.Prelude use Err, Ok, Result, length
+from RattleGenerated.Prelude use Err, None, Ok, Result, Some, length
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64, inf
@@ -17,6 +18,7 @@ from Rattle.statistics.specs.Samples use all_finite, empty, mean, pushed
 from Rattle.statistics.specs.Describing use collected
 from Rattle.statistics.specs.Special use share
 from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌
 
 abbrev Law : Type 0
 Law = counts-Law
@@ -305,7 +307,101 @@ kendall x y side =
         let scores = kendall_scores x [] null_signs in
         let tails = inclusive scores summary.1 (whole 0) (whole 0) in
         let total = whole (length scores) in
-        cond summary.2 (Err Error.InvalidParameter)
+        cond summary.3 (Err Error.InvalidParameter)
           (told summary.0 (inf false) (inf false)
             (rank_tail (ratio_of tails.0 total) (ratio_of tails.1 total) side)))))
     (Err Error.LengthMismatch)
+
+-- ---- Sampled assignments
+
+abbrev pub sampled_share : Float → ℕ → Float
+sampled_share count rounds = ratio_of (sum_of count (whole 1)) (sum_of (whole rounds) (whole 1))
+
+-- The highest bit of one random word turns each value.
+abbrev pub flipped : List Float → Moments → Random → Result Moments Error × Random
+flipped [] sample r = (Ok sample, r)
+flipped (x ∷ xs) sample r =
+  let bits = next_bits r in
+  elim (pushed sample (cond (eqb (bits.0 / 2 ^ 63) 1) (gap_of (whole 0) x) x)) as (λ _. Result Moments Error × Random) [
+      Err e ↦ (Err e, bits.1)
+    | Ok next ↦ flipped xs next bits.1
+    ]
+
+abbrev Counted : Type 0
+Counted = Result Float Error × Random
+
+abbrev pub tally : Float → Float → Alternative → Float → Float
+tally value observed side count = cond (as_extreme value observed side) (sum_of count (whole 1)) count
+
+abbrev pub count_flips : ℕ → List Float → Float → Alternative → Float → Random → Counted
+count_flips zero values observed side count r = (Ok count, r)
+count_flips (suc left) values observed side count r =
+  let drawn = flipped values empty r in
+  elim drawn.0 as (λ _. Counted) [
+      Err e ↦ (Err e, drawn.1)
+    | Ok sample ↦ elim (mean sample) as (λ _. Counted) [
+          Err e ↦ (Err e, drawn.1)
+        | Ok found ↦ elim found as (λ _. Counted) [
+              None ↦ (Err Error.Undefined, drawn.1)
+            | Some value ↦ count_flips left values observed side (tally value observed side count) drawn.1
+            ]
+        ]
+    ]
+
+-- What a count of extreme assignments says about the observed value.
+abbrev pub judged : Float → ℕ → Counted → Tested × Random
+judged observed rounds counted =
+  (with_result counted.0 (λ count. told observed (inf false) (inf false) (sampled_share count rounds)), counted.1)
+
+abbrev pub sampled_sign_flip_mean : List Float → ℕ → Alternative → Random → Tested × Random
+sampled_sign_flip_mean values rounds side r =
+  cond (eqb rounds 0) (Err Error.InvalidResampleSize, r)
+    (elim (with_result (collected values empty) (λ sample. with_value (mean sample) (λ value. Ok value))) as (λ _. Tested × Random) [
+        Err e ↦ (Err e, r)
+      | Ok observed ↦ judged observed rounds (count_flips rounds values observed side (whole 0) r)
+      ])
+
+abbrev Split : Type 0
+Split = Moments × Moments
+
+abbrev pub no_split : Split
+no_split = (empty, empty)
+
+abbrev pub SplitSizes : Split → ℕ → ℕ → Type 0
+SplitSizes it n m = (it.0.n ≡ n) × (it.1.n ≡ m)
+
+-- With `wanted` places left in the first group for the values left, the next
+-- value takes one with probability `wanted` over the number of values left.
+abbrev pub dealt : List Float → ℕ → Split → Random → Result Split Error × Random
+dealt [] wanted split r = (Ok split, r)
+dealt (x ∷ xs) wanted split r =
+  let place = below_from (suc (length xs)) r in
+  cond (ltb place.0 wanted)
+    (elim (pushed split.0 x) as (λ _. Result Split Error × Random) [
+        Err e ↦ (Err e, place.1)
+      | Ok a ↦ dealt xs (wanted - 1) (a, split.1) place.1
+      ])
+    (elim (pushed split.1 x) as (λ _. Result Split Error × Random) [
+        Err e ↦ (Err e, place.1)
+      | Ok b ↦ dealt xs wanted (split.0, b) place.1
+      ])
+
+abbrev pub count_deals : ℕ → List Float → ℕ → Float → Alternative → Float → Random → Counted
+count_deals zero pooled n observed side count r = (Ok count, r)
+count_deals (suc left) pooled n observed side count r =
+  let drawn = dealt pooled n no_split r in
+  elim drawn.0 as (λ _. Counted) [
+      Err e ↦ (Err e, drawn.1)
+    | Ok split ↦ elim (mean_gap split.0 split.1) as (λ _. Counted) [
+          Err e ↦ (Err e, drawn.1)
+        | Ok value ↦ count_deals left pooled n observed side (tally value observed side count) drawn.1
+        ]
+    ]
+
+abbrev pub sampled_permutation_mean : List Float → List Float → ℕ → Alternative → Random → Tested × Random
+sampled_permutation_mean a b rounds side r =
+  cond (eqb rounds 0) (Err Error.InvalidResampleSize, r)
+    (elim (with_result (collected a empty) (λ left. with_result (collected b empty) (λ right. mean_gap left right))) as (λ _. Tested × Random) [
+        Err e ↦ (Err e, r)
+      | Ok observed ↦ judged observed rounds (count_deals rounds (a ++ b) (length a) observed side (whole 0) r)
+      ])

@@ -18,9 +18,10 @@ reference for what a statistics library covers.
 | Tests of means and variances | t for one sample, pairs and two samples, F, analysis of variance | |
 | Exact Mann-Whitney (unreleased on main) | All assignments with fixed group sizes, inclusive tails | Up to 16 distinct values across two nonempty samples |
 | Independent label permutations (unreleased on main) | Exact difference of means with fixed group sizes and ties | Two nonempty groups, up to 16 observations total |
+| Sampled assignments (unreleased on main) | Seeded label permutations and sign flips with a corrected probability | Difference of means and paired mean |
 | Paired sign flips (unreleased on main) | Exact one-sided and two-sided tests of the mean, including zeros and ties | Up to 16 finite differences |
 | Exact signed ranks (unreleased on main) | All sign assignments, inclusive tails | 1 to 16 nonzero differences without tied magnitudes |
-| Kendall tau-b (unreleased on main) | Coefficient with ties and exact untied inference | Quadratic pair counting, exact test for 2 to 8 rows |
+| Kendall tau-b (unreleased on main) | Coefficient with ties, exact untied inference and a normal approximation with ties | Quadratic pair counting, exact test for 2 to 8 rows |
 | Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
 | Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher's test takes two rows and two columns |
 | Multiple tests (unreleased on main) | Bonferroni, Holm and Benjamini-Hochberg adjusted p-values | One family at a time |
@@ -32,10 +33,8 @@ reference for what a statistics library covers.
 ## Next
 
 1. Exact rank tests with tied values.
-2. Seeded label permutations and sign flips for larger samples.
-3. Shapiro-Wilk and Anderson-Darling tests of normality.
-4. Asymptotic Kendall inference with tie correction.
-5. Sample sizes for tests with estimated variances.
-6. Several variables: covariance matrices and the multivariate normal, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
-7. More distributions: truncated normal, von Mises, Gumbel.
-8. A comparison with SciPy's speed.
+2. Shapiro-Wilk and Anderson-Darling tests of normality.
+3. Sample sizes for tests with estimated variances.
+4. Several variables: covariance matrices and the multivariate normal, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
+5. More distributions: truncated normal, von Mises, Gumbel.
+6. A comparison with SciPy's speed.

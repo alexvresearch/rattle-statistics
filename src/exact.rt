@@ -4,13 +4,15 @@ use crate::counts::Counts;
 use crate::describe::moments;
 use crate::hypothesis::{told, Outcome};
 use crate::number::{float, float_wide, floor_wide, minus, over, plus, times};
+use crate::random::Random;
 use crate::special::share;
 use crate::{all_finite, Alternative, Error, Moments};
 
 const LARGEST: u64 = 1_099_511_627_775;
 
-ghost { from Prim.Native.Nat use ◌<◌ };
-ghost { from std.List use [] };
+ghost { from Prim.Native.Nat use ◌<◌, ◌-◌, ◌≤◌ };
+ghost { from RattleGenerated.Prelude use Ok, length };
+ghost { from std.List use [], ◌++◌ };
 ghost { from std.Path use ◌≡◌ };
 
 /// How surprising a count is. Looking to either side adds all counts that
@@ -427,11 +429,119 @@ pub fn kendall(x: &[f64], y: &[f64], side: Alternative) -> Result<Outcome, Error
 {
     if x.len() != y.len() { return Err(Error::LengthMismatch); }
     if x.len() > 8 { return Err(Error::CountOverflow); }
-    let (tau, concordant, tied) = crate::ranks::kendall_summary(x, y)?;
+    let (tau, concordant, _, tied) = crate::ranks::kendall_summary(x, y)?;
     if tied { return Err(Error::InvalidParameter); }
     let scores = kendall_scores(x);
     let (low, high) = inclusive(&scores, concordant);
     let total = float(scores.len());
     let p = rank_tail(over(low, total), over(high, total), side);
     told(tau, f64::INFINITY, f64::INFINITY, p)
+}
+
+// ---- Sampled assignments
+
+/// The share of assignments at least this extreme, counting the observed one
+/// among them. It is never zero.
+fn sampled_share(count: f64, rounds: usize) -> f64
+    ensures { result ≡ specs.sampled_share count rounds }
+{
+    over(plus(count, 1.0), plus(float(rounds), 1.0))
+}
+
+/// The values with a random sign each, one random word for every value.
+fn flipped(values: &[f64], random: &mut Random) -> Result<Moments, Error>
+    ensures { (result, random.new) ≡ specs.flipped values.now specs.empty random.old }
+{
+    let mut sample = Moments::new();
+    for x in values {
+        let turned = random.next() >> 63 == 1;
+        sample = sample.push(if turned { minus(0.0, *x) } else { *x })?;
+    }
+    Ok(sample)
+}
+
+fn count_flips(values: &[f64], rounds: usize, observed: f64, side: Alternative, random: &mut Random) -> Result<f64, Error>
+    ensures { (result, random.new) ≡ specs.count_flips rounds values.now observed side (specs.whole 0) random.old }
+{
+    let mut count = 0.0f64;
+    let mut left = rounds;
+    while left > 0 {
+        let sample = flipped(values, random)?;
+        let Some(value) = sample.mean()? else { return Err(Error::Undefined); };
+        if as_extreme(value, observed, side) { count = plus(count, 1.0); }
+        left -= 1;
+    }
+    Ok(count)
+}
+
+/// The test of [`sign_flip_mean`] with this many random sign assignments
+/// in place of all of them, for any number of differences.
+///
+/// The probability is `(extreme + 1) / (rounds + 1)`, so it can't be below
+/// `1 / (rounds + 1)`. The same seed gives the same answer.
+pub fn sampled_sign_flip_mean(differences: &[f64], rounds: usize, side: Alternative, random: &mut Random) -> Result<Outcome, Error>
+    ensures { (result, random.new) ≡ specs.sampled_sign_flip_mean differences.now rounds side random.old }
+{
+    if rounds == 0 { return Err(Error::InvalidResampleSize); }
+    let Some(observed) = moments(differences)?.mean()? else { return Err(Error::Undefined); };
+    let count = count_flips(differences, rounds, observed, side, random)?;
+    told(observed, f64::INFINITY, f64::INFINITY, sampled_share(count, rounds))
+}
+
+/// Deal `n` of the values to the first group and the others to the second,
+/// each choice as likely as the others. Values keep their order.
+fn dealt(pooled: &[f64], n: usize, random: &mut Random) -> Result<Split, Error>
+    requires room { n ≤ length pooled.now }
+    ensures value { (result, random.new) ≡ specs.dealt pooled.now n specs.no_split random.old }
+    ensures sizes { (it : _) → result ≡ Ok it → specs.SplitSizes it n (length pooled.now - n) }
+{
+    let mut split = (Moments::new(), Moments::new());
+    let mut wanted = n;
+    let mut left = pooled.len();
+    for x in pooled {
+        if random.below(left) < wanted {
+            split = (split.0.push(*x)?, split.1);
+            wanted -= 1;
+        } else {
+            split = (split.0, split.1.push(*x)?);
+        }
+        left -= 1;
+    }
+    Ok(split)
+}
+
+fn count_deals(pooled: &[f64], n: usize, rounds: usize, observed: f64, side: Alternative, random: &mut Random) -> Result<f64, Error>
+    requires room { n ≤ length pooled.now }
+    ensures { (result, random.new) ≡ specs.count_deals rounds pooled.now n observed side (specs.whole 0) random.old }
+{
+    let mut count = 0.0f64;
+    let mut left = rounds;
+    while left > 0 {
+        let (a, b) = dealt(pooled, n, random)?;
+        if as_extreme(mean_gap(&a, &b)?, observed, side) { count = plus(count, 1.0); }
+        left -= 1;
+    }
+    Ok(count)
+}
+
+fn count_labels(a: &[f64], b: &[f64], rounds: usize, observed: f64, side: Alternative, random: &mut Random) -> Result<f64, Error>
+    ensures { (result, random.new) ≡ specs.count_deals rounds (a.now ++ b.now) (length a.now) observed side (specs.whole 0) random.old }
+{
+    let mut pooled = a.to_vec();
+    pooled.extend_from_slice(b);
+    count_deals(&pooled, a.len(), rounds, observed, side, random)
+}
+
+/// The test of [`permutation_mean`] with this many random assignments of
+/// the group labels in place of all of them, for groups of any size.
+///
+/// The probability is `(extreme + 1) / (rounds + 1)`, so it can't be below
+/// `1 / (rounds + 1)`. The same seed gives the same answer.
+pub fn sampled_permutation_mean(a: &[f64], b: &[f64], rounds: usize, side: Alternative, random: &mut Random) -> Result<Outcome, Error>
+    ensures { (result, random.new) ≡ specs.sampled_permutation_mean a.now b.now rounds side random.old }
+{
+    if rounds == 0 { return Err(Error::InvalidResampleSize); }
+    let observed = mean_gap(&moments(a)?, &moments(b)?)?;
+    let count = count_labels(a, b, rounds, observed, side, random)?;
+    told(observed, f64::INFINITY, f64::INFINITY, sampled_share(count, rounds))
 }

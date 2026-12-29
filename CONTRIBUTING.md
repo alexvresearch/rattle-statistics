@@ -71,6 +71,10 @@ the final generator state.
 The [Kendall tests](tests/kendall.rt) check the coefficient under ties on
 one or both axes and compare all exact alternatives to [SciPy
 references](tests/kendall_reference.py), including the eight-row limit.
+[Asymptotic references](tests/kendall_test_reference.py) cover ties on both axes.
+
+The [sampled tests](tests/sampled.rt) compare 20,000 random assignments with
+the exact tests, and check extreme results, ties and seeds.
 
 The [permutation tests](tests/permutation_mean.rt) compare all three tails
 against independent subset masks and integer sums for every nonempty split

@@ -107,7 +107,8 @@ For [two judges ranking the same finalists](../examples/kendall.rt),
 The example also uses `exact::kendall` on two untied rankings of five finalists. The judges
 agree on eight of ten pairs, giving tau-b = 0.6. Under independent random
 rankings, 14 of the 120 possible relative orders show at least this much
-agreement. This one-sided test requires untied data.
+agreement. This one-sided test requires untied data. Use `ranks::kendall_test`
+for more than eight rows or for ties.
 
 On main, [`exact::permutation_mean`](../examples/permutation_mean.rt) compares
 two independent groups of up to 16 observations in total. Use it when
@@ -121,6 +122,10 @@ give a difference at least as large as the observed 0.5.
 On main, [`exact::sign_flip_mean`](../examples/sign_flip.rt) tests the mean
 of up to 16 differences when either measurement in each pair could equally
 have received the treatment. Keep tied differences and zeros in the sample.
+
+For larger samples, [`exact::sampled_permutation_mean`](../examples/sampled.rt) and
+`exact::sampled_sign_flip_mean` draw random assignments. Choose the number of
+rounds before you look at the result, for example 9,999.
 
 [`exact::mann_whitney`](../examples/mann_whitney.rt) enumerates
 group assignments for two independent samples with up to 16 distinct values

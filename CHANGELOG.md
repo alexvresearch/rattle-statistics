@@ -2,6 +2,10 @@
 
 ## Unreleased on main
 
+- Test a difference of means or a paired mean on samples of any size with
+  `exact::sampled_permutation_mean` and `exact::sampled_sign_flip_mean`.
+- Test Kendall's tau-b on tied or longer rankings with `ranks::kendall_test`.
+
 - Forecast bounded values with `Distribution::triangular(low, mode, high)`,
   including endpoint modes, inverse tails and seeded samples.
 - Measure rank agreement with `ranks::kendall_tau_b`, including ties.
