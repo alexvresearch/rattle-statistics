@@ -292,12 +292,16 @@ abbrev pub adjusted_table : Bool → List ℕ → List Float
 adjusted_table bh order =
   adjustments bh (length order) (length order) order (cond bh n1 n0)
 
+abbrev pub adjusted_at : List ℕ → List Float → ℕ → Float
+adjusted_at order table bits =
+  let i = less (up_to order) bits in
+  let p : Float = elim (get_elem? table i) [ Some x ↦ x | None ↦ n1 ] in
+  cond (ltb i (length table)) p n1
+
 unfoldable pub restore : List ℕ → List Float → List ℕ → List Float
 restore order table [] = []
 restore order table (bits ∷ rest) =
-  let i = less (up_to order) bits in
-  let p : Float = elim (get_elem? table i) [ Some x ↦ x | None ↦ n1 ] in
-  cond (ltb i (length table)) p n1 ∷ restore order table rest
+  adjusted_at order table bits ∷ restore order table rest
 
 pub record Corrected (bh : Bool) (input : List ℕ) (out : Result (List Float) Error) : Type 0 where
   pub order : List ℕ

@@ -1,8 +1,8 @@
 //! Combine readings for each sensor across two batches.
 use dataframe::{Column, DataFrame, RecordBatch};
-use statistics::panel::{column_pairs, Missing};
+use statistics::panel::{Group, merge_columns, holm_correlations, Missing};
 use statistics::intervals::mean_interval;
-use statistics::Moments;
+use statistics::{Alternative, Moments};
 
 fn main() {
     paired_sensors();
@@ -33,19 +33,37 @@ fn main() {
 
 // Keep the measurements aligned when either instrument misses a reading.
 fn paired_sensors() {
-    let batch = RecordBatch::new(vec![
-        ("site".to_string(), Column::Int64(vec![Some(7), Some(2), Some(7), Some(2), Some(7), Some(7), None])),
-        ("a".to_string(), Column::Float64(vec![Some(1.), Some(2.), None, Some(4.), Some(9.), Some(3.), Some(8.)])),
-        ("b".to_string(), Column::Float64(vec![Some(5.), Some(1.), Some(7.), Some(3.), None, Some(1.), Some(8.)])),
+    let first = RecordBatch::new(vec![
+        ("site".to_string(), Column::Int64(vec![Some(7), Some(-2), Some(7), Some(-2), Some(7), None])),
+        ("a".to_string(), Column::Float64(vec![Some(1.), Some(1.), None, Some(2.), Some(2.), Some(9.)])),
+        ("b".to_string(), Column::Float64(vec![Some(1.), Some(2.), Some(9.), Some(4.), Some(2.), Some(9.)])),
     ]).unwrap();
-    let sites = batch.int64("site").unwrap();
-    let a = batch.float64("a").unwrap();
-    let b = batch.float64("b").unwrap();
-    for site in [7i64, 2] {
-        let sample = column_pairs(sites, a, b, site, Missing::Omit).unwrap();
-        let covariance = sample.covariance(1).unwrap().unwrap();
-        println!("site {}  pairs={}  sample covariance={}", site, sample.count(), covariance);
-        assert_eq!(sample.count(), 2);
-        assert_eq!(covariance, if site == 7 { -4.0 } else { 2.0 });
+    let second = RecordBatch::new(vec![
+        ("site".to_string(), Column::Int64(vec![Some(7), Some(-2), Some(7), Some(-2), Some(7)])),
+        ("a".to_string(), Column::Float64(vec![Some(3.), Some(3.), Some(9.), Some(4.), Some(4.)])),
+        ("b".to_string(), Column::Float64(vec![Some(4.), Some(1.), None, Some(3.), Some(3.)])),
+    ]).unwrap();
+    // The typed accessor rejects integer columns instead of rounding them.
+    let integers = RecordBatch::new(vec![
+        ("a".to_string(), Column::Int64(vec![Some(9007199254740993i64)])),
+    ]).unwrap();
+    assert!(integers.float64("a").is_err());
+
+    let mut groups = vec![Group::new(-2), Group::new(7)];
+    for batch in [&first, &second] {
+        let sites = batch.int64("site").unwrap();
+        let a = batch.float64("a").unwrap();
+        let b = batch.float64("b").unwrap();
+        groups = merge_columns(&groups, sites, a, b, Missing::Omit).unwrap();
     }
+    let adjusted = holm_correlations(&groups, Alternative::TwoSided).unwrap();
+    for i in 0..groups.len() {
+        let sample = groups[i].pairs;
+        let covariance = sample.covariance(1).unwrap().unwrap();
+        println!("site {}  pairs={}  sample covariance={}  Holm p={}",
+            groups[i].key, sample.count(), covariance, adjusted[i]);
+        assert_eq!(sample.count(), 4);
+    }
+    assert!((adjusted[0] - 1.0).abs() < 1e-13);
+    assert!((adjusted[1] - 0.4).abs() < 1e-13);
 }

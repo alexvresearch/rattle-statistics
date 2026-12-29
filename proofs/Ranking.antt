@@ -4,12 +4,14 @@ use Rattle.statistics.crate.needs {𝓁} as needs
 use Rattle.statistics.specs as specs
 from Rattle.statistics.specs.Ranking use adjust_step, adjustments, bonferroni_values, in_unit_interval, p_key, p_keys, restore, gain_keys, gap_above, gap_test, key, keys, law_gap, less, paired, pool, rank, rank_anova_by, rank_correlation, rank_sum, rank_sum_by, ranks_among, ripple, same_by, sample_gap, signed_rank_by, size_keys, spread, stepped, tie_sum, up_to, wave, wider
 from Rattle.core.specs.Lemmas.Auto use auto
-from Prim.Native.Nat use ℕ, ◌<◌
+from Prim.Native.Nat use ℕ, ◌<◌, zero, suc
+from native.List use get_elem?
+from RattleGenerated.Prelude use Some
 from RattleIeee.Float use Float
 from Rattle.statistics.crate.proofs.Places use beyond, reached, same-places, up_to-fits
 from Rattle.statistics.types use Error
-from std.List use List, append-nil, append_assoc
-from std.Bool use true
+from std.List use List, [], ◌∷◌, append-nil, append_assoc
+from std.Bool use true, false
 from std.Path use ap, refl, subst, sym, ◌≡◌
 
 pub ranks-key-returns-then-value-lt0 : needs.ranks-key-returns-then-value-lt0-goal
@@ -371,3 +373,20 @@ pub ranks-ties_of-returns : needs.ranks-ties_of-returns-goal
 ranks-ties_of-returns known =
   let same = same-places _ _ known.sorted-sorted.ensures.same in
   grind (auto, same)
+
+-- Even with ties, the lookup at position i uses the probability at i.
+restored-at : (order : List ℕ) (table ps : List Float) (i : ℕ) (p : Float)
+  → get_elem? ps i ≡ Some p
+  → get_elem? (restore order table (p_keys false ps)) i ≡ Some (specs.adjusted_at order table (p_key false p))
+unfolding restore p_keys
+restored-at order table [] i p at = grind only at
+restored-at order table (x ∷ xs) zero p at = grind only at
+restored-at order table (x ∷ xs) (suc i) p at = restored-at order table xs i p at
+
+pub holm-at : (ps out : List Float) (correct : specs.Corrected false (p_keys false ps) (Ok out))
+  (i : ℕ) (p : Float) → get_elem? ps i ≡ Some p
+  → get_elem? out i ≡ Some (specs.adjusted_at correct.order (specs.adjusted_table false correct.order) (p_key false p))
+holm-at ps out correct i p at =
+  let values = correct.values in
+  let position = restored-at correct.order (specs.adjusted_table false correct.order) ps i p at in
+  grind only (values, position)

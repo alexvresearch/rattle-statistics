@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Merge nullable batches by signed group key with `panel::merge_columns` and
+  adjust correlation tests in request order with `panel::holm_correlations`.
+
 - Merge complete rows with `Covariance` and query either half of the sample
   or population covariance matrix by variable index.
 

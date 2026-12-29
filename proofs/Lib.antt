@@ -1,3 +1,4 @@
+pub mod Panel
 pub mod Planning
 pub mod Fitting
 pub mod Describing

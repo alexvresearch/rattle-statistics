@@ -1,0 +1,70 @@
+-- Count the rows that have a matching key and both coordinates.
+mod Panel where
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleGenerated.Prelude use Option, Some, None, Result, Ok, Err
+from Rattle.statistics.types use PairedMoments, Error, panel-Missing
+from Rattle.statistics.specs use pair_merged, column_step, column_fold, column_pairs, empty_pair
+from RattleIeee.Float use Float
+from RattleIntegers.Integer use ℤ, eqb_ℤ
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌, refl
+
+abbrev kept : Option ℤ → Option Float → Option Float → ℤ → ℕ
+kept None x y group = 0
+kept (Some key) None y group = 0
+kept (Some key) (Some x) None group = 0
+kept (Some key) (Some x) (Some y) group = cond (eqb_ℤ key group) 1 0
+
+abbrev pub retained : List (Option ℤ) → List (Option Float) → List (Option Float) → ℤ → ℕ
+retained [] xs ys group = 0
+retained (key ∷ keys) [] ys group = 0
+retained (key ∷ keys) (x ∷ xs) [] group = 0
+retained (key ∷ keys) (x ∷ xs) (y ∷ ys) group = kept key x y group + retained keys xs ys group
+
+pub merged-count : (a b out : PairedMoments)
+  → pair_merged a b ≡ Ok out → out.x.n ≡ a.x.n + b.x.n
+merged-count a b out ok = grind only ok
+
+step-count : (key : Option ℤ) (x y : Option Float) (group : ℤ)
+  (missing : panel-Missing) (a out : PairedMoments)
+  → column_step a key x y group missing ≡ Ok out → out.x.n ≡ a.x.n + kept key x y group
+step-count None x y group missing a out ok = grind only ok
+step-count (Some key) None y group missing a out ok = grind only ok
+step-count (Some key) (Some x) None group missing a out ok = grind only ok
+step-count (Some key) (Some x) (Some y) group missing a out ok = grind only ok
+
+carry : (start : Result PairedMoments Error) (f : PairedMoments → Result PairedMoments Error)
+  (n m : ℕ) (out : PairedMoments)
+  → ((a : PairedMoments) → start ≡ Ok a → a.x.n ≡ n)
+  → ((a : PairedMoments) → f a ≡ Ok out → out.x.n ≡ a.x.n + m)
+  → (elim start [ Err e ↦ Err e | Ok a ↦ f a ]) ≡ Ok out → out.x.n ≡ n + m
+carry (Err e) f n m out first rest ok = grind only ok
+carry (Ok a) f n m out first rest ok =
+  let before = first a refl in
+  let after = rest a ok in
+  grind only (before, after)
+
+fold-count : (keys : List (Option ℤ)) (xs ys : List (Option Float)) (group : ℤ)
+  (missing : panel-Missing) (a out : PairedMoments)
+  → column_fold keys xs ys group missing a ≡ Ok out → out.x.n ≡ a.x.n + retained keys xs ys group
+fold-count [] xs ys group missing a out ok = grind only ok
+fold-count (key ∷ keys) [] ys group missing a out ok = grind only ok
+fold-count (key ∷ keys) (x ∷ xs) [] group missing a out ok = grind only ok
+fold-count (key ∷ keys) (x ∷ xs) (y ∷ ys) group missing a out ok =
+  let count = carry (column_step a key x y group missing) (column_fold keys xs ys group missing)
+        (a.x.n + kept key x y group) (retained keys xs ys group) out
+        (step-count key x y group missing a)
+        (λ b. fold-count keys xs ys group missing b out) ok in
+  omega only count
+
+pub batch-count : (keys : List (Option ℤ)) (xs ys : List (Option Float)) (group : ℤ)
+  (missing : panel-Missing) (a batch out : PairedMoments)
+  → column_pairs keys xs ys group missing ≡ Ok batch
+  → pair_merged a batch ≡ Ok out
+  → out.x.n ≡ a.x.n + retained keys xs ys group
+batch-count keys xs ys group missing a batch out read merged =
+  let rows : column_fold keys xs ys group missing empty_pair ≡ Ok batch = grind only read in
+  let count = fold-count keys xs ys group missing empty_pair batch rows in
+  let total = merged-count a batch out merged in
+  omega only (count, total)

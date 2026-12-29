@@ -1,6 +1,6 @@
 //! Summaries of paired observations from interleaved groups.
 
-use crate::{Error, PairedMoments};
+use crate::{Alternative, Error, PairedMoments};
 
 ghost { from std.Path use ◌≡◌ };
 
@@ -83,4 +83,56 @@ pub fn column_pairs(keys: &[Option<i64>], xs: &[Option<f64>], ys: &[Option<f64>]
         ys = others;
     }
     Ok(summary)
+}
+
+/// Running paired summary for one signed key.
+#[derive(Clone, Copy, Drop)]
+pub struct Group {
+    pub key: i64,
+    pub pairs: PairedMoments,
+}
+
+impl Group {
+    /// Start a group before the first batch.
+    pub fn new(key: i64) -> Self
+        ensures { result ≡ specs.empty_group key }
+    {
+        Self { key, pairs: PairedMoments::new() }
+    }
+}
+
+/// Merge a disjoint batch into each requested group, in caller order.
+/// Each batch is summarized separately, then merged on the right.
+/// On failure the prior summaries are still available to the caller.
+pub fn merge_columns(groups: &[Group], keys: &[Option<i64>], xs: &[Option<f64>], ys: &[Option<f64>], missing: Missing) -> Result<Vec<Group>, Error>
+    ensures { result ≡ specs.merge_columns groups.now keys.now xs.now ys.now missing }
+{
+    if keys.len() != xs.len() || keys.len() != ys.len() { return Err(Error::LengthMismatch); }
+    let mut done = Vec::new();
+    for group in groups {
+        let batch = column_pairs(keys, xs, ys, group.key, missing)?;
+        let pairs = group.pairs.merge(batch)?;
+        done.push(Group { key: group.key, pairs });
+    }
+    Ok(done)
+}
+
+fn correlation_ps(groups: &[Group], alternative: Alternative) -> Result<Vec<f64>, Error>
+    ensures { result ≡ specs.correlation_ps groups.now alternative [] }
+{
+    let mut done = Vec::new();
+    for group in groups {
+        let test = crate::hypothesis::correlation_test(&group.pairs, alternative)?;
+        done.push(test.p);
+    }
+    Ok(done)
+}
+
+/// Test one correlation per group and return Holm probabilities in group order.
+/// Repeated groups count as separate tests. Stop at the first failed test.
+pub fn holm_correlations(groups: &[Group], alternative: Alternative) -> Result<Vec<f64>, Error>
+    ensures { specs.PanelHolm groups.now alternative result }
+{
+    let ps = correlation_ps(groups, alternative)?;
+    crate::ranks::holm(&ps)
 }

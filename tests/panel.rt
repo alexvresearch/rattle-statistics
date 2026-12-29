@@ -1,8 +1,9 @@
-use statistics::Error;
-use statistics::panel::{column_pairs, pairs, Missing, Row};
+use statistics::{Alternative, Error};
+use statistics::panel::{column_pairs, pairs, merge_columns, holm_correlations, Group, Missing, Row};
 
 fn main() {
     columns();
+    batches();
     let sample = column_pairs(
         &[Some(-7i64), Some(1), Some(-7)],
         &[Some(1.0), None, Some(3.0)],
@@ -59,4 +60,43 @@ fn columns() {
     assert!(matches!(column_pairs(&[None], &[], &[None], site, Missing::Reject), Err(Error::LengthMismatch)));
     assert!(matches!(column_pairs(&[None], &[None], &[], site, Missing::Reject), Err(Error::LengthMismatch)));
     assert!(matches!(column_pairs(&[], &[None], &[None], site, Missing::Omit), Err(Error::LengthMismatch)));
+}
+
+fn batches() {
+    // Distinct keys that would collide after conversion to f64.
+    let a = 9007199254740993i64;
+    let b = 9007199254740992i64;
+    let groups = [Group::new(b), Group::new(a)];
+    let first = merge_columns(&groups,
+        &[Some(a), Some(b), Some(a), Some(b), Some(a), None],
+        &[Some(1.), Some(1.), None, Some(2.), Some(2.), Some(9.)],
+        &[Some(1.), Some(2.), Some(9.), Some(4.), Some(2.), Some(9.)],
+        Missing::Omit).unwrap();
+    assert_eq!(first[0].key, b);
+    assert_eq!(first[1].key, a);
+    assert_eq!(first[1].pairs.count(), 2);
+    let both = merge_columns(&first,
+        &[Some(a), Some(b), Some(a), Some(b), Some(a)],
+        &[Some(3.), Some(3.), Some(9.), Some(4.), Some(4.)],
+        &[Some(4.), Some(1.), None, Some(3.), Some(3.)],
+        Missing::Omit).unwrap();
+    assert_eq!(both[0].pairs.count(), 4);
+    assert_eq!(both[1].pairs.count(), 4);
+    assert!(both[0].pairs.correlation().unwrap().unwrap().abs() < 1e-13);
+    assert!((both[1].pairs.correlation().unwrap().unwrap() - 0.8).abs() < 1e-13);
+
+    // At n=4 the two-sided p is 1-|r|. The smaller p comes second.
+    let adjusted = holm_correlations(&both, Alternative::TwoSided).unwrap();
+    assert_eq!(adjusted.len(), 2);
+    assert!((adjusted[0] - 1.0).abs() < 1e-13);
+    assert!((adjusted[1] - 0.4).abs() < 1e-13);
+    let tied = holm_correlations(&[both[1], both[0], both[1]], Alternative::TwoSided).unwrap();
+    assert!((tied[0] - 0.6).abs() < 1e-13);
+    assert_eq!(tied[2], tied[0]);
+    assert!(holm_correlations(&[], Alternative::TwoSided).unwrap().is_empty());
+    assert!(matches!(holm_correlations(&groups, Alternative::TwoSided), Err(Error::Undefined)));
+    assert!(matches!(merge_columns(&[], &[], &[None], &[], Missing::Omit), Err(Error::LengthMismatch)));
+    assert!(matches!(merge_columns(&first, &[None], &[None], &[None], Missing::Reject), Err(Error::InvalidParameter)));
+    assert!(matches!(merge_columns(&first, &[Some(a)], &[Some(f64::NAN)], &[Some(1.)], Missing::Omit), Err(Error::NonFinite)));
+    assert_eq!(first[0].pairs.count(), 2);
 }

@@ -253,6 +253,22 @@ is an `i64`. The result and coordinate rules are the same as for `pairs`.
 - Each call scans the three columns together once. Keys stay signed integers,
   so adjacent identifiers above 2^53 remain distinct.
 
+For disjoint batches, start with one `panel::Group::new(key)` per requested
+key. Pass these groups to `panel::merge_columns(groups, keys, xs, ys, missing)`
+and use the returned `Vec<Group>` as the input for the next batch.
+
+- Lengths are checked even for an empty request. Each requested key gets its
+  own scan using `column_pairs`. The first error in request order stops the
+  call. The original groups are unchanged.
+- Each output keeps its `key`. Its `pairs` are the prior summary merged with
+  the batch summary on the right. An absent key leaves the summary unchanged.
+  Floating-point rounding can differ from processing all rows in one scan.
+- `panel::holm_correlations(groups, alternative)` tests each summary in order
+  and returns one Holm-adjusted probability per input position. Repeating a key
+  counts another test. An empty request returns an empty vector. A failed
+  correlation test stops the entire family, including when a group has fewer
+  than three observations or a constant coordinate.
+
 The [DataFrame example](examples/dataframe/main.rt) borrows `RecordBatch`
 columns through `int64` and `float64`. These accessors reject type mismatches.
 No DataFrame dependency is needed for Statistics itself.

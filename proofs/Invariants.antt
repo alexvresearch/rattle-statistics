@@ -709,3 +709,15 @@ matrix-merge_upper = record {
   loop-a = λ now. specs.merge_upper now.left.now now.right.now now.done
     ≡ specs.merge_upper now.args.left.now now.args.right.now [];
 }
+
+abbrev pub panel-merge_columns : goal.panel-merge_columns-given {0}
+panel-merge_columns = record {
+  loop-group = λ now. specs.merge_groups now.group-iterator now.keys.now now.xs.now now.ys.now now.missing now.done
+    ≡ specs.merge_columns now.groups.now now.keys.now now.xs.now now.ys.now now.missing;
+}
+
+abbrev pub panel-correlation_ps : goal.panel-correlation_ps-given {0}
+panel-correlation_ps = record {
+  loop-group = λ now. specs.correlation_ps now.group-iterator now.alternative now.done
+    ≡ specs.correlation_ps now.groups.now now.alternative [];
+}

@@ -1,11 +1,14 @@
 -- A group is read in row order. A missing coordinate affects the entire pair.
 from Prim.Native.Nat use ℕ
-from Rattle.statistics.specs.Samples use empty_pair, pair_pushed
-from Rattle.statistics.types use Error, PairedMoments, panel-Missing, panel-Row
+from Rattle.statistics.specs.Hypotheses use correlation_test
+from Rattle.statistics.specs.Ranking use Holm
+from std.Path use ◌≡◌
+from Rattle.statistics.specs.Samples use empty_pair, pair_pushed, pair_merged
+from Rattle.statistics.types use Alternative, Error, PairedMoments, panel-Missing, panel-Row, panel-Group
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, length
 from native.Bool use eqb
 from std.Bool use cond, ◌&&◌
-from std.List use List, [], ◌∷◌
+from std.List use List, [], ◌∷◌, ◌++◌
 
 from RattleIntegers.Integer use eqb_ℤ, ℤ
 from RattleIeee.Float use Float
@@ -52,3 +55,37 @@ abbrev pub column_pairs : List (Option ℤ) → List (Option Float) → List (Op
 column_pairs keys xs ys group missing =
   cond (eqb (length keys) (length xs) && eqb (length keys) (length ys))
     (column_fold keys xs ys group missing empty_pair) (Err Error.LengthMismatch)
+
+abbrev pub empty_group : ℤ → panel-Group
+empty_group key = record { key = key; pairs = empty_pair; }
+
+abbrev pub merge_groups : List panel-Group → List (Option ℤ) → List (Option Float) → List (Option Float) → panel-Missing → List panel-Group → Result (List panel-Group) Error
+merge_groups [] keys xs ys missing done = Ok done
+merge_groups (group ∷ rest) keys xs ys missing done =
+  elim (column_pairs keys xs ys group.key missing) [
+      Err e ↦ Err e
+    | Ok batch ↦ elim (pair_merged group.pairs batch) [
+          Err e ↦ Err e
+        | Ok pairs ↦ merge_groups rest keys xs ys missing (done ++ [ record { key = group.key; pairs = pairs; } ])
+        ]
+    ]
+
+abbrev pub merge_columns : List panel-Group → List (Option ℤ) → List (Option Float) → List (Option Float) → panel-Missing → Result (List panel-Group) Error
+merge_columns groups keys xs ys missing =
+  cond (eqb (length keys) (length xs) && eqb (length keys) (length ys))
+    (merge_groups groups keys xs ys missing []) (Err Error.LengthMismatch)
+
+abbrev pub correlation_ps : List panel-Group → Alternative → List Float → Result (List Float) Error
+correlation_ps [] alternative done = Ok done
+correlation_ps (group ∷ rest) alternative done =
+  elim (correlation_test group.pairs alternative) [
+      Err e ↦ Err e
+    | Ok test ↦ correlation_ps rest alternative (done ++ [ test.p ])
+    ]
+
+abbrev pub PanelHolm : List panel-Group → Alternative → Result (List Float) Error → Type 0
+PanelHolm groups alternative out =
+  elim (correlation_ps groups alternative []) [
+      Err e ↦ out ≡ Err e
+    | Ok ps ↦ Holm ps out
+    ]
