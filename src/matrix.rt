@@ -1,0 +1,121 @@
+//! Streaming covariance for complete rows. Row i of the triangle starts at (i, i).
+
+use crate::{Error, PairedMoments};
+
+ghost { from std.Path use ◌≡◌ };
+ghost { from std.List use [] };
+ghost { from native.List use length };
+
+#[derive(Drop)]
+pub struct Covariance {
+    n: usize,
+    upper: Vec<Vec<PairedMoments>>,
+}
+
+fn single_row(x: f64, suffix: &[f64]) -> Result<Vec<PairedMoments>, Error>
+    ensures { result ≡ specs.single_row x suffix.now [] }
+{
+    let mut done = Vec::with_capacity(suffix.len());
+    for y in suffix {
+        done.push(PairedMoments::new().push(x, *y)?);
+    }
+    Ok(done)
+}
+
+fn triangle(values: &[f64]) -> Result<Vec<Vec<PairedMoments>>, Error>
+    ensures { result ≡ specs.triangle values.now [] }
+{
+    let mut values = values;
+    let mut done = Vec::with_capacity(values.len());
+    while let Some((x, rest)) = values.split_first() {
+        done.push(single_row(*x, values)?);
+        values = rest;
+    }
+    Ok(done)
+}
+
+fn merge_row(left: &[PairedMoments], right: &[PairedMoments]) -> Result<Vec<PairedMoments>, Error>
+    ensures { result ≡ specs.merge_row left.now right.now [] }
+{
+    let mut left = left;
+    let mut right = right;
+    let mut done = Vec::with_capacity(left.len());
+    while let (Some((a, more)), Some((b, others))) = (left.split_first(), right.split_first()) {
+        done.push((*a).merge(*b)?);
+        left = more;
+        right = others;
+    }
+    Ok(done)
+}
+
+fn merge_upper(left: &[Vec<PairedMoments>], right: &[Vec<PairedMoments>]) -> Result<Vec<Vec<PairedMoments>>, Error>
+    ensures { result ≡ specs.merge_upper left.now right.now [] }
+{
+    let mut left = left;
+    let mut right = right;
+    let mut done = Vec::with_capacity(left.len());
+    while let (Some((a, more)), Some((b, others))) = (left.split_first(), right.split_first()) {
+        done.push(merge_row(a, b)?);
+        left = more;
+        right = others;
+    }
+    Ok(done)
+}
+
+impl Covariance {
+    /// Start with one complete observation of at least one variable.
+    pub fn from_row(values: &[f64]) -> Result<Self, Error>
+        ensures { result ≡ specs.from_row values.now }
+    {
+        if values.len() == 0 { return Err(Error::Undefined); }
+        Ok(Self { n: 1, upper: triangle(values)? })
+    }
+
+    /// Number of observations across all batches.
+    pub fn count(&self) -> usize
+        ensures { result ≡ self.now.n }
+    {
+        self.n
+    }
+
+    /// Number of variables in every observation.
+    pub fn dimension(&self) -> usize
+        ensures { result ≡ length self.now.upper }
+    {
+        self.upper.len()
+    }
+
+    /// Combine two disjoint batches in left-to-right order.
+    pub fn merge(&self, other: &Self) -> Result<Self, Error>
+        ensures { result ≡ specs.merge_matrix self.now other.now }
+    {
+        if self.dimension() != other.dimension() { return Err(Error::LengthMismatch); }
+        let Some(n) = self.n.checked_add(other.n) else { return Err(Error::CountOverflow); };
+        Ok(Self { n, upper: merge_upper(&self.upper, &other.upper)? })
+    }
+
+    /// Return an updated summary, leaving this one available on failure.
+    pub fn push(&self, values: &[f64]) -> Result<Self, Error>
+        ensures { result ≡ specs.push_matrix self.now values.now }
+    {
+        if values.len() != self.dimension() { return Err(Error::LengthMismatch); }
+        let next = Self::from_row(values)?;
+        self.merge(&next)
+    }
+
+    fn entry(&self, i: usize, offset: usize, ddof: usize) -> Result<Option<f64>, Error>
+        ensures { result ≡ specs.matrix_entry self.now.upper i offset ddof }
+    {
+        if i >= self.upper.len() { return Err(Error::InvalidParameter); }
+        let row = &self.upper[i];
+        if offset >= row.len() { return Err(Error::InvalidParameter); }
+        row[offset].covariance(ddof)
+    }
+
+    /// Query either half by zero-based indices, with divisor count - ddof.
+    pub fn covariance(&self, i: usize, j: usize, ddof: usize) -> Result<Option<f64>, Error>
+        ensures { result ≡ specs.matrix_covariance self.now i j ddof }
+    {
+        if j < i { self.entry(j, i - j, ddof) } else { self.entry(i, j - i, ddof) }
+    }
+}

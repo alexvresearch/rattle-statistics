@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Merge complete rows with `Covariance` and query either half of the sample
+  or population covariance matrix by variable index.
+
 - Use a normal law between two limits with `Distribution::truncated_normal`,
   angles with `Distribution::von_mises` and yearly maxima with
   `Distribution::gumbel`.

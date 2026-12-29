@@ -187,6 +187,45 @@ above. Nearly constant observations can require a shape beyond the cap
 
 [How they are calculated](docs/summaries.md)
 
+## Covariance matrices (unreleased on main)
+
+Use `statistics::Covariance` when each observation measures the same variables
+in the same order. Start with a complete row, add rows with `push`, and merge
+disjoint batches. Each operation returns a new summary and leaves its inputs
+available if validation fails.
+
+```rust
+use statistics::Covariance;
+
+let early = Covariance::from_row(&[1.0, 5.0]).unwrap();
+let late = Covariance::from_row(&[3.0, 1.0]).unwrap();
+let both = early.merge(&late).unwrap();
+assert_eq!(both.count(), 2);
+assert_eq!(both.dimension(), 2);
+assert_eq!(both.covariance(0, 1, 1), Ok(Some(-4.0)));
+```
+
+`covariance(i, j, ddof)` uses zero-based indices and divides the centered
+sum of products by `count() - ddof`. Use 0 for a population and 1 for a
+sample. Each diagonal entry is a variance. Both orders of an index pair
+read the same stored summary. For p variables, storage, updates and merges
+take O(p²) space or work, and a lookup takes O(1) time. Changing the merge
+order can change rounding.
+
+| Condition | Result |
+| --- | --- |
+| First row has no variables | `Error::Undefined` |
+| Row or batch width differs | `Error::LengthMismatch` before checking values |
+| NaN or infinite measurement | `Error::NonFinite` |
+| Combined count exceeds `usize` | `Error::CountOverflow` |
+| Either variable index is out of bounds | `Error::InvalidParameter` |
+| Count is at most `ddof` | `Ok(None)` |
+| Requested covariance overflows | `Error::Overflow` for that entry |
+
+The [matrix test](tests/covariance.rt) compares all nine entries of a
+three-variable example with separate paired summaries, using an absolute
+tolerance of 1e-12 for both divisors.
+
 ## Paired observations by group (unreleased on main)
 
 `panel::pairs(rows, group, missing)` returns `Result<PairedMoments, Error>`.

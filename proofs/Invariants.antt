@@ -680,3 +680,32 @@ integral-impl-Curve-lower = record {
   loop-left = λ now. now.left ≤ 200 × now.floor ≡ specs.curve_floor now.self ×
     specs.seek_from now.self now.tail now.left now.low now.high now.x ≡ specs.curve_lower now.self now.tail;
 }
+
+-- A matrix update visits each suffix and each of its cells left to right.
+abbrev pub matrix-single_row : goal.matrix-single_row-given {0}
+matrix-single_row = record {
+  loop-y-measure = λ now. length now.y-iterator;
+  loop-y = λ now. specs.single_row now.x now.y-iterator now.done
+    ≡ specs.single_row now.x now.suffix.now [];
+}
+
+abbrev pub matrix-triangle : goal.matrix-triangle-given {0}
+matrix-triangle = record {
+  loop-values-measure = λ now. length now.values;
+  loop-values = λ now. specs.triangle now.values.now now.done
+    ≡ specs.triangle now.args.values.now [];
+}
+
+abbrev pub matrix-merge_row : goal.matrix-merge_row-given {0}
+matrix-merge_row = record {
+  loop-a-measure = λ now. length now.left;
+  loop-a = λ now. specs.merge_row now.left.now now.right.now now.done
+    ≡ specs.merge_row now.args.left.now now.args.right.now [];
+}
+
+abbrev pub matrix-merge_upper : goal.matrix-merge_upper-given {0}
+matrix-merge_upper = record {
+  loop-a-measure = λ now. length now.left;
+  loop-a = λ now. specs.merge_upper now.left.now now.right.now now.done
+    ≡ specs.merge_upper now.args.left.now now.args.right.now [];
+}

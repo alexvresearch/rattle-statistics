@@ -12,6 +12,7 @@ reference for what a statistics library covers.
 | Maximum likelihood fits (unreleased on main) | Normal, exponential, Poisson, gamma and Weibull | Independent observations, equal exposure for counts, fixed zero location for waits and lifetimes |
 | Paired observations by group (unreleased on main) | Reject or omit incomplete pairs in rows or nullable columns | One scan per integer group key |
 | Summaries | Mean, variance, covariance, correlation, a fitted line, all mergeable | One explaining variable |
+| Covariance matrices (unreleased on main) | Stream complete rows, merge batches and query either triangle | Quadratic storage in the number of variables |
 | Shape | Quantiles, skewness, kurtosis, trimmed, weighted, geometric and harmonic means, median deviation, histograms | |
 | Planning (unreleased on main) | Power and minimum sample size for a two-sided z test | Two independent normal arms of equal size, known common variance |
 | Pairwise contrasts (unreleased on main) | Pooled t tests, Holm probabilities and Bonferroni intervals | Independent normal groups with a common variance |
@@ -35,6 +36,6 @@ reference for what a statistics library covers.
 1. Exact rank tests with tied values.
 2. Shapiro-Wilk and Anderson-Darling tests of normality.
 3. Sample sizes for tests with estimated variances.
-4. Several variables: covariance matrices and the multivariate normal, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
+4. Dense covariance export and the multivariate normal, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
 5. Multivariate and noncentral distributions, for power and joint samples.
 6. A comparison with SciPy's speed.

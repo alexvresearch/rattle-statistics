@@ -1,0 +1,70 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌^◌
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.specs.Samples use covariance, empty_pair, pair_merged, pair_pushed
+from Rattle.statistics.types use Error, PairedMoments, matrix-Covariance
+from RattleGenerated.Prelude use Err, Ok, Option, Result, Some, None, length
+from RattleIeee.Float use Float
+from native.Bool use eqb, leb, ltb
+from native.List use get_elem?
+from std.Bool use cond
+from std.List use List, [], ◌∷◌, ◌++◌
+
+abbrev Cells : Type 0
+Cells = List PairedMoments
+
+abbrev Upper : Type 0
+Upper = List Cells
+
+-- Each suffix contributes one row, including its leading diagonal cell.
+abbrev pub single_row : Float → List Float → Cells → Result Cells Error
+single_row x [] done = Ok done
+single_row x (y ∷ ys) done =
+  with_result (pair_pushed empty_pair x y) (λ cell. single_row x ys (done ++ [ cell ]))
+
+abbrev pub triangle : List Float → Upper → Result Upper Error
+triangle [] done = Ok done
+triangle (x ∷ xs) done =
+  with_result (single_row x (x ∷ xs) []) (λ row. triangle xs (done ++ [ row ]))
+
+abbrev pub from_row : List Float → Result matrix-Covariance Error
+from_row values =
+  cond (eqb (length values) 0) (Err Error.Undefined)
+    (with_result (triangle values []) (λ rows. Ok (record { n = 1; upper = rows; })))
+
+-- Merge matching cells in increasing row and column order, left batch first.
+abbrev pub merge_row : Cells → Cells → Cells → Result Cells Error
+merge_row [] right done = Ok done
+merge_row (a ∷ more) [] done = Ok done
+merge_row (a ∷ more) (b ∷ others) done =
+  with_result (pair_merged a b) (λ cell. merge_row more others (done ++ [ cell ]))
+
+abbrev pub merge_upper : Upper → Upper → Upper → Result Upper Error
+merge_upper [] right done = Ok done
+merge_upper (a ∷ more) [] done = Ok done
+merge_upper (a ∷ more) (b ∷ others) done =
+  with_result (merge_row a b []) (λ row. merge_upper more others (done ++ [ row ]))
+
+abbrev pub merge_matrix : matrix-Covariance → matrix-Covariance → Result matrix-Covariance Error
+merge_matrix a b =
+  let size = a.n + b.n in
+  cond (eqb (length a.upper) (length b.upper))
+    (cond (ltb size (2 ^ 64))
+      (with_result (merge_upper a.upper b.upper []) (λ rows. Ok (record { n = size; upper = rows; })))
+      (Err Error.CountOverflow))
+    (Err Error.LengthMismatch)
+
+abbrev pub push_matrix : matrix-Covariance → List Float → Result matrix-Covariance Error
+push_matrix a values =
+  cond (eqb (length values) (length a.upper))
+    (with_result (from_row values) (merge_matrix a)) (Err Error.LengthMismatch)
+
+abbrev pub matrix_entry : Upper → ℕ → ℕ → ℕ → Result (Option Float) Error
+matrix_entry rows i offset ddof =
+  let row : Cells = elim (get_elem? rows i) [ Some xs ↦ xs | None ↦ [] ] in
+  cond (leb (length rows) i) (Err Error.InvalidParameter)
+    (cond (leb (length row) offset) (Err Error.InvalidParameter)
+      (covariance (elim (get_elem? row offset) [ Some cell ↦ cell | None ↦ empty_pair ]) ddof))
+
+abbrev pub matrix_covariance : matrix-Covariance → ℕ → ℕ → ℕ → Result (Option Float) Error
+matrix_covariance a i j ddof =
+  cond (ltb j i) (matrix_entry a.upper j (i - j) ddof) (matrix_entry a.upper i (j - i) ddof)
