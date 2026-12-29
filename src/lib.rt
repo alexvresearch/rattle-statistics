@@ -14,6 +14,7 @@ mod kernel;
 mod matrix;
 mod multivariate;
 pub mod intervals;
+pub mod normality;
 mod number;
 pub mod panel;
 pub mod planning;

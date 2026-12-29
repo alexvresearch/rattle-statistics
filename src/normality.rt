@@ -1,0 +1,77 @@
+//! Goodness of fit after estimating both normal parameters from the sample.
+use crate::describe::moments;
+use crate::distribution::Shape;
+use crate::number::{float, keep, ln, minus, over, plus, read, root, times};
+use crate::{finite, Error, Moments, Quantiles};
+
+ghost { from std.Path use ◌≡◌ };
+
+/// Raw A² and approximate thresholds at the indicated percentages.
+/// Reject normality when the statistic exceeds the chosen threshold.
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
+pub struct AndersonDarling {
+    pub statistic: f64,
+    pub critical_15: f64,
+    pub critical_10: f64,
+    pub critical_5: f64,
+    pub critical_2_5: f64,
+    pub critical_1: f64,
+}
+
+// At position i (from one), the reversed sum gives the upper log tail
+// weight 2n - (2i - 1). Both logs can then use the same pair of tails.
+fn weighted_logs(sorted: &[f64], fit: Moments, deviation: f64, twice_n: f64) -> f64
+    ensures { result ≡ specs.ad_logs fit deviation twice_n sorted.now (specs.whole 1) (specs.whole 0) }
+{
+    let mut weight = 1.0f64;
+    let mut total = 0.0f64;
+    for value in sorted {
+        let unit = over(*value, keep(fit.scale));
+        let centered = minus(minus(unit, keep(fit.origin)), keep(fit.offset));
+        let (below, above) = Shape::Normal.tails(over(centered, deviation));
+        let left = times(weight, ln(below));
+        let right = times(minus(twice_n, weight), ln(above));
+        total = plus(total, plus(left, right));
+        weight = plus(weight, 2.0);
+    }
+    total
+}
+
+fn calibrated(statistic: f64, n: f64) -> AndersonDarling
+    ensures { result ≡ specs.ad_calibrated statistic n }
+{
+    let correction = minus(plus(1.0, over(4.0, n)), over(25.0, times(n, n)));
+    AndersonDarling {
+        statistic,
+        critical_15: over(0.576, correction),
+        critical_10: over(0.656, correction),
+        critical_5: over(0.787, correction),
+        critical_2_5: over(0.918, correction),
+        critical_1: over(1.092, correction),
+    }
+}
+
+fn fitted(sorted: &[f64]) -> Result<AndersonDarling, Error>
+    ensures { result ≡ specs.ad_fitted sorted.now }
+{
+    let fit = moments(sorted)?;
+    let n = float(sorted.len());
+    // Stay in the same power-of-two units as the centered observations.
+    let deviation = root(over(keep(fit.squares), minus(n, 1.0)));
+    if !(deviation > 0.0) { return Err(Error::Undefined); }
+    let total = weighted_logs(sorted, fit, deviation, times(2.0, n));
+    let statistic = minus(minus(0.0, n), over(total, n));
+    if !finite(read(statistic)) { return Err(Error::Overflow); }
+    Ok(calibrated(statistic, n))
+}
+
+/// Test 20 through 1024 observations against a fitted normal using the
+/// sample mean and standard deviation with divisor n - 1.
+pub fn anderson_darling(values: &[f64]) -> Result<AndersonDarling, Error>
+    ensures { specs.Anderson values.now result }
+{
+    if values.len() < 20 { return Err(Error::Undefined); }
+    if values.len() > 1024 { return Err(Error::CountOverflow); }
+    let sample = Quantiles::new(values)?;
+    fitted(&sample.sorted)
+}

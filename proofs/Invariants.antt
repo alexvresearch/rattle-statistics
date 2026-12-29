@@ -327,6 +327,12 @@ describe-powers = record {
     ≡ specs.powers now.mean now.deviation now.values.now zero zero;
 }
 
+abbrev pub normality-weighted_logs : goal.normality-weighted_logs-given {0}
+normality-weighted_logs = record {
+  loop-value = λ now. specs.ad_logs now.fit now.deviation now.twice_n now.value-iterator now.weight now.total
+    ≡ specs.ad_logs now.fit now.deviation now.twice_n now.sorted.now (specs.whole 1) (specs.whole 0);
+}
+
 abbrev pub describe-distances : goal.describe-distances-given {0}
 describe-distances = record {
   loop-value = λ now. now.output ++ specs.distances now.from now.value-iterator ≡ specs.distances now.from now.values.now;

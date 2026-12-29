@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Test a fitted normal distribution with `normality::anderson_darling` and
+  compare A² against five sample-size adjusted critical values.
+
 - Evaluate blocks of joint density estimates with `GaussianKernel` and a
   supplied covariance bandwidth, reusing the factor across queries.
 

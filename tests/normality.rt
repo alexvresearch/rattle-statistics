@@ -1,0 +1,64 @@
+//! Independent values from normality_reference.py.
+use statistics::Error;
+use statistics::normality::anderson_darling;
+
+fn near(actual: f64, expected: f64) {
+    if !((actual - expected).abs() <= 2e-11) {
+        println!("got {actual:e}, expected {expected:e}");
+        panic!();
+    }
+}
+
+fn main() {
+    let sample = [7.0, 3.0, -4.0, 1.0, 2.0, -1.0, 6.0, 0.0, 1.0, -3.0,
+                  -1.0, 4.0, 2.0, 1.0, 3.0, -1.0, -2.0, 2.0, -5.0, 0.0];
+    let test = anderson_darling(&sample).unwrap();
+    near(test.statistic, 0.17358887924930144);
+    near(test.critical_15, 0.5063736263736264);
+    near(test.critical_10, 0.5767032967032968);
+    near(test.critical_5, 0.6918681318681319);
+    near(test.critical_2_5, 0.8070329670329671);
+    near(test.critical_1, 0.96);
+    assert!(test.statistic < test.critical_15);
+
+    let mut borderline = [0.0; 31];
+    for i in 0..30 { borderline[i] = i as f64; }
+    borderline[30] = 63.0;
+    let low = anderson_darling(&borderline).unwrap();
+    near(low.statistic, 0.7055860583328801);
+    near(low.critical_5, 0.7134971698113208);
+    assert!(low.statistic < low.critical_5);
+    borderline[30] = 64.0;
+    let high = anderson_darling(&borderline).unwrap();
+    near(high.statistic, 0.7424185724049295);
+    assert!(high.statistic > high.critical_5);
+
+    // The unscaled standard deviation overflows for the first pair.
+    for size in [f64::MAX, f64::from_bits(1)] {
+        let mut balanced = [size; 20];
+        for i in 0..10 { balanced[i] = -size; }
+        near(anderson_darling(&balanced).unwrap().statistic, 3.4312722970674585);
+    }
+
+    // The mean is halfway between adjacent representable numbers.
+    let mut tight = [9007199254740992.0; 20];
+    for i in 0..10 { tight[i] = 9007199254740994.0; }
+    near(anderson_darling(&tight).unwrap().statistic, 3.4312722970674585);
+
+    // Subtracting the CDF from one would make the upper log tail infinite.
+    let mut isolated = [0.0; 1024];
+    isolated[0] = 1.0;
+    let upper = anderson_darling(&isolated).unwrap();
+    near(upper.statistic, 395.26860468889913);
+    near(upper.critical_5, 0.7839563614393049);
+    assert!(upper.statistic > upper.critical_1);
+    isolated[0] = -1.0;
+    near(anderson_darling(&isolated).unwrap().statistic, upper.statistic);
+
+    assert_eq!(anderson_darling(&sample[..19]), Err(Error::Undefined));
+    assert_eq!(anderson_darling(&[1.0; 1025]), Err(Error::CountOverflow));
+    assert_eq!(anderson_darling(&[3.0; 20]), Err(Error::Undefined));
+    assert_eq!(anderson_darling(&[f64::NAN; 20]), Err(Error::NonFinite));
+    isolated[55] = f64::INFINITY;
+    assert_eq!(anderson_darling(&isolated), Err(Error::NonFinite));
+}

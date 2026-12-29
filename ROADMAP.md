@@ -24,6 +24,7 @@ reference for what a statistics library covers.
 | Paired sign flips (unreleased on main) | Exact one-sided and two-sided tests of the mean, including zeros and ties | Up to 16 finite differences |
 | Exact signed ranks (unreleased on main) | All sign assignments, inclusive tails | 1 to 16 nonzero differences without tied magnitudes |
 | Kendall tau-b (unreleased on main) | Coefficient with ties, exact untied inference and a normal approximation with ties | Quadratic pair counting, exact test for 2 to 8 rows |
+| Anderson–Darling (unreleased on main) | Fitted normal with five approximate critical values | 20 to 1024 observations |
 | Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
 | Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher supports 2 × 2 tables. Unreleased main also supports [2 × 3 and 3 × 2](examples/fisher_2x3.rt) with up to 255 observations per group and checked integer weights |
 | Multiple tests (unreleased on main) | Bonferroni, Holm and Benjamini-Hochberg adjusted p-values | One family at a time |
@@ -35,7 +36,7 @@ reference for what a statistics library covers.
 ## Next
 
 1. Exact rank tests with tied values.
-2. Shapiro-Wilk and Anderson-Darling tests of normality.
+2. Shapiro-Wilk test of normality.
 3. Sample sizes for tests with estimated variances.
 4. Dense covariance export and further matrix adapters, with [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra).
 5. Multivariate and noncentral distributions, for power and joint samples.

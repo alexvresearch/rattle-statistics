@@ -672,6 +672,46 @@ The [route example](examples/wilcoxon.rt) shows a one-sided test.
 `describe::normality_test(values)` is Jarque and Bera's, for large samples. `SignTest` counts wins
 and losses with `push(x, y)` and `merge(other)`, and `p_value(side)` tests them.
 
+### Anderson–Darling normality test (unreleased on main)
+
+`normality::anderson_darling(values: &[f64])` returns
+`Result<normality::AndersonDarling, Error>`. Use it on independent
+observations when estimating both normal parameters from those observations.
+Choose the significance level before examining the result.
+
+```rust
+let test = statistics::normality::anderson_darling(values)?;
+let reject_at_five_percent = test.statistic > test.critical_5;
+```
+
+The function sorts a copy, estimates the mean and the standard deviation
+with divisor n − 1, and returns the raw A² in `statistic`. For standardized
+values z₁ ≤ … ≤ zₙ and standard normal CDF Φ, the
+[NIST definition](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35e.htm)
+is A² = −n − Σᵢ (2i − 1) [ln Φ(zᵢ) + ln P(Z > zₙ₊₁₋ᵢ)] / n.
+The implementation evaluates the smaller tail directly. The upper size
+limit keeps |zᵢ| ≤ (n − 1)/√n < 32 in exact arithmetic, within the range of
+the normal tail routine.
+
+| Significance | 15% | 10% | 5% | 2.5% | 1% |
+| --- | --- | --- | --- | --- | --- |
+| Field | `critical_15` | `critical_10` | `critical_5` | `critical_2_5` | `critical_1` |
+| Base value | 0.576 | 0.656 | 0.787 | 0.918 | 1.092 |
+
+Each field divides the base value by 1 + 4/n − 25/n², following the
+[Stephens calibration in SciPy 1.15.3](https://github.com/scipy/scipy/blob/v1.15.3/scipy/stats/_morestats.py#L2037-L2044)
+without rounding to three decimals. These thresholds approximate the null
+distribution. Ties are retained, but coarse rounding can change the false
+positive rate. The test supplies no interpolated p-value.
+
+The supported range is 20 through 1024 observations. Smaller samples give
+`Undefined`, larger ones `CountOverflow`. Within range, a NaN or infinity
+gives `NonFinite`, no spread gives `Undefined`, and a nonfinite statistic
+gives `Overflow`. The contracts cover the sorted permutation, floating-point
+calculation and errors. The [independent fixtures](tests/normality_reference.py)
+check numerical agreement separately, including a pair of samples on
+opposite sides of the 5% threshold.
+
 ### Multiple tests in `ranks` (unreleased on main)
 
 Each function takes `&[f64]` and returns `Result<Vec<f64>, Error>`. Pass the raw

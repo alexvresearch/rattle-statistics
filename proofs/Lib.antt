@@ -2,6 +2,7 @@ pub mod TableSpace
 pub mod MatrixShape
 pub mod KernelShape
 pub mod Panel
+pub mod Normality
 pub mod Planning
 pub mod Fitting
 pub mod Describing

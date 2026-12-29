@@ -1,0 +1,65 @@
+-- Anderson–Darling for an estimated normal law.
+from Rattle.statistics.specs.Describing use collected
+from Rattle.statistics.specs.Distributions use tails
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.specs.Numbers use gap_of, ln_of, number, product_of, ratio_of, root_of, sum_of, whole
+from Rattle.statistics.specs.Samples use Sample, empty, is_finite
+from Rattle.statistics.types use Error, Moments, Quantiles, distribution-Shape, normality-AndersonDarling
+from RattleGenerated.Prelude use Err, Ok, Result, length
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64
+from native.Bool use ltb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev one : Float
+one = of_bits binary64 4607182418800017408
+
+abbrev two : Float
+two = of_bits binary64 4611686018427387904
+
+-- Each order statistic contributes both its tails, with complementary odd weights.
+unfoldable pub ad_logs : Moments → Float → Float → List Float → Float → Float → Float
+ad_logs fit deviation twice_n [] weight total = total
+ad_logs fit deviation twice_n (x ∷ rest) weight total =
+  let centered = gap_of (gap_of (ratio_of x fit.scale) fit.origin) fit.offset in
+  let parts = tails distribution-Shape.Normal (ratio_of centered deviation) in
+  let left = product_of weight (ln_of parts.0) in
+  let right = product_of (gap_of twice_n weight) (ln_of parts.1) in
+  ad_logs fit deviation twice_n rest (sum_of weight two) (sum_of total (sum_of left right))
+
+abbrev pub ad_calibrated : Float → Float → normality-AndersonDarling
+ad_calibrated statistic n =
+  let correction = gap_of (sum_of one (ratio_of (of_bits binary64 4616189618054758400) n))
+      (ratio_of (of_bits binary64 4627730092099895296) (product_of n n)) in
+  record {
+    statistic = statistic;
+    critical_15 = ratio_of (of_bits binary64 4603363366316007227) correction;
+    critical_10 = ratio_of (of_bits binary64 4604083942256386507) correction;
+    critical_5 = ratio_of (of_bits binary64 4605263885358757577) correction;
+    critical_2_5 = ratio_of (of_bits binary64 4606443828461128647) correction;
+    critical_1 = ratio_of (of_bits binary64 4607596749965735494) correction;
+  }
+
+abbrev pub ad_fitted : List Float → Result normality-AndersonDarling Error
+ad_fitted sorted =
+  with_result (collected sorted empty) (λ fit.
+    let n = whole (length sorted) in
+    let deviation = root_of (ratio_of fit.squares (gap_of n one)) in
+    let total = ad_logs fit deviation (product_of two n) sorted one (whole 0) in
+    let statistic = gap_of (gap_of (whole 0) n) (ratio_of total n) in
+    cond (lt (whole 0) deviation)
+      (cond (is_finite (number statistic)) (Ok (ad_calibrated statistic n)) (Err Error.Overflow))
+      (Err Error.Undefined))
+
+-- The fit and the log sum both use a sorted permutation of the validated data.
+abbrev pub Anderson : List Float → Result normality-AndersonDarling Error → Type 0
+Anderson values out =
+  cond (ltb (length values) 20) (out ≡ Err Error.Undefined)
+    (cond (ltb 1024 (length values)) (out ≡ Err Error.CountOverflow)
+      ((sample : Result Quantiles Error) × Sample values sample × elim sample [
+          Err e ↦ out ≡ Err e
+        | Ok it ↦ out ≡ ad_fitted it.sorted
+        ]))

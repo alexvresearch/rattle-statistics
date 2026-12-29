@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Normality {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+from Rattle.statistics.specs.Normality use ad_logs
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub normality-weighted_logs-loop-value-preserved : needs.normality-weighted_logs-loop-value-preserved-goal
+unfolding ad_logs
+normality-weighted_logs-loop-value-preserved known =
+  grind auto
+
+pub normality-weighted_logs-returns : needs.normality-weighted_logs-returns-goal
+unfolding ad_logs
+normality-weighted_logs-returns known =
+  grind auto

@@ -9,6 +9,7 @@ pub mod Intervals
 pub mod Kernel
 pub mod Matrix
 pub mod Multivariate
+pub mod Normality
 pub mod Numbers
 pub mod Panel
 pub mod Planning
@@ -28,6 +29,7 @@ pub from Rattle.statistics.specs.Kernel use *
 pub from Rattle.statistics.specs.Matrix use *
 pub from Rattle.statistics.specs.Multivariate use *
 pub from Rattle.statistics.specs.Hypotheses use *
+pub from Rattle.statistics.specs.Normality use *
 pub from Rattle.statistics.specs.Numbers use *
 pub from Rattle.statistics.specs.Panel use *
 pub from Rattle.statistics.specs.Planning use *
