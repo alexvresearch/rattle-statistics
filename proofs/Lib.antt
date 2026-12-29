@@ -10,6 +10,7 @@ pub mod Integrals
 pub mod Intervals
 pub mod Exact
 pub mod Ranking
+pub mod RankOrder
 pub mod Places
 pub mod Hypotheses
 pub mod Counting

@@ -1,0 +1,168 @@
+-- Connect the integer order used by ranks to binary64 comparisons.
+mod RankOrder where
+from Prim.Native.Nat use ℕ, suc, zero, bit_or, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌^◌, ◌≤◌, ◌<◌
+from Rattle.statistics.specs.Ranking use key, keys, up_to
+from Rattle.statistics.specs.Samples use is_finite
+from RattleIeee.Bits use of_bits, to_bits
+from RattleIeee.Compare use lt, eq, le, below, level
+from RattleIeee.Float use Float, fin, inf, nan, up, down, binary64
+from RattleIeee.Round use size
+from RattleIntegers.Integer use ℤ, pos
+from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits, to_bits-lt, of_bits-fits
+from RattleSep.Proofs.Ieee.Class use fits, zero_exp
+from RattleSep.Proofs.Ieee.Fits use up_pos, down_pos, with_sign-fits
+from RattleSep.Proofs.Ieee.Digits use size_mono, size_reaches
+from RattleSep.Proofs.Ieee.Kept use kept-lt
+from RattleSep.Proofs.Ieee.Nearest use div_mono
+from RattleSep.Proofs.Ieee.Numbers use pow_pos, pow-add
+from RattleTriples.Tests use T
+from native.Bool use eqb, leb, ltb
+from native.Nat use le-div_iff_mul-le, mul-le-mul_right, mul-pos
+use native.Bits
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Unsigned encoding of a magnitude expressed in units of 2^-1074.
+abbrev packed : ℕ → ℕ
+packed n = let k = size n - 53 in k * 2 ^ 52 + n / 2 ^ k
+
+packed-mono : (a b : ℕ) → a ≤ b → packed a ≤ packed b
+packed-mono a b ordered =
+  let j = size a - 53 in
+  let k = size b - 53 in
+  let sizes : (j ≡ k) ⊎ (j < k) = omega only (size_mono a b ordered) in
+  elim sizes [
+    inl same ↦
+      let parts = div_mono a (2 ^ k) b (2 ^ k) (pow_pos k) (pow_pos k)
+        (mul-le-mul_right (2 ^ k) ordered) in
+      grind only (same, parts)
+  | inr fewer ↦
+      let high : 2 ^ 52 * 2 ^ k ≤ b =
+        rw (← pow-add 2 52 k) (size_reaches b (52 + k) (omega only fewer)) in
+      let large : 2 ^ 52 ≤ b / 2 ^ k = (le-div_iff_mul-le (pow_pos k)).1 high in
+      omega only (fewer, large, kept-lt 53 a)
+  ]
+
+abbrev magnitude : ℕ → ℤ → ℕ
+magnitude m e = to_bits binary64 (fin false m e)
+
+abbrev held : ℕ → ℤ → Type 0
+held m e = T (fits binary64 (fin false m e))
+
+-- Cross multiplication here is the one in RattleIeee.Compare.
+mag-le : (m : ℕ) (e : ℤ) (n : ℕ) (d : ℤ)
+  → m * up e * down d ≤ n * up d * down e → magnitude m e ≤ magnitude n d
+mag-le m e n d order =
+  let monotone = packed-mono (m * up e * 2 ^ 1074 / down e) (n * up d * 2 ^ 1074 / down d)
+    (div_mono _ _ _ _ (down_pos e) (down_pos d)
+      (omega only (mul-le-mul_right (2 ^ 1074) order))) in
+  omega only monotone
+
+-- A weak inequality can collapse to equality only for identical magnitudes.
+mag-lt : (m : ℕ) (e : ℤ) (n : ℕ) (d : ℤ) → held m e → held n d
+  → m * up e * down d < n * up d * down e → magnitude m e < magnitude n d
+mag-lt m e n d left right order =
+  let weak = mag-le m e n d (omega only order) in
+  let cases : (magnitude m e < magnitude n d) ⊎ (magnitude m e ≡ magnitude n d) = omega only weak in
+  elim cases [
+    inl less ↦ less
+  | inr same ↦
+      let alike = sym (of_bits-to_bits binary64 (fin false m e) left)
+            ∙ ap (of_bits binary64) same ∙ of_bits-to_bits binary64 (fin false n d) right in
+      absurd (grind only (alike, order))
+  ]
+
+mag-order : (m : ℕ) (e : ℤ) (n : ℕ) (d : ℤ) → held m e → held n d
+  → ltb (magnitude m e) (magnitude n d) ≡ ltb (m * up e * down d) (n * up d * down e)
+mag-order m e n d left right =
+  let cases : (m * up e * down d < n * up d * down e) ⊎ (n * up d * down e ≤ m * up e * down d) = omega in
+  elim cases [
+    inl less ↦ grind only (less, mag-lt m e n d left right less)
+  | inr more ↦ grind only (more, mag-le n d m e more)
+  ]
+
+small : (m : ℕ) (e : ℤ) → held m e → magnitude m e < 2 ^ 63
+small m e fit =
+  let negative = with_sign-fits binary64 true (fin false m e) fit in
+  let limit = to_bits-lt binary64 (fin true m e) negative in
+  omega only limit
+
+mag-zero : (m : ℕ) (e d : ℤ) → held m e
+  → eqb (magnitude m e) 0 ≡ eqb (m * up e * down d) 0
+mag-zero zero e d fit = rw (zero_exp binary64 false e fit) (grind)
+mag-zero (suc m) e d fit =
+  let nonzero : 0 < suc m = omega in
+  let numerator = mul-pos nonzero (up_pos e) in
+  let positive : 0 < magnitude (suc m) e =
+    mag-lt 0 (pos 0) (suc m) e (of_bits-fits binary64 0) fit (grind only numerator) in
+  grind only (positive, mul-pos numerator (down_pos d))
+
+-- Positive values set the sign bit, negative values reverse the magnitude.
+-- Both signs of zero occupy the same position.
+abbrev position : Bool → ℕ → ℕ
+position false b = 2 ^ 63 + b
+position true b = cond (eqb b 0) (2 ^ 63) (2 ^ 63 - 1 - b)
+
+place : (s : Bool) (m : ℕ) (e : ℤ) → held m e
+  → key (fin s m e) ≡ position s (magnitude m e)
+unfolding key
+place false m e fit =
+  let bits = magnitude m e in
+  let set : bit_or bits (2 ^ 63) ≡ 2 ^ 63 + bits =
+    rw Bits.bit_or_comm (Bits.mul-two-pow-bit_or 63 1 bits (small m e fit)) in
+  grind only (set, mag-zero m e (pos 0) fit)
+place true m e fit = grind only (mag-zero m e (pos 0) fit)
+
+-- Separate the sign cases after reducing comparison to nonnegative integers.
+signed : (s t : Bool) (a b x y : ℕ)
+  → a < 2 ^ 63 → b < 2 ^ 63
+  → eqb a 0 ≡ eqb x 0 → eqb b 0 ≡ eqb y 0
+  → ltb a b ≡ ltb x y → ltb b a ≡ ltb y x
+  → (ltb (position s a) (position t b) ≡ below s x t y)
+    × (eqb (position s a) (position t b) ≡ level s x t y)
+signed false false a b x y lo hi za zb ab ba = (grind only ab, grind only (ab, ba))
+signed false true a b x y lo hi za zb ab ba = (grind, grind only (za, zb))
+signed true false a b x y lo hi za zb ab ba = (grind only (za, zb), grind only (za, zb))
+signed true true a b x y lo hi za zb ab ba =
+  (grind only (lo, hi, ab, ba), grind only (lo, hi, ab, ba))
+
+abbrev pub Finite64 : Float → Type 0
+Finite64 x = T (fits binary64 x) × (is_finite x ≡ true)
+
+pub finite-order : (x y : Float) → Finite64 x → Finite64 y
+  → (ltb (key x) (key y) ≡ lt x y) × (eqb (key x) (key y) ≡ eq x y)
+finite-order (inf _) _ left _ = absurd (grind only left.1)
+finite-order (nan _ _ _) _ left _ = absurd (grind only left.1)
+finite-order (fin _ _ _) (inf _) _ right = absurd (grind only right.1)
+finite-order (fin _ _ _) (nan _ _ _) _ right = absurd (grind only right.1)
+finite-order (fin s m e) (fin t n d) left right =
+  let a = with_sign-fits binary64 false (fin s m e) left.0 in
+  let b = with_sign-fits binary64 false (fin t n d) right.0 in
+  rw (place s m e a, place t n d b)
+    (signed s t (magnitude m e) (magnitude n d) (m * up e * down d) (n * up d * down e)
+      (small m e a) (small n d b) (mag-zero m e d a) (mag-zero n d e b)
+      (mag-order m e n d a b) (mag-order n d m e b a))
+
+pub signed-zeros : key (fin true 0 (pos 0)) ≡ key (fin false 0 (pos 0))
+unfolding key
+signed-zeros = refl
+
+-- The inclusive count used to compute the midrank counts numerical values.
+abbrev pub FiniteList : List Float → Type 0
+FiniteList [] = Unit {0}
+FiniteList (x ∷ xs) = Finite64 x × FiniteList xs
+
+abbrev pub at-most : List Float → Float → ℕ
+at-most [] y = 0
+at-most (x ∷ xs) y = cond (le x y) (1 + at-most xs y) (at-most xs y)
+
+pub numerical-count : (xs : List Float) (y : Float) → FiniteList xs → Finite64 y
+  → up_to (keys xs) (key y) ≡ at-most xs y
+unfolding up_to keys
+numerical-count [] y finite held-y = refl
+numerical-count (x ∷ xs) y finite held-y =
+  let order = finite-order x y finite.0 held-y in
+  let rest = numerical-count xs y finite.1 held-y in
+  grind only (order.0, order.1, rest)

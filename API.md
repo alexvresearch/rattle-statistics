@@ -435,6 +435,12 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `same_distribution_test(a, b)`, `distribution_test(values, law)` | The widest gap, by Kolmogorov and Smirnov. |
 | `ranks(values)`, `rank_correlation(x, y)` | No test: the ranks, and the correlation alone. |
 
+For finite binary64 inputs, the integer keys used by `ranks` preserve
+numerical order and equality. This includes subnormal values. Positive
+and negative zero share a key and receive the same midrank.
+The [order proof](proofs/RankOrder.antt) also shows that counting keys
+up to a threshold counts exactly the values at or below it.
+
 | `exact` | Statistic |
 | --- | --- |
 | `binomial_test(successes, trials, probability, side)` | The successes. |
