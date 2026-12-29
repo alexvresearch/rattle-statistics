@@ -1,0 +1,132 @@
+-- Consequences of the complete-row fold. At every point, the next row
+-- starts on its diagonal and has one fewer cell than the preceding row.
+mod MatrixShape where
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌-◌
+from Rattle.statistics.specs.Matrix use single_row, triangle, merge_row, merge_upper, from_row, push_matrix, merge_matrix, matrix_entry, matrix_covariance
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.specs.Samples use empty_pair, pair_pushed, pair_merged
+from Rattle.statistics.types use Error, PairedMoments, matrix-Covariance
+from RattleGenerated.Prelude use Err, Ok, Result, length
+from RattleIeee.Float use Float
+from native.Bool use ltb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌, ap, refl
+
+abbrev Row : Type 0
+Row = List PairedMoments
+
+abbrev Rows : Type 0
+Rows = List Row
+
+-- A prefix of the upper triangle with k rows still to fill.
+abbrev pub Widths : Rows → ℕ → Type 0
+Widths [] k = k ≡ k
+Widths (r ∷ rs) k = (length r ≡ length (r ∷ rs) + k) × Widths rs k
+
+snoc : {A : Type 0} (xs : List A) (x : A) → length (xs ++ [ x ]) ≡ suc (length xs)
+snoc [] x = refl
+snoc (y ∷ ys) x = ap suc (snoc ys x)
+
+extend : (rs : Rows) (r : Row) (k : ℕ) → Widths rs (suc k) → length r ≡ suc k → Widths (rs ++ [ r ]) k
+extend [] r k before size = (omega only size, refl)
+extend (x ∷ xs) r k before size =
+  (omega only (before.0, snoc xs r), extend xs r k before.1 size)
+
+-- On a successful fold the next element was accepted.
+step : {A B : Type 0} (input : Result A Error) (f : A → Result B Error) (out : B) (P : Type 0)
+  → with_result input f ≡ Ok out → ((x : A) → input ≡ Ok x → f x ≡ Ok out → P) → P
+step (Err e) f out P ok use_step = grind only ok
+step (Ok x) f out P ok use_step = use_step x refl ok
+
+row-size : (x : Float) (xs : List Float) (done out : Row)
+  → single_row x xs done ≡ Ok out → length out ≡ length done + length xs
+row-size x [] done out ok = grind only ok
+row-size x (y ∷ ys) done out ok =
+  step (pair_pushed empty_pair x y) (λ cell. single_row x ys (done ++ [ cell ])) out
+    (length out ≡ length done + length (y ∷ ys)) ok λ cell added rest.
+    omega only (row-size x ys (done ++ [ cell ]) out rest, snoc done cell)
+
+triangle-size : (xs : List Float) (done out : Rows)
+  → Widths done (length xs) → triangle xs done ≡ Ok out
+  → (length out ≡ length done + length xs) × Widths out 0
+triangle-size [] done out before ok = (grind only ok, grind only (ok, before))
+triangle-size (x ∷ xs) done out before ok =
+  step (single_row x (x ∷ xs) []) (λ row. triangle xs (done ++ [ row ])) out
+    ((length out ≡ length done + length (x ∷ xs)) × Widths out 0) ok λ row built rest.
+    let size = row-size x (x ∷ xs) [] row built in
+    let next = extend done row (length xs) before (omega only size) in
+    let tail = triangle-size xs (done ++ [ row ]) out next rest in
+    (omega only (tail.0, snoc done row), tail.1)
+
+merge-size : (a b done out : Row) → length a ≡ length b
+  → merge_row a b done ≡ Ok out → length out ≡ length done + length a
+merge-size [] b done out same ok = grind only ok
+merge-size (x ∷ xs) [] done out same ok = absurd (omega only same)
+merge-size (x ∷ xs) (y ∷ ys) done out same ok =
+  step (pair_merged x y) (λ cell. merge_row xs ys (done ++ [ cell ])) out
+    (length out ≡ length done + length (x ∷ xs)) ok λ cell added rest.
+    omega only (merge-size xs ys (done ++ [ cell ]) out (omega only same) rest, snoc done cell)
+
+upper-size : (a b done out : Rows) → length a ≡ length b → Widths a 0 → Widths b 0
+  → Widths done (length a) → merge_upper a b done ≡ Ok out
+  → (length out ≡ length done + length a) × Widths out 0
+upper-size [] b done out same left right before ok = (grind only ok, grind only (ok, before))
+upper-size (x ∷ xs) [] done out same left right before ok = absurd (omega only same)
+upper-size (x ∷ xs) (y ∷ ys) done out same left right before ok =
+  step (merge_row x y []) (λ row. merge_upper xs ys (done ++ [ row ])) out
+    ((length out ≡ length done + length (x ∷ xs)) × Widths out 0) ok λ row built rest.
+    let size = merge-size x y [] row (omega only (same, left.0, right.0)) built in
+    let next = extend done row (length xs) before (omega only (size, left.0)) in
+    let tail = upper-size xs ys (done ++ [ row ]) out (omega only same) left.1 right.1 next rest in
+    (omega only (tail.0, snoc done row), tail.1)
+
+-- The choice of a stored cell is symmetric even when reading it fails.
+same-cell : {A : Type 0} (read : ℕ → ℕ → A) (i j : ℕ)
+  → cond (ltb j i) (read j (i - j)) (read i (j - i))
+    ≡ cond (ltb i j) (read i (j - i)) (read j (i - j))
+same-cell read i j = grind
+
+pub symmetric : (a : matrix-Covariance) (i j ddof : ℕ)
+  → matrix_covariance a i j ddof ≡ matrix_covariance a j i ddof
+symmetric a i j ddof = same-cell (λ row offset. matrix_entry a.upper row offset ddof) i j
+
+abbrev pub Shape : matrix-Covariance → ℕ → ℕ → Type 0
+Shape a n d = (a.n ≡ n) × (length a.upper ≡ d) × Widths a.upper 0
+
+abbrev packed-result : ℕ → Rows → Result matrix-Covariance Error
+packed-result n rows = Ok (record { n = n; upper = rows; })
+
+pack : (rows : Rows) (n d : ℕ) (out : matrix-Covariance)
+  → length rows ≡ d → Widths rows 0
+  → packed-result n rows ≡ Ok out
+  → Shape out n d
+pack rows n d out size widths ok = (grind only ok, grind only (ok, size), grind only (ok, widths))
+
+pub initial-shape : (values : List Float) (out : matrix-Covariance)
+  → from_row values ≡ Ok out → Shape out 1 (length values)
+initial-shape values out ok =
+  let fold : Rows → Result matrix-Covariance Error = λ rows. Ok (record { n = 1; upper = rows; }) in
+  let built : with_result (triangle values []) fold ≡ Ok out = grind only ok in
+  step (triangle values []) fold out (Shape out 1 (length values)) built λ rows made packed.
+    let size = triangle-size values [] rows refl made in
+    pack rows 1 (length values) out (omega only size.0) size.1 packed
+
+pub merged-shape : (a b out : matrix-Covariance) → Widths a.upper 0 → Widths b.upper 0
+  → merge_matrix a b ≡ Ok out → Shape out (a.n + b.n) (length a.upper)
+merged-shape a b out left right ok =
+  let fold : Rows → Result matrix-Covariance Error = λ rows. Ok (record { n = a.n + b.n; upper = rows; }) in
+  let same : length a.upper ≡ length b.upper = grind only ok in
+  let built : with_result (merge_upper a.upper b.upper []) fold ≡ Ok out = grind only ok in
+  step (merge_upper a.upper b.upper []) fold out (Shape out (a.n + b.n) (length a.upper)) built λ rows made packed.
+    let size = upper-size a.upper b.upper [] rows same left right refl made in
+    pack rows (a.n + b.n) (length a.upper) out (omega only size.0) size.1 packed
+
+pub pushed-shape : (a : matrix-Covariance) (values : List Float) (out : matrix-Covariance)
+  → Widths a.upper 0 → push_matrix a values ≡ Ok out → Shape out (a.n + 1) (length a.upper)
+pushed-shape a values out before ok =
+  let built : with_result (from_row values) (merge_matrix a) ≡ Ok out = grind only ok in
+  step (from_row values) (merge_matrix a) out (Shape out (a.n + 1) (length a.upper)) built λ b made merged.
+    let initial = initial-shape values b made in
+    let size = merged-shape a b out before initial.2 merged in
+    (omega only (size.0, initial.0), size.1, size.2)
