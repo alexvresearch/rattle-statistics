@@ -1,0 +1,62 @@
+-- Reuse the same traversal and feasibility guard as the probability sum.
+-- A counting visitor distinguishes the six cells of one feasible table.
+mod TableSpace where
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌≤◌, ◌<◌
+from Rattle.statistics.specs.Tables use table_walk, visit_table
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.types use Error
+from RattleGenerated.Prelude use Ok, Result
+from native.Bool use eqb, ltb
+from std.Bool use cond
+from std.Path use ◌≡◌, ap, ◌∙◌
+
+-- If exactly one index contributes, a walk picks it up once if in range.
+one-index : (step : ℕ → ℕ → Result ℕ Error) (target amount : ℕ)
+  → ((i n : ℕ) → step i n ≡ Ok (n + cond (eqb i target) amount 0))
+  → (limit start : ℕ)
+  → table_walk step limit start ≡ Ok (start + cond (ltb target limit) amount 0)
+one-index step target amount update zero start = grind
+one-index step target amount update (suc i) start =
+  let next = start + cond (eqb i target) amount 0 in
+  let here = ap (λ result. with_result result (table_walk step i)) (update i start) in
+  let rest = one-index step target amount update i next in
+  let same : next + cond (ltb target i) amount 0
+           ≡ start + cond (ltb target (suc i)) amount 0 = grind in
+  here ∙ rest ∙ ap (λ n. Ok n) same
+
+-- x and y are the free cells. All other cells follow from the margins.
+abbrev hits : (a b c : ℕ) → ℕ → ℕ → ℕ → ℕ → Result ℕ Error
+hits a b c x y z n =
+  Ok (n + cond (eqb x a) (cond (eqb y b) (cond (eqb z c) 1 0) 0) 0)
+
+strip : (a b c e f x n : ℕ)
+  → table_walk (visit_table (a + b + c) (c + f) (hits a b c) x) (b + e + 1) n
+    ≡ Ok (n + cond (eqb x a) 1 0)
+strip a b c e f x n =
+  let step = visit_table (a + b + c) (c + f) (hits a b c) x in
+  let update : (y k : ℕ) → step y k ≡ Ok (k + cond (eqb y b) (cond (eqb x a) 1 0) 0) =
+        λ y k. grind in
+  let counted = one-index step b (cond (eqb x a) 1 0) update (b + e + 1) n in
+  grind only counted
+
+-- Any six nonnegative counts supply their own margins. Re-enumerating
+-- these margins visits their first row once, including empty margins.
+pub occurs-once : (a b c d e f : ℕ)
+  → table_walk (λ x. table_walk (visit_table (a + b + c) (c + f) (hits a b c) x) (b + e + 1))
+      (a + d + 1) 0 ≡ Ok 1
+occurs-once a b c d e f =
+  let step = λ (x : ℕ). table_walk (visit_table (a + b + c) (c + f) (hits a b c) x) (b + e + 1) in
+  let counted = one-index step a 1 (strip a b c e f) (a + d + 1) 0 in
+  grind only counted
+
+-- A visitor runs only when completing the first row is possible. The
+-- second row then has the required total, with all three columns intact.
+pub preserves-margins : (u v w row other x y : ℕ)
+  → x ≤ u → y ≤ v → row + other ≡ u + v + w
+  → visit_table row w (λ i j k n. Ok (n + 1)) x y 0 ≡ Ok 1
+  → let z = row - x - y in
+    (x + y + z ≡ row) × ((u - x) + (v - y) + (w - z) ≡ other) ×
+    (x + (u - x) ≡ u) × (y + (v - y) ≡ v) × (z + (w - z) ≡ w)
+preserves-margins u v w row other x y first second sum visited =
+  (grind only visited, grind only (first, second, sum, visited),
+   omega only first, omega only second, grind only visited)

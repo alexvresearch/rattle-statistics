@@ -1,0 +1,11 @@
+//! Compare damage across three shipping methods, conditioning on all margins.
+use statistics::exact::fisher_2x3;
+
+fn main() {
+    let damaged = (5, 1, 0);
+    let intact = (0, 2, 4);
+    let test = fisher_2x3(damaged, intact).unwrap();
+    println!("{} feasible tables, two-sided p = {} / {} = {}",
+        test.tables, test.tail, test.total, test.p);
+    assert_eq!((test.tables, test.tail, test.total), (18, 6, 924));
+}

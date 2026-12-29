@@ -1,0 +1,77 @@
+-- A two-row table is determined by the first row and the column totals.
+from Prim.Native.Nat use ℕ, zero, suc, min, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌^◌
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.specs.Numbers use whole, ratio_of
+from Rattle.statistics.types use Error, exact-FisherTable
+from RattleGenerated.Prelude use Result, Ok, Err
+from native.Bool use ltb, leb
+from std.Bool use cond, ◌||◌
+
+abbrev Triple : Type 0
+Triple = ℕ × ℕ × ℕ
+
+abbrev pub table_choose_from : ℕ → ℕ → ℕ → ℕ → Result ℕ Error
+table_choose_from n take zero value = Ok value
+table_choose_from n take (suc left) value =
+  let i = take - suc left in
+  let next = value * (n - i) in
+  cond (ltb next (2 ^ 64)) (table_choose_from n take left (next / (i + 1))) (Err Error.CountOverflow)
+
+abbrev pub table_ways : ℕ → ℕ → Result ℕ Error
+table_ways n k =
+  let take = min k (n - k) in
+  table_choose_from n take take 1
+
+abbrev pub table_weight : Triple → ℕ → ℕ → ℕ → Result ℕ Error
+table_weight cols x y z =
+  with_result (table_ways cols.0 x) (λ a.
+  with_result (table_ways cols.1 y) (λ b.
+  with_result (table_ways cols.2 z) (λ c.
+    cond (ltb (a * b) (2 ^ 64))
+      (cond (ltb (a * b * c) (2 ^ 64)) (Ok (a * b * c)) (Err Error.CountOverflow))
+      (Err Error.CountOverflow))))
+
+abbrev pub include_table : ℕ → ℕ → Triple → Result Triple Error
+include_table seen weight done =
+  let count = done.0 + 1 in
+  let tail = done.1 + cond (leb weight seen) weight 0 in
+  let total = done.2 + weight in
+  cond (ltb count (2 ^ 64))
+    (cond (ltb tail (2 ^ 64))
+      (cond (ltb total (2 ^ 64)) (Ok (count, tail, total)) (Err Error.CountOverflow))
+      (Err Error.CountOverflow)) (Err Error.CountOverflow)
+
+-- Visit positions n-1 through zero, stopping at the first failed update.
+abbrev pub table_walk : {A : Type 0} → (ℕ → A → Result A Error) → ℕ → A → Result A Error
+table_walk update zero done = Ok done
+table_walk update (suc n) done =
+  with_result (update n done) (λ next. table_walk update n next)
+
+abbrev pub visit_table : {A : Type 0} → ℕ → ℕ → (ℕ → ℕ → ℕ → A → Result A Error)
+  → ℕ → ℕ → A → Result A Error
+visit_table row third visit x y done =
+  let z = row - x - y in
+  cond (ltb row x || ltb (row - x) y || ltb third z) (Ok done) (visit x y z done)
+
+abbrev score : Triple → ℕ → ℕ → ℕ → ℕ → Triple → Result Triple Error
+score cols seen x y z done =
+  with_result (table_weight cols x y z) (λ weight. include_table seen weight done)
+
+abbrev pub table_at : Triple → ℕ → ℕ → ℕ → ℕ → Triple → Result Triple Error
+table_at cols row seen = visit_table row cols.2 (score cols seen)
+
+abbrev pub table_strip : Triple → ℕ → ℕ → ℕ → Triple → Result Triple Error
+table_strip cols row seen x = table_walk (table_at cols row seen x) (cols.1 + 1)
+
+abbrev pub table_grid : Triple → ℕ → ℕ → Result Triple Error
+table_grid cols row seen = table_walk (table_strip cols row seen) (cols.0 + 1) (0, 0, 0)
+
+abbrev pub fisher_2x3 : Triple → Triple → Result exact-FisherTable Error
+fisher_2x3 first second =
+  let cols : Triple = (first.0 + second.0, first.1 + second.1, first.2 + second.2) in
+  let row = first.0 + first.1 + first.2 in
+  cond (ltb 255 cols.0 || ltb 255 cols.1 || ltb 255 cols.2) (Err Error.InvalidParameter)
+    (with_result (table_weight cols first.0 first.1 first.2) (λ seen.
+     with_result (table_grid cols row seen) (λ done.
+       Ok (record { tables = done.0; tail = done.1; total = done.2;
+                    p = ratio_of (whole done.1) (whole done.2); }))))

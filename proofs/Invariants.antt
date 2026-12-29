@@ -763,3 +763,26 @@ multivariate-impl-MultivariateNormal-log_density = record {
   loop-axis = λ now. specs.gaussian_terms now.axis-iterator now.point.now now.done now.total
     ≡ specs.gaussian_log now.self.now now.point.now;
 }
+
+abbrev pub exact-ways : goal.exact-ways-given {0}
+exact-ways = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. now.left ≤ now.take × now.take ≤ now.n ×
+    specs.table_choose_from now.n now.take now.left now.value ≡ specs.table_ways now.n now.k;
+}
+
+abbrev pub exact-table_strip : goal.exact-table_strip-given {0}
+exact-table_strip = record {
+  loop-y-measure = λ now. now.y;
+  loop-y = λ now. now.y ≤ now.cols.1 + 1 ×
+    specs.table_walk (specs.table_at now.cols now.row now.seen now.x) now.y now.done
+      ≡ specs.table_strip now.cols now.row now.seen now.x now.start;
+}
+
+abbrev pub exact-table_grid : goal.exact-table_grid-given {0}
+exact-table_grid = record {
+  loop-x-measure = λ now. now.x;
+  loop-x = λ now. now.x ≤ now.cols.0 + 1 ×
+    specs.table_walk (specs.table_strip now.cols now.row now.seen) now.x now.done
+      ≡ specs.table_grid now.cols now.row now.seen;
+}

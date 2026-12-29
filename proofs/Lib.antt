@@ -1,3 +1,4 @@
+pub mod TableSpace
 pub mod MatrixShape
 pub mod Panel
 pub mod Planning

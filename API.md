@@ -404,6 +404,32 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `mann_whitney(a, b, side)` (unreleased on main) | Number of pairs with the value from `a` strictly larger. |
 | `wilcoxon(differences, side)` (unreleased on main) | Wilcoxon's positive rank sum with exact sign probabilities. |
 
+### Fisher test for two rows and three columns (unreleased on main)
+
+`exact::fisher_2x3(first, second)` takes two triples of `u32` counts and
+returns `Result<FisherTable, Error>`. For a 3 × 2 table, pass its columns
+as the two triples. The [shipping example](examples/fisher_2x3.rt) compares
+damage across three methods.
+
+The test holds both row totals and all three column totals fixed. For column
+totals u, v and w and first row (x, y, z), the assignment count is
+C(u, x) × C(v, y) × C(w, z). Each feasible table contributes once. The
+two-sided tail includes all tables whose count is at most the observed count,
+including ties. Integer comparisons avoid rounding near a tie.
+
+| Field | Meaning |
+| --- | --- |
+| `tables` | Number of feasible tables |
+| `tail`, `total` | Assignment counts in the tail and overall, as `u64` |
+| `p` | Ratio of those counts after conversion to `f64` |
+
+Empty margins are allowed. An all-zero table has one assignment and p = 1.
+Each column total must be at most 255, bounding the search at 65,536 pairs
+of free cells. Larger columns return `Error::InvalidParameter`. The binomial
+recurrence multiplies before dividing. If any intermediate product or sum
+exceeds `u64::MAX`, the call returns `Error::CountOverflow` even if the final
+ratio would fit.
+
 ### Pairwise contrasts after one-way ANOVA (unreleased on main)
 
 `hypothesis::contrasts(groups: &[Moments], alpha: f64)` returns
