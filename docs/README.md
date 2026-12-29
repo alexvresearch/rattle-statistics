@@ -106,8 +106,20 @@ That is `p`. A small one speaks against luck, but it isn't the chance that you a
 | Does a sample come from this distribution? | `distribution_test` |
 | Is a probability different from a number? | `binomial_test` |
 | Do two groups succeed equally often? | `fisher_exact_test` |
+| Do three groups have the same success rate? | [`exact::fisher_2x3`](../examples/fisher_2x3.rt) on unreleased main |
 | Do the rows of a table of counts differ? | `independence_test` |
 | Do counts fit what was expected? | `fit_test` |
+
+The [shipping example](../examples/fisher_2x3.rt) uses one column per
+shipping method. Pass the damaged counts `(5, 1, 0)` as the first row and
+the intact counts `(0, 2, 4)` as the second. With these row and column
+totals, 18 tables are possible. They have different probabilities. Of
+924 ways to assign the six damaged labels, six give a table no more
+likely than the observed one. The two-sided p-value is 6/924.
+
+Run `./run examples/fisher_2x3.rt` from the project root. See the
+[count limits](../API.md#fisher-test-for-two-rows-and-three-columns-unreleased-on-main)
+before applying the test to larger groups.
 
 The t tests suppose that the means are close to normal, which holds for
 large samples, or for small ones from a normal distribution. The rank tests

@@ -25,7 +25,7 @@ reference for what a statistics library covers.
 | Exact signed ranks (unreleased on main) | All sign assignments, inclusive tails | 1 to 16 nonzero differences without tied magnitudes |
 | Kendall tau-b (unreleased on main) | Coefficient with ties, exact untied inference and a normal approximation with ties | Quadratic pair counting, exact test for 2 to 8 rows |
 | Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
-| Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher's test takes two rows and two columns |
+| Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher supports 2 × 2 tables. Unreleased main also supports [2 × 3 and 3 × 2](examples/fisher_2x3.rt) with up to 255 observations per group and checked integer weights |
 | Multiple tests (unreleased on main) | Bonferroni, Holm and Benjamini-Hochberg adjusted p-values | One family at a time |
 | Bootstrap callbacks (unreleased on main) | Percentile intervals for measurements, pairs and typed rows | Rows must be copyable and scores finite |
 | Intervals | Mean, difference, variance, proportion, correlation, bootstrap of the mean | |

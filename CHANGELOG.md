@@ -5,6 +5,10 @@
 - Evaluate joint log densities and draw correlated vectors with
   `MultivariateNormal` from a covariance matrix or a Cholesky factor.
 
+- Compare three groups on a binary outcome with `exact::fisher_2x3`.
+  The result includes the number of feasible tables and the integer
+  counts used to compute the two-sided p-value.
+
 - Merge nullable batches by signed group key with `panel::merge_columns` and
   adjust correlation tests in request order with `panel::holm_correlations`.
 
