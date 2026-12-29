@@ -1,0 +1,150 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Integrals {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.statistics.crate.needs {𝓁} as needs
+use Rattle.statistics.specs as specs
+from Rattle.statistics.specs.Integrals use arc, arc_parts, can_keep, curve_lower, curve_parts, depth, kept_beyond, kept_parts, kept_sums, least, line, point, reach, seek_from, span, turn
+from Rattle.statistics.specs.Numbers use asin_of, sin_of
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.statistics.crate.proofs.Countdown use peel_counted
+from Prim.Native.Nat use ◌<◌
+from std.Path use ap, refl, ◌≡◌
+
+pub integral-impl-Fall-depth-returns : needs.integral-impl-Fall-depth-returns-goal
+unfolding depth
+integral-impl-Fall-depth-returns known =
+  grind auto
+
+pub integral-impl-Fall-point-returns : needs.integral-impl-Fall-point-returns-goal
+unfolding point
+integral-impl-Fall-point-returns known =
+  grind auto
+
+pub integral-impl-Fall-span-returns : needs.integral-impl-Fall-span-returns-goal
+unfolding span
+integral-impl-Fall-span-returns known =
+  grind auto
+
+pub integral-reach-returns : needs.integral-reach-returns-goal
+unfolding reach
+integral-reach-returns known =
+  grind auto
+
+pub integral-turn-returns : needs.integral-turn-returns-goal
+unfolding turn
+integral-turn-returns known =
+  grind auto
+
+pub integral-line-returns : needs.integral-line-returns-goal
+unfolding line
+integral-line-returns known =
+  grind auto
+
+pub integral-arc-returns : needs.integral-arc-returns-goal
+unfolding arc
+integral-arc-returns known =
+  grind auto
+
+pub integral-kept_parts-returns-then-low-mean : needs.integral-kept_parts-returns-then-low-mean-goal
+unfolding kept_parts
+integral-kept_parts-returns-then-low-mean known =
+  grind auto
+
+pub integral-kept_parts-returns : needs.integral-kept_parts-returns-goal
+unfolding kept_parts
+integral-kept_parts-returns known =
+  grind auto
+
+pub integral-arc_parts-returns : needs.integral-arc_parts-returns-goal
+unfolding arc_parts
+integral-arc_parts-returns known =
+  grind auto
+
+pub integral-least-returns : needs.integral-least-returns-goal
+unfolding least
+integral-least-returns known =
+  grind auto
+
+pub integral-can_keep-returns-else-is_finite : needs.integral-can_keep-returns-else-is_finite-goal
+unfolding can_keep
+integral-can_keep-returns-else-is_finite known =
+  grind auto
+
+pub integral-can_keep-returns-else-is_finite-2 : needs.integral-can_keep-returns-else-is_finite-2-goal
+unfolding can_keep
+integral-can_keep-returns-else-is_finite-2 known =
+  grind auto
+
+pub integral-can_keep-returns : needs.integral-can_keep-returns-goal
+unfolding can_keep
+integral-can_keep-returns known =
+  grind auto
+
+pub integral-kept_sums-returns-then-low-mean : needs.integral-kept_sums-returns-then-low-mean-goal
+unfolding kept_sums
+integral-kept_sums-returns-then-low-mean known =
+  grind auto
+
+pub integral-kept_sums-returns-then-high-mean : needs.integral-kept_sums-returns-then-high-mean-goal
+unfolding kept_sums
+integral-kept_sums-returns-then-high-mean known =
+  grind auto
+
+pub integral-kept_sums-returns : needs.integral-kept_sums-returns-goal
+unfolding kept_sums
+integral-kept_sums-returns known =
+  grind auto
+
+pub integral-kept_beyond-returns : needs.integral-kept_beyond-returns-goal
+unfolding kept_beyond
+integral-kept_beyond-returns known =
+  grind auto
+
+pub integral-impl-Curve-parts-returns-then-x-mean : needs.integral-impl-Curve-parts-returns-then-x-mean-goal
+unfolding curve_parts
+integral-impl-Curve-parts-returns-then-x-mean known =
+  grind auto
+
+pub integral-impl-Curve-parts-returns : needs.integral-impl-Curve-parts-returns-goal
+unfolding curve_parts
+integral-impl-Curve-parts-returns known =
+  grind auto
+
+pub number-sin-returns : needs.number-sin-returns-goal
+unfolding sin_of
+number-sin-returns known =
+  grind auto
+
+pub number-asin-returns : needs.number-asin-returns-goal
+unfolding asin_of
+number-asin-returns known =
+  grind auto
+
+pub integral-impl-Curve-lower-returns-then-not-tail-gt0 : needs.integral-impl-Curve-lower-returns-then-not-tail-gt0-goal
+unfolding curve_lower
+integral-impl-Curve-lower-returns-then-not-tail-gt0 known =
+  grind auto
+
+pub integral-impl-Curve-lower-loop-left-init : needs.integral-impl-Curve-lower-loop-left-init-goal
+unfolding curve_lower
+integral-impl-Curve-lower-loop-left-init known =
+  grind auto
+
+pub integral-impl-Curve-lower-loop-left-preserved : needs.integral-impl-Curve-lower-loop-left-preserved-goal
+unfolding seek_from
+integral-impl-Curve-lower-loop-left-preserved known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.low it.high it.x)
+    (peel_counted (specs.seek_from known.args.self known.args.tail) (specs.seek_next known.args.self known.args.tail) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.seek_from known.args.self known.args.tail n it.low it.high it.x) out in
+  grind (auto, step, same, none) steps 6400000
+
+pub integral-impl-Curve-lower-returns : needs.integral-impl-Curve-lower-returns-goal
+unfolding seek_from
+integral-impl-Curve-lower-returns known =
+  let it = known.loop-left in
+  let step = λ (more : 0 < it.left). ap (λ go. go it.low it.high it.x)
+    (peel_counted (specs.seek_from known.args.self known.args.tail) (specs.seek_next known.args.self known.args.tail) (λ n. refl) it.left more) in
+  let same = it.invariant in
+  let none = λ (out : it.left ≡ 0). ap (λ n. specs.seek_from known.args.self known.args.tail n it.low it.high it.x) out in
+  grind (auto, step, same, none)

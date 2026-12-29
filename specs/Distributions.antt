@@ -3,7 +3,8 @@ from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌/◌, ◌%◌
 from Rattle.statistics.specs.Numbers use exp_m1_of, exp_of, gap_of, ln_1p_of, ln_of, number, product_of, ratio_of, root_of, sum_of, whole
 from Rattle.statistics.specs.Randoms use Random, exponential_from, gamma_from, inside_from, normal_from, uniform_from
 from Rattle.statistics.specs.Special use beta_parts, binomial_mass, deviance, gamma_parts, is_shape, ln_ratio, log_gamma, poisson_mass, share, stirling
-from Rattle.statistics.types use Error, distribution-Distribution, distribution-Scale, distribution-Shape
+from Rattle.statistics.specs.Integrals use can_keep, curve_density, curve_lower, curve_mean, curve_tails, curve_upper, curve_variance
+from Rattle.statistics.types use Error, distribution-Distribution, distribution-Scale, distribution-Shape, integral-Curve
 from Rattle.core.specs.Numbers.F64 use abs, from_bits, to_bits
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
@@ -54,6 +55,19 @@ normal mean deviation = made (is_finite mean && is_unit deviation) distribution-
 
 abbrev pub log_normal : Float → Float → Result Law Error
 log_normal mean deviation = made (is_finite mean && is_unit deviation) distribution-Shape.Normal (distribution-Scale.Log mean deviation)
+
+abbrev pub gumbel : Float → Float → Result Law Error
+gumbel mode scale = made (is_finite mode && is_unit scale) distribution-Shape.Gumbel (distribution-Scale.Straight mode scale)
+
+abbrev pub truncated_normal : Float → Float → Float → Float → Result Law Error
+truncated_normal mean deviation low high =
+  made (can_keep mean deviation low high)
+    (distribution-Shape.Integrated (integral-Curve.Kept mean deviation low high)) (distribution-Scale.Straight n0 n1)
+
+abbrev pub von_mises : Float → Float → Result Law Error
+von_mises center concentration =
+  made (is_finite center && le n0 concentration && lt concentration top)
+    (distribution-Shape.Integrated (integral-Curve.Circle concentration)) (distribution-Scale.Straight center n1)
 
 abbrev pub triangular : Float → Float → Float → Result Law Error
 triangular low mode high =
@@ -207,6 +221,9 @@ shape_density distribution-Shape.Logistic z =
   ratio_of (ratio_of (falling z) both) both
 shape_density distribution-Shape.Laplace z = product_of half (falling z)
 shape_density (distribution-Shape.Triangular a b c) z = triangle_density a b c z
+shape_density distribution-Shape.Gumbel z =
+  cond (lt z (of_bits binary64 13872740517789302784)) n0 (exp_of (opposite (sum_of z (exp_of (opposite z)))))
+shape_density (distribution-Shape.Integrated curve) z = curve_density curve z
 shape_density distribution-Shape.Uniform z = cond (le n0 z && le z n1) n1 n0
 
 -- ---- Tails: the part below and the part above
@@ -245,6 +262,10 @@ tails (distribution-Shape.Fisher m n) z = fisher_tails m n z
 tails distribution-Shape.Logistic z = mirrored z (ratio_of (falling z) (sum_of n1 (falling z)))
 tails distribution-Shape.Laplace z = mirrored z (product_of half (falling z))
 tails (distribution-Shape.Triangular a b c) z = triangle_tails a b c z
+tails distribution-Shape.Gumbel z =
+  let fall = opposite (exp_of (opposite z)) in
+  (exp_of fall, opposite (exp_m1_of fall))
+tails (distribution-Shape.Integrated curve) z = curve_tails curve z
 tails distribution-Shape.Uniform z = cond (le z n0) (n0, n1) (cond (le n1 z) (n1, n0) (z, gap_of n1 z))
 
 -- ---- The place with a tail
@@ -285,6 +306,8 @@ guess distribution-Shape.Normal tail upper = bound tail
 guess distribution-Shape.Logistic tail upper = bound tail
 guess distribution-Shape.Laplace tail upper = bound tail
 guess (distribution-Shape.Triangular a b c) tail upper = bound tail
+guess distribution-Shape.Gumbel tail upper = bound tail
+guess (distribution-Shape.Integrated curve) tail upper = bound tail
 guess distribution-Shape.Uniform tail upper = bound tail
 
 unfoldable pub halfway : Float → Float → Float
@@ -330,6 +353,8 @@ upper (distribution-Shape.Gamma a) tail = cond (eq a n1) (opposite (ln_of tail))
 upper (distribution-Shape.Beta a b) tail = search (distribution-Shape.Beta a b) tail true
 upper (distribution-Shape.Fisher m n) tail = ratio_of n1 (search (distribution-Shape.Fisher n m) tail false)
 upper (distribution-Shape.Triangular a b c) tail = triangle_cut c b a tail
+upper distribution-Shape.Gumbel tail = opposite (ln_of (opposite (ln_1p_of (opposite tail))))
+upper (distribution-Shape.Integrated curve) tail = curve_upper curve tail
 upper distribution-Shape.Uniform tail = gap_of n1 tail
 upper distribution-Shape.Logistic tail = gap_of (ln_1p_of (opposite tail)) (ln_of tail)
 upper distribution-Shape.Laplace tail = opposite (ln_of (product_of n2 tail))
@@ -341,6 +366,8 @@ lower (distribution-Shape.Gamma a) tail = cond (eq a n1) (opposite (ln_1p_of (op
 lower (distribution-Shape.Beta a b) tail = search (distribution-Shape.Beta a b) tail false
 lower (distribution-Shape.Fisher m n) tail = search (distribution-Shape.Fisher m n) tail false
 lower (distribution-Shape.Triangular a b c) tail = triangle_cut a b c tail
+lower distribution-Shape.Gumbel tail = opposite (ln_of (opposite (ln_of tail)))
+lower (distribution-Shape.Integrated curve) tail = curve_lower curve tail
 lower distribution-Shape.Uniform tail = tail
 lower distribution-Shape.Logistic tail = opposite (upper distribution-Shape.Logistic tail)
 lower distribution-Shape.Laplace tail = opposite (upper distribution-Shape.Laplace tail)
@@ -380,6 +407,12 @@ place_from distribution-Shape.Laplace r =
 place_from (distribution-Shape.Triangular a b c) r =
   let u = uniform_from r in
   (cond (le u.0 half) (triangle_cut a b c u.0) (triangle_cut c b a (gap_of n1 u.0)), u.1)
+place_from distribution-Shape.Gumbel r =
+  let wait = exponential_from r in
+  (opposite (ln_of wait.0), wait.1)
+place_from (distribution-Shape.Integrated curve) r =
+  let u = inside_from r in
+  (cond (le u.0 half) (curve_lower curve u.0) (curve_upper curve (gap_of n1 u.0)), u.1)
 place_from distribution-Shape.Uniform r = uniform_from r
 
 unfoldable pub draw_from : Law → Random → Float × Random
@@ -408,6 +441,8 @@ shape_mean (distribution-Shape.Fisher m n) = cond (lt n2 n) (ratio_of n (gap_of 
 shape_mean distribution-Shape.Logistic = n0
 shape_mean distribution-Shape.Laplace = n0
 shape_mean (distribution-Shape.Triangular a b c) = sum_of b (ratio_of (gap_of (gap_of c b) (gap_of b a)) (whole 3))
+shape_mean distribution-Shape.Gumbel = (of_bits binary64 4603374316052002329)
+shape_mean (distribution-Shape.Integrated curve) = curve_mean curve
 shape_mean distribution-Shape.Uniform = half
 
 unfoldable pub shape_variance : Shape → Float
@@ -429,6 +464,8 @@ shape_variance (distribution-Shape.Triangular a b c) =
   let f = ratio_of (gap_of b a) width in
   let factor = gap_of n1 (product_of f (gap_of n1 f)) in
   product_of (product_of (ratio_of factor (whole 18)) width) width
+shape_variance distribution-Shape.Gumbel = (of_bits binary64 4610086943623153619)
+shape_variance (distribution-Shape.Integrated curve) = curve_variance curve
 shape_variance distribution-Shape.Uniform = ratio_of n1 (of_bits binary64 4622945017495814144)
 
 -- On a logarithmic scale the shape is normal or exponential.

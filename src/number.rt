@@ -115,6 +115,22 @@ pub(crate) fn cos(value: f64) -> f64
     keep(read(value.cos()))
 }
 
+/// The sine of an angle in radians.
+#[inline(always)]
+pub(crate) fn sin(value: f64) -> f64
+    ensures { result ≡ specs.sin_of value }
+{
+    keep(read(value.sin()))
+}
+
+/// The angle from -π/2 to π/2 with this sine.
+#[inline(always)]
+pub(crate) fn asin(value: f64) -> f64
+    ensures { result ≡ specs.asin_of value }
+{
+    keep(read(value.asin()))
+}
+
 /// A float without its fraction, for numbers from zero to below 2^64. Others
 /// give the nearest of those, and a NaN gives zero.
 #[inline(always)]

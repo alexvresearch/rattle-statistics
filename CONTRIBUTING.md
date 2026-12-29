@@ -63,6 +63,10 @@ check shape, scale and the product of densities against those results.
 The [exact Mann-Whitney tests](tests/mann_whitney.rt) compare all splits
 of two through eight observations against a separate rank-sum calculation.
 
+The [integral tests](tests/integrals.rt) compare the truncated normal and
+von Mises laws with [integrals of 50 digits](tests/integral_reference.py), and
+follow every quantile back to its probability.
+
 The [triangular tests](tests/triangular.rt) compare moments, density, tails
 and quantiles against [SciPy](tests/triangular_reference.py) for a peak in
 the interior and at each endpoint. They also replay seeded draws and check

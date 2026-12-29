@@ -63,6 +63,14 @@ The [gamma fit](../examples/gamma_fit.rt) on the same data gives shape
 Both fits assume all intervals ended in a failure. Ongoing intervals require
 a method that accounts for censoring.
 
+## Limits, angles and extremes (unreleased on main)
+
+A bag filled to 500 g with a deviation of 6 g leaves the factory only if it
+weighs at least 495 g. `Distribution::truncated_normal(500., 6., 495., f64::INFINITY)`
+is the law of those that do. The [example](../examples/limits.rt) also uses
+`Distribution::von_mises` for the direction of the wind and
+`Distribution::gumbel` for the worst flood of a year.
+
 ## Plan a two-arm experiment (unreleased on main)
 
 How many plants would a follow-up to

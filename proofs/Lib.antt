@@ -1,6 +1,7 @@
 pub mod Planning
 pub mod Fitting
 pub mod Describing
+pub mod Integrals
 pub mod Intervals
 pub mod Exact
 pub mod Ranking

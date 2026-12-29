@@ -2,6 +2,7 @@
 //! straight, logarithmic or power scale.
 
 use crate::Error;
+use crate::integral::{can_keep, Curve};
 use crate::number::{exp, exp_m1, ln, ln_1p, minus, over, plus, root, times};
 use crate::random::Random;
 use crate::special::{beta_parts, binomial_mass, deviance, gamma_parts, is_shape, ln_ratio, log_gamma, poisson_mass, share, stirling};
@@ -20,9 +21,11 @@ pub(crate) enum Shape {
     Fisher(f64, f64),
     Logistic,
     Laplace,
+    Gumbel,
     Uniform,
     // Preserve all three knots so a rounded width cannot move an endpoint.
     Triangular(f64, f64, f64),
+    Integrated(Curve),
 }
 
 /// How a value becomes a place on the standard shape.
@@ -167,6 +170,32 @@ impl Distribution {
         ensures { result ≡ specs.laplace center scale }
     {
         make(center.is_finite() && is_unit(scale), Shape::Laplace, Scale::Straight(center, scale))
+    }
+
+    /// Gumbel's distribution of a largest value, with the most likely value
+    /// at `mode`. The part below `x` is `exp(-exp(-(x - mode) / scale))`.
+    /// For a smallest value, negate the values.
+    pub fn gumbel(mode: f64, scale: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.gumbel mode scale }
+    {
+        make(mode.is_finite() && is_unit(scale), Shape::Gumbel, Scale::Straight(mode, scale))
+    }
+
+    /// Normal values with this mean and standard deviation, of which only
+    /// those from `low` to `high` are kept. Either limit can be infinite.
+    pub fn truncated_normal(mean: f64, deviation: f64, low: f64, high: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.truncated_normal mean deviation low high }
+    {
+        make(can_keep(mean, deviation, low, high), Shape::Integrated(Curve::Kept(mean, deviation, low, high)), Scale::Straight(0.0, 1.0))
+    }
+
+    /// Von Mises' distribution of an angle in radians, on the turn from
+    /// `center - π` to `center + π`. A concentration of zero spreads it evenly.
+    pub fn von_mises(center: f64, concentration: f64) -> Result<Self, Error>
+        ensures { result ≡ specs.von_mises center concentration }
+    {
+        let good = center.is_finite() && concentration >= 0.0 && concentration < f64::INFINITY;
+        make(good, Shape::Integrated(Curve::Circle(concentration)), Scale::Straight(center, 1.0))
     }
 
     /// The probability density at `x`.
@@ -419,6 +448,11 @@ impl Shape {
                 let u = random.inside();
                 if u < 0.5 { ln(times(2.0, u)) } else { minus(0.0, ln(times(2.0, minus(1.0, u)))) }
             }
+            Shape::Gumbel => minus(0.0, ln(random.exponential())),
+            Shape::Integrated(curve) => {
+                let u = random.inside();
+                if u <= 0.5 { curve.lower(u) } else { curve.upper(minus(1.0, u)) }
+            }
             Shape::Uniform => random.uniform(),
             Shape::Triangular(a, b, c) => {
                 let u = random.uniform();
@@ -444,6 +478,8 @@ impl Shape {
                 over(over(small, both), both)
             }
             Shape::Laplace => times(0.5, exp(minus(0.0, z.abs()))),
+            Shape::Gumbel => if z < -700.0 { 0.0 } else { exp(minus(0.0, plus(z, exp(minus(0.0, z))))) },
+            Shape::Integrated(curve) => curve.density(z),
             Shape::Uniform => if z >= 0.0 && z <= 1.0 { 1.0 } else { 0.0 },
             Shape::Triangular(a, b, c) => triangle_density(a, b, c, z),
         }
@@ -465,6 +501,11 @@ impl Shape {
                 mirrored(z, over(small, plus(1.0, small)))
             }
             Shape::Laplace => mirrored(z, times(0.5, exp(minus(0.0, z.abs())))),
+            Shape::Gumbel => {
+                let fall = minus(0.0, exp(minus(0.0, z)));
+                (exp(fall), minus(0.0, exp_m1(fall)))
+            }
+            Shape::Integrated(curve) => curve.tails(z),
             Shape::Uniform => if z <= 0.0 { (0.0, 1.0) } else if z >= 1.0 { (1.0, 0.0) } else { (z, minus(1.0, z)) },
             Shape::Triangular(a, b, c) => triangle_tails(a, b, c, z),
         }
@@ -477,6 +518,8 @@ impl Shape {
         match self {
             Shape::Gamma(a) => if a == 1.0 { minus(0.0, ln_1p(minus(0.0, tail))) } else { self.search(tail, false) },
             Shape::Beta(..) | Shape::Fisher(..) => self.search(tail, false),
+            Shape::Gumbel => minus(0.0, ln(minus(0.0, ln(tail)))),
+            Shape::Integrated(curve) => curve.lower(tail),
             Shape::Uniform => tail,
             Shape::Triangular(a, b, c) => triangle_cut(a, b, c, tail),
             Shape::Normal | Shape::Student(_) | Shape::Logistic | Shape::Laplace => minus(0.0, self.upper(tail)),
@@ -491,6 +534,8 @@ impl Shape {
             Shape::Gamma(a) => if a == 1.0 { minus(0.0, ln(tail)) } else { self.search(tail, true) },
             Shape::Beta(..) => self.search(tail, true),
             Shape::Fisher(m, n) => over(1.0, Shape::Fisher(n, m).search(tail, false)),
+            Shape::Gumbel => minus(0.0, ln(minus(0.0, ln_1p(minus(0.0, tail))))),
+            Shape::Integrated(curve) => curve.upper(tail),
             Shape::Uniform => minus(1.0, tail),
             Shape::Triangular(a, b, c) => triangle_cut(c, b, a, tail),
             Shape::Logistic => minus(ln_1p(minus(0.0, tail)), ln(tail)),
@@ -513,7 +558,7 @@ impl Shape {
                 let w = bound(tail);
                 root(times(v, exp_m1(over(times(w, w), v))))
             }
-            Shape::Normal | Shape::Logistic | Shape::Laplace | Shape::Uniform | Shape::Triangular(..) => bound(tail),
+            Shape::Normal | Shape::Logistic | Shape::Laplace | Shape::Gumbel | Shape::Integrated(_) | Shape::Uniform | Shape::Triangular(..) => bound(tail),
         }
     }
 
@@ -565,6 +610,8 @@ impl Shape {
             Shape::Beta(a, b) => over(a, plus(a, b)),
             Shape::Student(v) => if v > 1.0 { 0.0 } else { f64::NAN },
             Shape::Fisher(_, n) => if n > 2.0 { over(n, minus(n, 2.0)) } else { f64::NAN },
+            Shape::Gumbel => 0.5772156649015329,
+            Shape::Integrated(curve) => curve.mean(),
             Shape::Uniform => 0.5,
             Shape::Triangular(a, b, c) => plus(b, over(minus(minus(c, b), minus(b, a)), 3.0)),
         }
@@ -592,6 +639,8 @@ impl Shape {
             }
             Shape::Logistic => 3.289868133696453,
             Shape::Laplace => 2.0,
+            Shape::Gumbel => 1.6449340668482264,
+            Shape::Integrated(curve) => curve.variance(),
             Shape::Uniform => over(1.0, 12.0),
             Shape::Triangular(a, b, c) => {
                 let width = minus(c, a);

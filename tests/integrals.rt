@@ -1,0 +1,143 @@
+//! Gumbel's, the truncated normal and von Mises' distributions.
+//! The rows are from integral_reference.py, which integrates with 50 digits.
+use statistics::{Distribution, Error, Random};
+
+// Name, low limit, high limit or concentration, place, mean, variance,
+// density, part below and part above.
+const ROWS: [(&str, f64, f64, f64, f64, f64, f64, f64, f64); 17] = [
+    ("kept", f64::NEG_INFINITY, f64::INFINITY, 0.75, 0.0, 1.0, 0.30113743215480443, 0.7733726476231318, 0.2266273523768682),
+    ("kept", -1.0, 2.0, 0.5, 0.22963717909132897, 0.5197625392115339, 0.4300850759232247, 0.6508804213366272, 0.34911957866337284),
+    ("kept", 0.0, f64::INFINITY, 3.0, 0.7978845608028654, 0.3633802276324187, 0.008863696823876015, 0.9973002039367398, 0.002699796063260189),
+    ("kept", 3.0, f64::INFINITY, 3.25, 3.2830986549304364, 0.07055918678526811, 1.5031120942146667, 0.5725417558436101, 0.4274582441563899),
+    ("kept", 30.0, f64::INFINITY, 30.0625, 30.033259667433676, 0.001103771511890091, 4.5967627150266726, 0.8472617644207244, 0.1527382355792756),
+    ("kept", f64::NEG_INFINITY, -40.0, -40.03125, -40.02496884720726, 0.0006226683785913888, 11.461747645867638, 0.2861416663692827, 0.7138583336307174),
+    ("kept", 5.0, 5.0009765625, 5.00048828125, 5.000487883847067, 7.94727624167089e-08, 1023.9990232395079, 0.5006104108517635, 0.49938958914823656),
+    ("kept", -8.0, -7.0, -7.125, -7.137067160546622, 0.017792884924545706, 2.9536528763783525, 0.40633616742264406, 0.5936638325773559),
+    ("kept", -20.0, 3.0, -3.0, -0.004437839042125664, 0.9866667884582592, 0.004437839042125664, 0.0013517227194684146, 0.9986482772805316),
+    ("circle", 0.0, 0.0, 1.0, 0.0, 3.289868133696453, 0.15915494309189535, 0.6591549430918954, 0.3408450569081047),
+    ("circle", 0.0, 0.5, -2.0, 0.0, 2.348803343668747, 0.12154141575557528, 0.11517688991310819, 0.8848231100868919),
+    ("circle", 0.0, 2.0, 0.25, 0.0, 0.7644618798111269, 0.48478694924138416, 0.6263421080860823, 0.37365789191391774),
+    ("circle", 0.0, 23.0, 1.0, 0.0, 0.04447141268597899, 4.870167808384089e-05, 0.9999975546369448, 2.445363055173557e-06),
+    ("circle", 0.0, 30.0, -0.5, 0.0, 0.03391011461486364, 0.055293404628712024, 0.003484326951786192, 0.9965156730482138),
+    ("circle", 0.0, 100.0, 0.125, 0.0, 0.010050550607134905, 1.826053291507009, 0.8939139377531018, 0.1060860622468982),
+    ("circle", 0.0, 10000.0, -0.03125, 0.0, 0.00010000500054175418, 0.30234213772780955, 0.0008895277966250538, 0.9991104722033749),
+    ("circle", 0.0, 10000000.0, 0.001, 0.0, 1.0000000500000054e-07, 8.500370038085746, 0.9992172984105621, 0.0007827015894379327),
+];
+
+fn near(value: f64, expected: f64, room: f64) {
+    if !((value - expected).abs() <= room * expected.abs()) {
+        println!("{value} is not {expected}");
+        panic!();
+    }
+}
+
+fn law(name: &str, a: f64, b: f64) -> Distribution {
+    if name == "kept" { Distribution::truncated_normal(0.0, 1.0, a, b).unwrap() } else { Distribution::von_mises(0.0, b).unwrap() }
+}
+
+/// Where neighboring floats are too far apart, a place can't be better.
+fn room(law: &Distribution, x: f64, p: f64) -> f64 {
+    let step = if x.is_finite() { 1e-15 * (1.0 + x.abs()) * law.density(x) } else { 0.0 };
+    step + 1e-12 * p
+}
+
+/// Every probability leads to a place inside the limits and back.
+fn there_and_back(law: &Distribution, low: f64, high: f64) {
+    let mut last = low;
+    for p in [0.0, 1e-300, 1e-100, 1e-20, 1e-9, 0.001, 0.05, 0.3, 0.5, 0.7, 0.95, 0.999, 1.0] {
+        let x = law.quantile(p).unwrap();
+        assert!(x >= last && x <= high);
+        last = x;
+        let y = law.quantile_above(p).unwrap();
+        assert!(y >= low && y <= high);
+        assert!((law.below(x) - p).abs() <= room(law, x, p));
+        assert!((law.above(y) - p).abs() <= room(law, y, p));
+    }
+    assert_eq!(law.quantile(0.0), Ok(low));
+    assert_eq!(law.quantile(1.0), Ok(high));
+    assert_eq!(law.quantile(1.5), Err(Error::InvalidProbability));
+}
+
+fn drawn(law: &Distribution, low: f64, high: f64) {
+    let values = law.sample(4000, &mut Random::new(5));
+    let mean = law.mean().unwrap();
+    let variance = law.variance().unwrap();
+    let mut total = 0.0;
+    let mut squares = 0.0;
+    for x in &values {
+        assert!(*x >= low && *x <= high);
+        total += *x - mean;
+        squares += (*x - mean) * (*x - mean);
+    }
+    assert!((total / 4000.0).abs() < 5.0 * (variance / 4000.0).sqrt());
+    assert!((squares / 4000.0 / variance - 1.0).abs() < 0.2);
+}
+
+fn main() {
+    for (name, a, b, x, mean, variance, density, below, above) in ROWS {
+        let law = law(name, a, b);
+        assert!((law.mean().unwrap() - mean).abs() <= 2e-15 * (1.0 + mean.abs()));
+        near(law.variance().unwrap(), variance, 4e-15);
+        near(law.density(x), density, 1e-13);
+        near(law.below(x), below, 1e-13);
+        near(law.above(x), above, 1e-13);
+        let (low, high) = if name == "kept" { (a, b) } else { (-3.141592653589793, 3.141592653589793) };
+        there_and_back(&law, low, high);
+        drawn(&law, low, high);
+        assert_eq!((law.below(-1e300), law.above(1e300)), (0.0, 0.0));
+        assert!(law.density(f64::NAN).is_nan() && law.below(f64::NAN).is_nan());
+        assert_eq!((law.density(f64::INFINITY), law.density(f64::NEG_INFINITY)), (0.0, 0.0));
+    }
+
+    // Another mean and deviation move and stretch the same law.
+    let plain = Distribution::truncated_normal(0.0, 1.0, 1.0, 3.0).unwrap();
+    let moved = Distribution::truncated_normal(-20.0, 4.0, -16.0, -8.0).unwrap();
+    near(moved.mean().unwrap(), 4.0 * plain.mean().unwrap() - 20.0, 1e-15);
+    near(moved.variance().unwrap(), 16.0 * plain.variance().unwrap(), 1e-15);
+    near(moved.density(-12.0), plain.density(2.0) / 4.0, 1e-15);
+    near(moved.above(-12.0), plain.above(2.0), 1e-15);
+    let normal = Distribution::normal(3.0, 2.0).unwrap();
+    let all = Distribution::truncated_normal(3.0, 2.0, f64::NEG_INFINITY, f64::INFINITY).unwrap();
+    for x in [-60.0, -9.0, 0.0, 3.0, 4.5, 20.0, 60.0] {
+        near(all.below(x), normal.below(x), 2e-13);
+        near(all.above(x), normal.above(x), 2e-13);
+        near(all.density(x), normal.density(x), 2e-13);
+    }
+    // A limit a billion deviations out leaves an exponential law.
+    let far = Distribution::truncated_normal(0.0, 1.0, 1e9, f64::INFINITY).unwrap();
+    assert_eq!(far.mean(), Some(1e9));
+    near(far.variance().unwrap(), 1e-18, 1e-15);
+    let near_far = Distribution::truncated_normal(0.0, 1.0, 1e6, f64::INFINITY).unwrap();
+    there_and_back(&near_far, 1e6, f64::INFINITY);
+
+    for (mean, deviation, low, high) in [(0.0, 0.0, 0.0, 1.0), (0.0, 1.0, 1.0, 1.0), (0.0, 1.0, 2.0, 1.0),
+        (f64::NAN, 1.0, 0.0, 1.0), (0.0, f64::INFINITY, 0.0, 1.0), (0.0, 1.0, f64::NAN, 1.0), (0.0, 1.0, 0.0, f64::NAN),
+        (0.0, 1.0, f64::INFINITY, f64::INFINITY), (0.0, 1e-200, 1.0, 2.0)] {
+        assert_eq!(Distribution::truncated_normal(mean, deviation, low, high), Err(Error::InvalidParameter));
+    }
+    for (center, k) in [(f64::NAN, 1.0), (f64::INFINITY, 1.0), (0.0, -1.0), (0.0, f64::NAN), (0.0, f64::INFINITY)] {
+        assert_eq!(Distribution::von_mises(center, k), Err(Error::InvalidParameter));
+    }
+    // Close to its center a very concentrated angle is normal.
+    let tight = Distribution::von_mises(0.0, 1e14).unwrap();
+    near(tight.variance().unwrap(), 1e-14, 1e-13);
+    near(tight.below(-2e-7), 0.02275013194817921, 1e-12);
+
+    let flood = Distribution::gumbel(3.0, 2.0).unwrap();
+    let (x, z) = (7.0f64, 2.0f64);
+    near(flood.below(x), 0.8734230184931167, 1e-15);
+    near(flood.above(x), 0.12657698150688337, 1e-15);
+    near(flood.density(x), 0.05910247579657157, 1e-15);
+    assert!(z == (x - 3.0) / 2.0);
+    near(flood.above(203.0), 3.720075976020836e-44, 1e-14);
+    near(flood.below(-5.0), 1.9423376049564073e-24, 1e-13);
+    near(flood.mean().unwrap(), 4.154431329803066, 1e-15);
+    near(flood.variance().unwrap(), 6.579736267392906, 1e-15);
+    near(flood.quantile(0.5).unwrap(), 3.733025841163329, 1e-15);
+    assert_eq!((flood.density(-1e9), flood.density(f64::INFINITY), flood.density(f64::NEG_INFINITY)), (0.0, 0.0, 0.0));
+    there_and_back(&flood, f64::NEG_INFINITY, f64::INFINITY);
+    drawn(&flood, f64::NEG_INFINITY, f64::INFINITY);
+    assert_eq!(Distribution::gumbel(0.0, 0.0), Err(Error::InvalidParameter));
+    assert_eq!(Distribution::gumbel(f64::NAN, 1.0), Err(Error::InvalidParameter));
+    println!("integrated distributions ok");
+}

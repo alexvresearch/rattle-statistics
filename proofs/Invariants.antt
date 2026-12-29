@@ -667,3 +667,16 @@ exact-count_deals = record {
   loop-left = λ now. specs.count_deals now.left now.pooled.now now.n now.observed now.side now.count now.random.old
     ≡ specs.count_deals now.rounds now.pooled.now now.n now.observed now.side zero now.args.random.old;
 }
+
+abbrev pub integral-impl-Fall-panel : goal.integral-impl-Fall-panel-given {0}
+integral-impl-Fall-panel = record {
+  loop-place = λ now. specs.panel now.self now.place-iterator now.middle now.half now.center now.sums
+    ≡ specs.panel now.self now.rule.now now.middle now.half now.center now.start;
+}
+
+abbrev pub integral-impl-Curve-lower : goal.integral-impl-Curve-lower-given {0}
+integral-impl-Curve-lower = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. now.left ≤ 200 × now.floor ≡ specs.curve_floor now.self ×
+    specs.seek_from now.self now.tail now.left now.low now.high now.x ≡ specs.curve_lower now.self now.tail;
+}

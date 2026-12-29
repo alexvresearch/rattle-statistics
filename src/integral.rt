@@ -1,0 +1,361 @@
+//! Laws whose parts come from integrating the density: the normal law
+//! between two limits, and von Mises' law on a circle.
+//!
+//! Every integral starts where its density is largest and is taken relative
+//! to the density there. So it neither underflows nor cancels, however far
+//! out the limits are.
+
+use crate::number::{asin, exp, exp_m1, minus, over, plus, root, sin, times};
+use crate::special::ln_ratio;
+
+ghost { from Prim.Native.Nat use ◌-◌ };
+ghost { from std.Path use ◌≡◌ };
+
+const PI: f64 = 3.141592653589793;
+
+/// The positive places of the Gauss-Legendre rule with 20 points on -1 to 1,
+/// each with its weight.
+const RULE: [(f64, f64); 10] = [
+    (0.9931285991850949, 0.017614007139152118),
+    (0.9639719272779138, 0.04060142980038694),
+    (0.912234428251326, 0.06267204833410907),
+    (0.8391169718222188, 0.08327674157670475),
+    (0.7463319064601508, 0.10193011981724044),
+    (0.636053680726515, 0.11819453196151841),
+    (0.5108670019508271, 0.13168863844917664),
+    (0.37370608871541955, 0.14209610931838204),
+    (0.22778585114164507, 0.14917298647260374),
+    (0.07652652113349734, 0.15275338713072584),
+];
+
+/// How the logarithm of a density falls from a place on.
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
+enum Fall {
+    /// The standard normal density from so far above its center.
+    Line(f64),
+    /// Von Mises' density with this concentration, from this angle.
+    Circle(f64, f64),
+}
+
+/// A law that is integrated.
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
+pub(crate) enum Curve {
+    /// Normal with this mean and deviation, and kept from a low to a high limit.
+    Kept(f64, f64, f64, f64),
+    /// An angle from -π to π with this concentration around zero.
+    Circle(f64),
+}
+
+type Sums = (f64, f64, f64);
+
+impl Fall {
+    #[inline(always)]
+    fn depth(self, s: f64) -> f64
+        ensures { result ≡ specs.depth self s }
+    {
+        match self {
+            Fall::Line(a) => times(s, plus(a, times(0.5, s))),
+            Fall::Circle(k, d) => times(times(2.0, k), times(sin(plus(d, times(0.5, s))), sin(times(0.5, s)))),
+        }
+    }
+
+    /// Add one point to the sums of the density, the density times `s` and
+    /// the density times the squared distance from `center`.
+    #[inline(always)]
+    fn point(self, s: f64, weight: f64, center: f64, sums: Sums) -> Sums
+        ensures { result ≡ specs.point self s weight center sums }
+    {
+        let mass = times(weight, exp(minus(0.0, self.depth(s))));
+        let away = minus(s, center);
+        (plus(sums.0, mass), plus(sums.1, times(mass, s)), plus(sums.2, times(mass, times(away, away))))
+    }
+
+    fn panel(self, rule: &[(f64, f64)], middle: f64, half: f64, center: f64, start: Sums) -> Sums
+        ensures { result ≡ specs.panel self rule.now middle half center start }
+    {
+        let mut sums = start;
+        for (place, weight) in rule {
+            let step = times(half, *place);
+            let first = self.point(minus(middle, step), *weight, center, sums);
+            sums = self.point(plus(middle, step), *weight, center, first);
+        }
+        sums
+    }
+
+    /// The three integrals over a length from the start.
+    fn span(self, length: f64, center: f64) -> Sums
+        ensures { result ≡ specs.span self length center }
+    {
+        let half = over(length, 6.0);
+        let one = self.panel(&RULE, half, half, center, (0.0, 0.0, 0.0));
+        let two = self.panel(&RULE, times(3.0, half), half, center, one);
+        let three = self.panel(&RULE, times(5.0, half), half, center, two);
+        (times(three.0, half), times(three.1, half), times(three.2, half))
+    }
+}
+
+/// The distance after which the normal density has fallen by e to the
+/// power `depth`, from a place so far above the center.
+fn reach(a: f64, depth: f64) -> f64
+    ensures { result ≡ specs.reach a depth }
+{
+    let twice = times(2.0, depth);
+    over(twice, plus(a, root(plus(times(a, a), twice))))
+}
+
+/// The angle where von Mises' density has fallen by e to the power
+/// `2 * depth` from an angle `d`, or π where it never does.
+fn turn(k: f64, depth: f64, d: f64) -> f64
+    ensures { result ≡ specs.turn k depth d }
+{
+    let part = sin(times(0.5, d));
+    let whole = plus(times(part, part), over(depth, k));
+    if whole < 1.0 { times(2.0, asin(root(whole))) } else { PI }
+}
+
+/// What counts of a length from so far above the center. The rest is below
+/// the last digit of the integral.
+fn line(a: f64, length: f64, center: f64) -> Sums
+    ensures { result ≡ specs.line a length center }
+{
+    let most = reach(a, 48.0);
+    Fall::Line(a).span(if length < most { length } else { most }, center)
+}
+
+fn arc(k: f64, d: f64, end: f64) -> Sums
+    ensures { result ≡ specs.arc k d end }
+{
+    let most = turn(k, 24.0, d);
+    let length = minus(if end < most { end } else { most }, d);
+    Fall::Circle(k, d).span(if length > 0.0 { length } else { 0.0 }, 0.0)
+}
+
+/// The parts below and above a place, and the density, for a place not below
+/// the center. All three are relative to the largest density.
+type Parts = (f64, f64, f64);
+
+fn kept_parts(mean: f64, deviation: f64, low: f64, high: f64, x: f64) -> Parts
+    ensures { result ≡ specs.kept_parts mean deviation low high x }
+{
+    let z = over(minus(x, mean), deviation);
+    let rest = line(z, over(minus(high, x), deviation), 0.0).0;
+    if low >= mean {
+        let a = over(minus(low, mean), deviation);
+        let d = over(minus(x, low), deviation);
+        let here = exp(minus(0.0, Fall::Line(a).depth(d)));
+        return (line(a, d, 0.0).0, times(here, rest), here);
+    }
+    let here = exp(minus(0.0, Fall::Line(0.0).depth(z)));
+    let left = line(0.0, over(minus(mean, low), deviation), 0.0).0;
+    (plus(left, line(0.0, z, 0.0).0), times(here, rest), here)
+}
+
+fn arc_parts(k: f64, z: f64) -> Parts
+    ensures { result ≡ specs.arc_parts k z }
+{
+    let here = exp(minus(0.0, Fall::Circle(k, 0.0).depth(z)));
+    (plus(arc(k, 0.0, PI).0, arc(k, 0.0, z).0), times(here, arc(k, z, PI).0), here)
+}
+
+#[inline(always)]
+fn swapped_parts(parts: Parts) -> Parts
+    ensures { result ≡ specs.swapped_parts parts }
+{
+    (parts.1, parts.0, parts.2)
+}
+
+/// The lowest place that a probability above zero can reach.
+fn least(mean: f64, deviation: f64, low: f64, high: f64) -> f64
+    ensures { result ≡ specs.least mean deviation low high }
+{
+    let near = if high < mean { high } else { mean };
+    let end = minus(near, times(deviation, reach(over(minus(mean, near), deviation), 800.0)));
+    if low < end { end } else { low }
+}
+
+/// Whether the limits leave a part of the normal law that can be computed.
+pub(crate) fn can_keep(mean: f64, deviation: f64, low: f64, high: f64) -> bool
+    ensures { result ≡ specs.can_keep mean deviation low high }
+{
+    if !(mean.is_finite() && deviation > 0.0 && deviation < f64::INFINITY && low < high) { return false; }
+    let from = least(mean, deviation, low, high);
+    let to = minus(0.0, least(minus(0.0, mean), deviation, minus(0.0, high), minus(0.0, low)));
+    if !(from.is_finite() && to.is_finite() && from < to) { return false; }
+    let (mass, _, _) = kept_sums(mean, deviation, low, high);
+    mass > 0.0 && mass < f64::INFINITY
+}
+
+/// The mass of the kept part, its mean and its variance.
+fn kept_sums(mean: f64, deviation: f64, low: f64, high: f64) -> Sums
+    ensures { result ≡ specs.kept_sums mean deviation low high }
+{
+    if low >= mean { return kept_beyond(mean, deviation, low, high); }
+    if high <= mean {
+        let (mass, middle, spread) = kept_beyond(minus(0.0, mean), deviation, minus(0.0, high), minus(0.0, low));
+        return (mass, minus(0.0, middle), spread);
+    }
+    let before = over(minus(mean, low), deviation);
+    let after = over(minus(high, mean), deviation);
+    let left = line(0.0, before, 0.0);
+    let right = line(0.0, after, 0.0);
+    let mass = plus(left.0, right.0);
+    let center = over(minus(right.1, left.1), mass);
+    let spread = plus(line(0.0, before, minus(0.0, center)).2, line(0.0, after, center).2);
+    (mass, plus(mean, times(deviation, center)), times(times(over(spread, mass), deviation), deviation))
+}
+
+fn kept_beyond(mean: f64, deviation: f64, low: f64, high: f64) -> Sums
+    ensures { result ≡ specs.kept_beyond mean deviation low high }
+{
+    let a = over(minus(low, mean), deviation);
+    let length = over(minus(high, low), deviation);
+    let first = line(a, length, 0.0);
+    let center = over(first.1, first.0);
+    let spread = over(line(a, length, center).2, first.0);
+    (first.0, plus(low, times(deviation, center)), times(times(spread, deviation), deviation))
+}
+
+impl Curve {
+    /// The same law with its places negated.
+    #[inline(always)]
+    fn mirror(self) -> Self
+        ensures { result ≡ specs.mirror self }
+    {
+        match self {
+            Curve::Kept(mean, deviation, low, high) => Curve::Kept(minus(0.0, mean), deviation, minus(0.0, high), minus(0.0, low)),
+            Curve::Circle(k) => Curve::Circle(k),
+        }
+    }
+
+    #[inline(always)]
+    fn low(self) -> f64
+        ensures { result ≡ specs.curve_low self }
+    {
+        match self {
+            Curve::Kept(_, _, low, _) => low,
+            Curve::Circle(_) => minus(0.0, PI),
+        }
+    }
+
+    #[inline(always)]
+    fn high(self) -> f64
+        ensures { result ≡ specs.curve_high self }
+    {
+        match self {
+            Curve::Kept(_, _, _, high) => high,
+            Curve::Circle(_) => PI,
+        }
+    }
+
+    fn floor(self) -> f64
+        ensures { result ≡ specs.curve_floor self }
+    {
+        match self {
+            Curve::Kept(mean, deviation, low, high) => least(mean, deviation, low, high),
+            Curve::Circle(k) => minus(0.0, turn(k, 400.0, 0.0)),
+        }
+    }
+
+    fn parts(self, x: f64) -> Parts
+        ensures { result ≡ specs.curve_parts self x }
+    {
+        match self {
+            Curve::Kept(mean, deviation, low, high) => {
+                if x >= mean { return kept_parts(mean, deviation, low, high, x); }
+                swapped_parts(kept_parts(minus(0.0, mean), deviation, minus(0.0, high), minus(0.0, low), minus(0.0, x)))
+            }
+            Curve::Circle(k) => if x >= 0.0 { arc_parts(k, x) } else { swapped_parts(arc_parts(k, minus(0.0, x))) },
+        }
+    }
+
+    /// The part below a place and the part above.
+    pub(crate) fn tails(self, x: f64) -> (f64, f64)
+        ensures { result ≡ specs.curve_tails self x }
+    {
+        if x <= self.low() { return (0.0, 1.0); }
+        if x >= self.high() { return (1.0, 0.0); }
+        let (below, above, _) = self.parts(x);
+        let whole = plus(below, above);
+        (over(below, whole), over(above, whole))
+    }
+
+    pub(crate) fn density(self, x: f64) -> f64
+        ensures { result ≡ specs.curve_density self x }
+    {
+        if !(x >= self.low() && x <= self.high() && x.is_finite()) { return 0.0; }
+        let (below, above, here) = self.parts(x);
+        let height = over(here, plus(below, above));
+        match self {
+            Curve::Kept(_, deviation, _, _) => over(height, deviation),
+            Curve::Circle(_) => height,
+        }
+    }
+
+    pub(crate) fn mean(self) -> f64
+        ensures { result ≡ specs.curve_mean self }
+    {
+        match self {
+            Curve::Kept(mean, deviation, low, high) => kept_sums(mean, deviation, low, high).1,
+            Curve::Circle(_) => 0.0,
+        }
+    }
+
+    pub(crate) fn variance(self) -> f64
+        ensures { result ≡ specs.curve_variance self }
+    {
+        match self {
+            Curve::Kept(mean, deviation, low, high) => kept_sums(mean, deviation, low, high).2,
+            Curve::Circle(k) => {
+                let half = arc(k, 0.0, PI);
+                over(half.2, half.0)
+            }
+        }
+    }
+
+    /// The place with this part above it.
+    pub(crate) fn upper(self, tail: f64) -> f64
+        ensures { result ≡ specs.curve_upper self tail }
+    {
+        minus(0.0, self.mirror().lower(tail))
+    }
+
+    /// The place with this part below it. Newton's method on the logarithms
+    /// of the part and of the distance from the lowest place does most of the
+    /// work, and halving catches what it misses.
+    pub(crate) fn lower(self, tail: f64) -> f64
+        ensures { result ≡ specs.curve_lower self tail }
+    {
+        if !(tail > 0.0) { return self.low(); }
+        let floor = self.floor();
+        let mut low = floor;
+        let mut high = minus(0.0, self.mirror().floor());
+        let mut x = plus(times(0.5, low), times(0.5, high));
+        let mut left = 200usize;
+        while left > 0 {
+            let (below, above, here) = self.parts(x);
+            let part = over(below, plus(below, above));
+            if part == tail { break; }
+            if part < tail { low = x; } else { high = x; }
+            let distance = minus(x, floor);
+            let step = times(ln_ratio(tail, part), over(over(below, here), self.stretch(distance)));
+            let middle = plus(times(0.5, low), times(0.5, high));
+            if !(middle > low && middle < high) { break; }
+            let next = if step < -1.0 { plus(floor, times(distance, exp(step))) } else { plus(x, times(distance, exp_m1(step))) };
+            if next == x { break; }
+            x = if next > low && next < high && (left > 170 || left % 2 == 0) { next } else { middle };
+            left -= 1;
+        }
+        x
+    }
+
+    /// A distance in units of the density.
+    #[inline(always)]
+    fn stretch(self, distance: f64) -> f64
+        ensures { result ≡ specs.stretch self distance }
+    {
+        match self {
+            Curve::Kept(_, deviation, _, _) => over(distance, deviation),
+            Curve::Circle(_) => distance,
+        }
+    }
+}

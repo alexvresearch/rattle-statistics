@@ -1,0 +1,244 @@
+-- Laws whose parts come from integrating the density, relative to its
+-- largest value.
+from Prim.Native.Nat use ℕ, suc, zero, ◌%◌
+from Rattle.statistics.specs.Numbers use asin_of, exp_m1_of, exp_of, gap_of, product_of, ratio_of, root_of, sin_of, sum_of
+from Rattle.statistics.specs.Special use ln_ratio
+from Rattle.statistics.types use integral-Curve, integral-Fall
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use eq, le, lt
+from RattleIeee.Float use Float, binary64, inf
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+
+abbrev Curve : Type 0
+Curve = integral-Curve
+
+abbrev Fall : Type 0
+Fall = integral-Fall
+
+abbrev n0 : Float
+n0 = (of_bits binary64 0)
+
+abbrev n1 : Float
+n1 = (of_bits binary64 4607182418800017408)
+
+abbrev n2 : Float
+n2 = (of_bits binary64 4611686018427387904)
+
+abbrev half : Float
+half = (of_bits binary64 4602678819172646912)
+
+abbrev pi : Float
+pi = (of_bits binary64 4614256656552045848)
+
+abbrev opposite : Float → Float
+opposite = gap_of n0
+
+abbrev pub Sums : Type 0
+Sums = Float × Float × Float
+
+-- The positive places of the Gauss-Legendre rule with 20 points on -1 to 1,
+-- each with its weight.
+abbrev pub rule : List (Float × Float)
+rule =
+  [ (of_bits binary64 4607120526723718368, of_bits binary64 4580734113311680687)
+  , (of_bits binary64 4606857906770245279, of_bits binary64 4586012103727625855)
+  , (of_bits binary64 4606391896807570834, of_bits binary64 4589180417679549557)
+  , (of_bits binary64 4605733313308514023, of_bits binary64 4590665142300500554)
+  , (of_bits binary64 4604897579736933710, of_bits binary64 4592009259857192993)
+  , (of_bits binary64 4603904281784291547, of_bits binary64 4593181234264750920)
+  , (of_bits binary64 4602776700424519671, of_bits binary64 4593912603514924543)
+  , (of_bits binary64 4600403710325445316, of_bits binary64 4594287572170351925)
+  , (of_bits binary64 4597374870485109696, of_bits binary64 4594542543540869522)
+  , (of_bits binary64 4590178737656137392, of_bits binary64 4594671541069427568)
+  ]
+
+unfoldable pub depth : Fall → Float → Float
+depth (integral-Fall.Line a) s = product_of s (sum_of a (product_of half s))
+depth (integral-Fall.Circle k d) s = product_of (product_of n2 k) (product_of (sin_of (sum_of d (product_of half s))) (sin_of (product_of half s)))
+
+unfoldable pub point : Fall → Float → Float → Float → Sums → Sums
+point fall s weight center sums =
+  let mass = product_of weight (exp_of (opposite (depth fall s))) in
+  let away = gap_of s center in
+  (sum_of sums.0 mass, sum_of sums.1 (product_of mass s), sum_of sums.2 (product_of mass (product_of away away)))
+
+abbrev pub panel : Fall → List (Float × Float) → Float → Float → Float → Sums → Sums
+panel fall [] middle width center sums = sums
+panel fall (row ∷ rows) middle width center sums =
+  let step = product_of width row.0 in
+  panel fall rows middle width center
+    (point fall (sum_of middle step) row.1 center (point fall (gap_of middle step) row.1 center sums))
+
+unfoldable pub span : Fall → Float → Float → Sums
+span fall length center =
+  let width = ratio_of length (of_bits binary64 4618441417868443648) in
+  let one = panel fall rule width width center (n0, n0, n0) in
+  let two = panel fall rule (product_of (of_bits binary64 4613937818241073152) width) width center one in
+  let three = panel fall rule (product_of (of_bits binary64 4617315517961601024) width) width center two in
+  (product_of three.0 width, product_of three.1 width, product_of three.2 width)
+
+unfoldable pub reach : Float → Float → Float
+reach a deep =
+  let twice = product_of n2 deep in
+  ratio_of twice (sum_of a (root_of (sum_of (product_of a a) twice)))
+
+unfoldable pub turn : Float → Float → Float → Float
+turn k deep d =
+  let part = sin_of (product_of half d) in
+  let total = sum_of (product_of part part) (ratio_of deep k) in
+  cond (lt total n1) (product_of n2 (asin_of (root_of total))) pi
+
+unfoldable pub line : Float → Float → Float → Sums
+line a length center =
+  let most = reach a (of_bits binary64 4631952216750555136) in
+  span (integral-Fall.Line a) (cond (lt length most) length most) center
+
+unfoldable pub arc : Float → Float → Float → Sums
+arc k d end =
+  let most = turn k (of_bits binary64 4627448617123184640) d in
+  let length = gap_of (cond (lt end most) end most) d in
+  span (integral-Fall.Circle k d) (cond (lt n0 length) length n0) n0
+
+unfoldable pub kept_parts : Float → Float → Float → Float → Float → Sums
+kept_parts mean deviation low high x =
+  let z = ratio_of (gap_of x mean) deviation in
+  let rest = (line z (ratio_of (gap_of high x) deviation) n0).0 in
+  let a = ratio_of (gap_of low mean) deviation in
+  let d = ratio_of (gap_of x low) deviation in
+  let inner = exp_of (opposite (depth (integral-Fall.Line a) d)) in
+  let here = exp_of (opposite (depth (integral-Fall.Line n0) z)) in
+  let left = (line n0 (ratio_of (gap_of mean low) deviation) n0).0 in
+  cond (le mean low)
+    ((line a d n0).0, product_of inner rest, inner)
+    (sum_of left (line n0 z n0).0, product_of here rest, here)
+
+unfoldable pub arc_parts : Float → Float → Sums
+arc_parts k z =
+  let here = exp_of (opposite (depth (integral-Fall.Circle k n0) z)) in
+  (sum_of (arc k n0 pi).0 (arc k n0 z).0, product_of here (arc k z pi).0, here)
+
+abbrev pub swapped_parts : Sums → Sums
+swapped_parts parts = (parts.1, parts.0, parts.2)
+
+unfoldable pub least : Float → Float → Float → Float → Float
+least mean deviation low high =
+  let near = cond (lt high mean) high mean in
+  let end = gap_of near (product_of deviation (reach (ratio_of (gap_of mean near) deviation) (of_bits binary64 4650248090236747776))) in
+  cond (lt low end) end low
+
+unfoldable pub kept_beyond : Float → Float → Float → Float → Sums
+kept_beyond mean deviation low high =
+  let a = ratio_of (gap_of low mean) deviation in
+  let length = ratio_of (gap_of high low) deviation in
+  let first = line a length n0 in
+  let center = ratio_of first.1 first.0 in
+  let spread = ratio_of (line a length center).2 first.0 in
+  (first.0, sum_of low (product_of deviation center), product_of (product_of spread deviation) deviation)
+
+unfoldable pub kept_sums : Float → Float → Float → Float → Sums
+kept_sums mean deviation low high =
+  let back = kept_beyond (opposite mean) deviation (opposite high) (opposite low) in
+  let before = ratio_of (gap_of mean low) deviation in
+  let after = ratio_of (gap_of high mean) deviation in
+  let left = line n0 before n0 in
+  let right = line n0 after n0 in
+  let mass = sum_of left.0 right.0 in
+  let center = ratio_of (gap_of right.1 left.1) mass in
+  let spread = sum_of (line n0 before (opposite center)).2 (line n0 after center).2 in
+  cond (le mean low) (kept_beyond mean deviation low high)
+    (cond (le high mean) (back.0, opposite back.1, back.2)
+      (mass, sum_of mean (product_of deviation center), product_of (product_of (ratio_of spread mass) deviation) deviation))
+
+unfoldable pub can_keep : Float → Float → Float → Float → Bool
+can_keep mean deviation low high =
+  let start = least mean deviation low high in
+  let end = opposite (least (opposite mean) deviation (opposite high) (opposite low)) in
+  let mass = (kept_sums mean deviation low high).0 in
+  (is_finite mean && lt n0 deviation && lt deviation (inf false) && lt low high)
+    && (is_finite start && is_finite end && lt start end)
+    && (lt n0 mass && lt mass (inf false))
+
+abbrev pub mirror : Curve → Curve
+mirror (integral-Curve.Kept mean deviation low high) = integral-Curve.Kept (opposite mean) deviation (opposite high) (opposite low)
+mirror (integral-Curve.Circle k) = integral-Curve.Circle k
+
+abbrev pub curve_low : Curve → Float
+curve_low (integral-Curve.Kept mean deviation low high) = low
+curve_low (integral-Curve.Circle k) = opposite pi
+
+abbrev pub curve_high : Curve → Float
+curve_high (integral-Curve.Kept mean deviation low high) = high
+curve_high (integral-Curve.Circle k) = pi
+
+abbrev pub curve_floor : Curve → Float
+curve_floor (integral-Curve.Kept mean deviation low high) = least mean deviation low high
+curve_floor (integral-Curve.Circle k) = opposite (turn k (of_bits binary64 4645744490609377280) n0)
+
+unfoldable pub curve_parts : Curve → Float → Sums
+curve_parts (integral-Curve.Kept mean deviation low high) x =
+  cond (le mean x) (kept_parts mean deviation low high x)
+    (swapped_parts (kept_parts (opposite mean) deviation (opposite high) (opposite low) (opposite x)))
+curve_parts (integral-Curve.Circle k) x = cond (le n0 x) (arc_parts k x) (swapped_parts (arc_parts k (opposite x)))
+
+abbrev pub curve_tails : Curve → Float → Float × Float
+curve_tails curve x =
+  let parts = curve_parts curve x in
+  let total = sum_of parts.0 parts.1 in
+  cond (le x (curve_low curve)) (n0, n1)
+    (cond (le (curve_high curve) x) (n1, n0) (ratio_of parts.0 total, ratio_of parts.1 total))
+
+-- A distance in units of the density.
+abbrev pub stretch : Curve → Float → Float
+stretch (integral-Curve.Kept mean deviation low high) distance = ratio_of distance deviation
+stretch (integral-Curve.Circle k) distance = distance
+
+abbrev pub curve_density : Curve → Float → Float
+curve_density curve x =
+  let parts = curve_parts curve x in
+  cond (le (curve_low curve) x && le x (curve_high curve) && is_finite x)
+    (stretch curve (ratio_of parts.2 (sum_of parts.0 parts.1))) n0
+
+abbrev pub curve_mean : Curve → Float
+curve_mean (integral-Curve.Kept mean deviation low high) = (kept_sums mean deviation low high).1
+curve_mean (integral-Curve.Circle k) = n0
+
+abbrev pub curve_variance : Curve → Float
+curve_variance (integral-Curve.Kept mean deviation low high) = (kept_sums mean deviation low high).2
+curve_variance (integral-Curve.Circle k) = ratio_of (arc k n0 pi).2 (arc k n0 pi).0
+
+abbrev pub Steering : Type 0
+Steering = Float → Float → Float → Float
+
+-- One round: look at the part here, narrow the place from the side that is
+-- off, and go on from Newton's next place or from the middle.
+abbrev pub seek_next : Curve → Float → ℕ → Steering → Steering
+seek_next curve tail left go low high x =
+  let parts = curve_parts curve x in
+  let part = ratio_of parts.0 (sum_of parts.0 parts.1) in
+  let less = lt part tail in
+  let bottom = cond less x low in
+  let ceiling = cond less high x in
+  let distance = gap_of x (curve_floor curve) in
+  let step = product_of (ln_ratio tail part) (ratio_of (ratio_of parts.0 parts.2) (stretch curve distance)) in
+  let middle = sum_of (product_of half bottom) (product_of half ceiling) in
+  let next = cond (lt step (of_bits binary64 13830554455654793216)) (sum_of (curve_floor curve) (product_of distance (exp_of step))) (sum_of x (product_of distance (exp_m1_of step))) in
+  let quick = lt bottom next && lt next ceiling && (ltb 170 left || eqb (left % 2) 0) in
+  cond (eq part tail) x
+    (cond (lt bottom middle && lt middle ceiling)
+      (cond (eq next x) x (go bottom ceiling (cond quick next middle))) x)
+
+unfoldable pub seek_from : Curve → Float → ℕ → Steering
+seek_from curve tail zero = λ low high x. x
+seek_from curve tail (suc left) = seek_next curve tail (suc left) (seek_from curve tail left)
+
+unfoldable pub curve_lower : Curve → Float → Float
+curve_lower curve tail =
+  let low = curve_floor curve in
+  let high = opposite (curve_floor (mirror curve)) in
+  cond (lt n0 tail) (seek_from curve tail 200 low high (sum_of (product_of half low) (product_of half high))) (curve_low curve)
+
+abbrev pub curve_upper : Curve → Float → Float
+curve_upper curve tail = opposite (curve_lower (mirror curve) tail)

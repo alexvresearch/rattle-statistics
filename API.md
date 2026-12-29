@@ -20,6 +20,9 @@ Shapes and degrees of freedom go up to 1e9.
 | `beta(a, b)` | A probability, between 0 and 1. |
 | `student(freedom)`, `fisher(above, below)` | Of the t and the F statistic. |
 | `weibull(shape, scale)`, `pareto(shape, least)` | Lifetimes, and sizes with a heavy tail. |
+| `truncated_normal(mean, deviation, low, high)` (unreleased on main) | The bell curve, kept between two limits. |
+| `von_mises(center, concentration)` (unreleased on main) | An angle in radians. |
+| `gumbel(mode, scale)` (unreleased on main) | The largest of many values. |
 | `cauchy(center, scale)`, `logistic(center, scale)`, `laplace(center, scale)` | Bells with heavier tails. |
 
 | Method | Result |
@@ -46,6 +49,29 @@ endpoint when the quantile rounds to it. A draw applies the inverse
 to one `Random::uniform()` value. The mean is the average of all three
 parameters. With f equal to the mass below the mode, the variance is
 width² × (1 − f + f²) / 18.
+
+### Limits, angles and extremes (unreleased on main)
+
+`truncated_normal` takes the mean and deviation from before the cut.
+`mean()` and `variance()` are those of what is left. Either limit can be
+infinite. The limits can lie on one side of the mean, any number of
+deviations out: the law above 1,000 deviations is as accurate as the one
+above zero. Limits that aren't in order, or that leave nothing a float can
+hold, give `InvalidParameter`. Every quantile and draw is within the limits.
+
+`von_mises` covers one turn, from `center - π` to `center + π`. Bring angles
+into that turn before you ask for a density or a probability. The variance is
+that of the angle as a number on the turn. A concentration of zero spreads the
+angle evenly, and a large one is close to a normal law with a variance of
+1 / concentration.
+
+Both integrate the density by a Gauss-Legendre rule of 60 points for
+each part, relative to the largest density in it. The [tests](tests/integrals.rt)
+agree with [integrals of 50 digits](tests/integral_reference.py) to 1e-13. Quantiles
+and draws search for the place, so a draw takes about ten such integrals.
+
+`gumbel` is the law of a maximum, with `below(x) = exp(-exp(-(x - mode) / scale))`.
+For a minimum, negate the values.
 
 ## Counts
 

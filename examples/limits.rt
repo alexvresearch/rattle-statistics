@@ -1,0 +1,25 @@
+//! A machine fills bags to 500 g, give or take 6 g, and a scale rejects
+//! every bag under 495 g. What do the bags in the shop weigh? Then: which way
+//! does the wind blow, and how high will the worst flood of a year rise?
+use statistics::{Distribution, Random};
+
+fn main() {
+    let bags = Distribution::truncated_normal(500.0, 6.0, 495.0, f64::INFINITY).unwrap();
+    println!("A bag in the shop holds {:.1} g on average, and one in a hundred over {:.1} g.",
+        bags.mean().unwrap(), bags.quantile_above(0.01).unwrap());
+
+    // Angles in radians, east is zero and north is a quarter turn.
+    let wind = Distribution::von_mises(0.7, 4.0).unwrap();
+    println!("Half of the time the wind comes from {:.2} to {:.2}.", wind.quantile(0.25).unwrap(), wind.quantile(0.75).unwrap());
+
+    let flood = Distribution::gumbel(3.1, 0.4).unwrap();
+    let wall = flood.quantile_above(0.01).unwrap();
+    println!("A wall of {wall:.2} m holds in 99 years of 100.");
+    let mut random = Random::new(12);
+    let mut over = 0usize;
+    for height in flood.sample(10000, &mut random) {
+        if height > wall { over += 1; }
+    }
+    println!("In 10,000 simulated years it failed {over} times.");
+    assert!(bags.below(495.0) == 0.0 && over > 60 && over < 140);
+}

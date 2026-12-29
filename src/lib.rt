@@ -9,6 +9,7 @@ mod distribution;
 pub mod exact;
 pub mod fit;
 pub mod hypothesis;
+mod integral;
 pub mod intervals;
 mod number;
 pub mod panel;

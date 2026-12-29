@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Use a normal law between two limits with `Distribution::truncated_normal`,
+  angles with `Distribution::von_mises` and yearly maxima with
+  `Distribution::gumbel`.
 - Test a difference of means or a paired mean on samples of any size with
   `exact::sampled_permutation_mean` and `exact::sampled_sign_flip_mean`.
 - Test Kendall's tau-b on tied or longer rankings with `ranks::kendall_test`.
