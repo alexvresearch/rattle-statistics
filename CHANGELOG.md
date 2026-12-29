@@ -2,6 +2,11 @@
 
 ## Unreleased on main
 
+- Compare small rectangular count tables with `exact::fisher_table`.
+  It reports the number of feasible tables, checked integer weights and
+  a two-sided probability. The search stops before enumeration if the
+  table would require more than 65,536 candidate states.
+
 - Test normality for 3 to 5000 observations with `normality::shapiro_wilk`
   and read the lower-tail probability alongside W.
 

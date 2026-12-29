@@ -453,6 +453,51 @@ up to a threshold counts exactly the values at or below it.
 | `mann_whitney(a, b, side)` (unreleased on main) | Number of pairs with the value from `a` strictly larger. |
 | `wilcoxon(differences, side)` (unreleased on main) | Wilcoxon's positive rank sum with exact sign probabilities. |
 
+### Fisher test for small rectangular tables (unreleased on main)
+
+`exact::fisher_table(table)` takes a slice of rows (`&[&[u64]]`) and returns
+`Result<FisherTable, Error>`. Use it for a two-sided test of independence
+conditional on all row and column totals. For a directional 2 × 2 test use
+`exact::fisher_exact_test`. The specialized `exact::fisher_2x3` also accepts
+3 × 2 tables by transposition and has different work limits.
+
+The function stops at the first failed check, in this order.
+
+| Stage | Check and error |
+| --- | --- |
+| Dimensions | Check the number of rows, then the width of the first row. Each must be between 2 and 16 inclusive or the result is `Error::InvalidParameter`. |
+| Margins | Check the first row total, then each remaining row in input order. A different width gives `Error::LengthMismatch` before that row is summed. Any row total over 255 gives `Error::InvalidParameter`. |
+| Search size | More than 65,536 candidate states gives `Error::InvalidParameter` before evaluating any weights. |
+| Weights | Check the observed table first, then the feasible candidates. A binomial coefficient calculation, product or sum exceeding `u64` gives `Error::CountOverflow`, even if the final p-value would fit. |
+
+For C columns, each row except the last contributes `(r + 1)^(C − 1)` choices
+when its total is r. Multiply those factors for the search size. The rightmost
+cell follows from the row total. The final row follows from the column totals.
+Some choices are infeasible. Putting the largest row last can reduce the work.
+Empty margins are allowed. An all-zero table has one assignment and p = 1.
+
+Each row has as many label assignments as its multinomial coefficient.
+The calculation multiplies successive binomial coefficients within each row
+and multiplies the results across rows. It compares these weights as integers,
+including ties in the two-sided tail. The specialized 2 × 3 test counts
+assignments within columns, so the same p-value can have different numerators
+and denominators.
+
+| Field | Meaning |
+| --- | --- |
+| `tables` | Number of feasible tables |
+| `tail` | Weight of all tables no more likely than the observed table |
+| `total` | Sum of all feasible weights |
+| `p` | Ratio of `tail` to `total` after conversion to `f64` |
+
+The [enumeration proof](proofs/RectangleSpace.antt) covers the search size
+and the correspondence between accepted states and tables with the supplied
+margins. For a separate check of the weights, run
+`python3 tests/fisher_table_reference.py`. This [reference](tests/fisher_table_reference.py)
+permutes individual labels for the tiny [test fixtures](tests/fisher_table.rt).
+The [clinic example](examples/fisher_table.rt) has 21 feasible tables and
+a two-sided p-value of 6/90.
+
 ### Fisher test for two rows and three columns (unreleased on main)
 
 `exact::fisher_2x3(first, second)` takes two triples of `u32` counts and

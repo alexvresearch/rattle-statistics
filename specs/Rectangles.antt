@@ -1,0 +1,127 @@
+from Prim.Native.Nat use ℕ, zero, suc, min, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.specs.Numbers use whole, ratio_of
+from Rattle.statistics.specs.Tables use table_ways, table_walk, include_table
+from Rattle.statistics.types use Error, exact-FisherTable
+from RattleGenerated.Prelude use Result, Ok, Err, Option, Some, None, length
+from RattleOwnership.References use RefValue
+from native.Bool use eqb, ltb
+from std.Bool use Bool, false, cond, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌
+
+abbrev Row : Type 0
+Row = List ℕ
+abbrev Grid : Type 0
+Grid = List Row
+abbrev Borrowed : Type 0
+Borrowed = List (RefValue Row)
+abbrev Tally : Type 0
+Tally = ℕ × ℕ × ℕ
+
+abbrev pub rect_total : Row → ℕ → Result ℕ Error
+rect_total [] n = Ok n
+rect_total (x ∷ xs) n =
+  let next = min (n + x) (2 ^ 64 - 1) in
+  cond (ltb 255 next) (Err Error.InvalidParameter) (rect_total xs next)
+
+abbrev pub rect_add : Row → Row → Row → Result Row Error
+rect_add [] row done = Ok done
+rect_add (c ∷ cols) [] done = Ok done
+rect_add (c ∷ cols) (x ∷ xs) done =
+  cond (ltb (c + x) (2 ^ 64)) (rect_add cols xs (done ++ [ c + x ])) (Err Error.CountOverflow)
+
+abbrev pub rect_gather : ℕ → Borrowed → Row → Row → Result (Row × Row) Error
+rect_gather width [] rows cols = Ok (rows, cols)
+rect_gather width (r ∷ rest) rows cols =
+  cond (eqb (length r.now) width)
+    (with_result (rect_total r.now 0) (λ total.
+     with_result (rect_add cols r.now []) (λ next.
+       rect_gather width rest (rows ++ [ total ]) next))) (Err Error.LengthMismatch)
+
+abbrev pub rect_margins : Row → Borrowed → Result (Row × Row) Error
+rect_margins first rest =
+  with_result (rect_total first 0) (λ total. rect_gather (length first) rest [ total ] first)
+
+abbrev pub rect_extend : ℕ → ℕ → ℕ → Result ℕ Error
+rect_extend zero total states = Ok states
+rect_extend (suc width) total states =
+  let next = states * (total + 1) in
+  cond (ltb 65536 next) (Err Error.InvalidParameter) (rect_extend width total next)
+
+abbrev pub rect_widen : ℕ → ℕ → ℕ → Result ℕ Error
+rect_widen width total start =
+  cond (ltb 255 total) (Err Error.InvalidParameter) (rect_extend width total start)
+
+abbrev pub rect_states : Row → ℕ → ℕ → Result ℕ Error
+rect_states [] width states = Ok states
+rect_states (r ∷ rest) width states =
+  cond (eqb (length rest) 0) (Ok states)
+    (with_result (rect_widen width r states) (rect_states rest width))
+
+abbrev pub rect_take : Row → ℕ → ℕ → ℕ → Row → Row → Option (Row × Row × ℕ)
+rect_take [] base code balance row remain =
+  cond (eqb balance 0) (Some (row, remain, code)) None
+rect_take (c ∷ cols) base code balance row remain =
+  let last = eqb (length cols) 0 in
+  let cell = cond last balance (code % base) in
+  cond (ltb c cell || ltb balance cell) None
+    (rect_take cols base (cond last code (code / base)) (balance - cell)
+      (row ++ [ cell ]) (remain ++ [ c - cell ]))
+
+abbrev pub rect_row : Row → ℕ → ℕ → Option (Row × Row × ℕ)
+rect_row cols total code =
+  cond (ltb 255 total) None (rect_take cols (total + 1) code total [] [])
+
+abbrev pub rect_balances : Row → ℕ → Bool
+rect_balances [] need = eqb need 0
+rect_balances (c ∷ cols) need =
+  cond (ltb need c) false (rect_balances cols (need - c))
+
+abbrev pub rect_decode : Row → Row → ℕ → Grid → Option Grid
+rect_decode [] remain code done = None
+rect_decode (r ∷ rest) remain code done =
+  cond (eqb (length rest) 0)
+    (cond (eqb code 0) (cond (rect_balances remain r) (Some (done ++ [ remain ])) None) None)
+    (elim (rect_row remain r code) [
+       None ↦ None
+     | Some next ↦ rect_decode rest next.1 next.2 (done ++ [ next.0 ])
+     ])
+
+abbrev pub rect_weight : Row → ℕ → ℕ → Result ℕ Error
+rect_weight [] size weight = Ok weight
+rect_weight (x ∷ xs) size weight =
+  let n = size + x in
+  cond (ltb n (2 ^ 64))
+    (with_result (table_ways n x) (λ count.
+      cond (ltb (weight * count) (2 ^ 64)) (rect_weight xs n (weight * count)) (Err Error.CountOverflow)))
+    (Err Error.CountOverflow)
+
+abbrev pub rect_observed : Borrowed → ℕ → Result ℕ Error
+rect_observed [] weight = Ok weight
+rect_observed (r ∷ rest) weight = with_result (rect_weight r.now 0 weight) (rect_observed rest)
+
+abbrev pub rect_candidate : Grid → ℕ → Result ℕ Error
+rect_candidate [] weight = Ok weight
+rect_candidate (r ∷ rest) weight = with_result (rect_weight r 0 weight) (rect_candidate rest)
+
+abbrev pub rect_state : Row → Row → ℕ → ℕ → Tally → Result Tally Error
+rect_state rows cols seen code done = elim (rect_decode rows cols code []) [
+    None ↦ Ok done
+  | Some grid ↦ with_result (rect_candidate grid 1) (λ weight. include_table seen weight done)
+  ]
+
+abbrev pub rect_enumerate : Row → Row → ℕ → ℕ → Result Tally Error
+rect_enumerate rows cols seen states = table_walk (rect_state rows cols seen) states (0, 0, 0)
+
+abbrev pub fisher_table : Borrowed → Result exact-FisherTable Error
+fisher_table [] = Err Error.InvalidParameter
+fisher_table (first ∷ rest) =
+  let height = length (first ∷ rest) in
+  let width = length first.now in
+  cond (ltb height 2 || ltb 16 height || ltb width 2 || ltb 16 width) (Err Error.InvalidParameter)
+    (with_result (rect_margins first.now rest) (λ sums.
+     with_result (rect_states sums.0 (width - 1) 1) (λ states.
+     with_result (rect_observed (first ∷ rest) 1) (λ seen.
+     with_result (rect_enumerate sums.0 sums.1 seen states) (λ done.
+       Ok (record { tables = done.0; tail = done.1; total = done.2;
+                    p = ratio_of (whole done.1) (whole done.2); }))))))

@@ -826,3 +826,76 @@ kernel-impl-GaussianKernel-densities = record {
   loop-observation = λ now. specs.kernel_fold now.self.now.law now.observation-iterator now.points.now (length now.observations.now) now.totals
     ≡ specs.kernel_block now.self.now now.observations.now now.points.now;
 }
+
+abbrev pub rectangle-row_total : goal.rectangle-row_total-given {0}
+rectangle-row_total = record {
+  loop-cell = λ now. specs.rect_total now.cell-iterator now.total ≡ specs.rect_total now.row.now 0;
+}
+
+abbrev pub rectangle-add_counts : goal.rectangle-add_counts-given {0}
+rectangle-add_counts = record {
+  loop-col-measure = λ now. length now.cols;
+  loop-col = λ now. specs.rect_add now.cols.now now.row.now now.done
+    ≡ specs.rect_add now.args.cols.now now.args.row.now [];
+}
+
+abbrev pub rectangle-margins : goal.rectangle-margins-given {0}
+rectangle-margins = record {
+  loop-row = λ now. specs.rect_gather (length now.first.now) now.row-iterator now.rows now.cols
+    ≡ specs.rect_margins now.first.now now.rest.now;
+}
+
+abbrev pub rectangle-widen : goal.rectangle-widen-given {0}
+rectangle-widen = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.rect_extend now.left now.total now.states
+    ≡ specs.rect_widen now.width now.total now.start;
+}
+
+abbrev pub rectangle-state_count : goal.rectangle-state_count-given {0}
+rectangle-state_count = record {
+  loop-rows-measure = λ now. length now.rows;
+  loop-rows = λ now. specs.rect_states now.rows.now now.width now.states
+    ≡ specs.rect_states now.args.rows.now now.width 1;
+}
+
+abbrev pub rectangle-take_row : goal.rectangle-take_row-given {0}
+rectangle-take_row = record {
+  loop-cols-measure = λ now. length now.cols;
+  loop-cols = λ now. specs.rect_take now.cols.now (now.total + 1) now.code now.balance now.row now.remain
+    ≡ specs.rect_row now.args.cols.now now.total now.args.code;
+}
+
+abbrev pub rectangle-balances : goal.rectangle-balances-given {0}
+rectangle-balances = record {
+  loop-col = λ now. specs.rect_balances now.col-iterator now.need ≡ specs.rect_balances now.cols.now now.args.need;
+}
+
+abbrev pub rectangle-decode : goal.rectangle-decode-given {0}
+rectangle-decode = record {
+  loop-rows-measure = λ now. length now.rows;
+  loop-rows = λ now. specs.rect_decode now.rows.now now.remain now.code now.done
+    ≡ specs.rect_decode now.args.rows.now now.cols.now now.args.code [];
+}
+
+abbrev pub rectangle-row_weight : goal.rectangle-row_weight-given {0}
+rectangle-row_weight = record {
+  loop-cell = λ now. specs.rect_weight now.cell-iterator now.size now.weight ≡ specs.rect_weight now.row.now 0 now.start;
+}
+
+abbrev pub rectangle-observed_weight : goal.rectangle-observed_weight-given {0}
+rectangle-observed_weight = record {
+  loop-row = λ now. specs.rect_observed now.row-iterator now.weight ≡ specs.rect_observed now.table.now 1;
+}
+
+abbrev pub rectangle-candidate_weight : goal.rectangle-candidate_weight-given {0}
+rectangle-candidate_weight = record {
+  loop-row = λ now. specs.rect_candidate now.row-iterator now.weight ≡ specs.rect_candidate now.table.now 1;
+}
+
+abbrev pub rectangle-enumerate : goal.rectangle-enumerate-given {0}
+rectangle-enumerate = record {
+  loop-left-measure = λ now. now.left;
+  loop-left = λ now. specs.table_walk (specs.rect_state now.rows.now now.cols.now now.seen) now.left now.done
+    ≡ specs.rect_enumerate now.rows.now now.cols.now now.seen now.states;
+}

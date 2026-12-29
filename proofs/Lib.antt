@@ -1,4 +1,5 @@
 pub mod TableSpace
+pub mod RectangleSpace
 pub mod MatrixShape
 pub mod KernelShape
 pub mod Panel

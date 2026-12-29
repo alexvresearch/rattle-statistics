@@ -107,6 +107,7 @@ That is `p`. A small one speaks against luck, but it isn't the chance that you a
 | Is a probability different from a number? | `binomial_test` |
 | Do two groups succeed equally often? | `fisher_exact_test` |
 | Do three groups have the same success rate? | [`exact::fisher_2x3`](../examples/fisher_2x3.rt) on unreleased main |
+| Are the row and column labels associated in a small table with fixed margins? | [`exact::fisher_table`](../examples/fisher_table.rt) on unreleased main |
 | Do the rows of a table of counts differ? | `independence_test` |
 | Do counts fit what was expected? | `fit_test` |
 
@@ -120,6 +121,12 @@ likely than the observed one. The two-sided p-value is 6/924.
 Run `./run examples/fisher_2x3.rt` from the project root. See the
 [count limits](../API.md#fisher-test-for-two-rows-and-three-columns-unreleased-on-main)
 before applying the test to larger groups.
+
+For a 3 × 3 example run `./run examples/fisher_table.rt`. Each clinic has
+two observations, all in the same outcome category. The test compares this
+pattern with every table having the same row and column totals. See the
+[search limits](../API.md#fisher-test-for-small-rectangular-tables-unreleased-on-main)
+before choosing the test.
 
 The t tests suppose that the means are close to normal, which holds for
 large samples, or for small ones from a normal distribution. The rank tests

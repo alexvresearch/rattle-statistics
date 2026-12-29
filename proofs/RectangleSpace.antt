@@ -1,0 +1,259 @@
+-- The free cells of a rectangular table are mixed-radix digits.
+-- All claims about the search are independent of the table weights.
+mod RectangleSpace where
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.specs.Rectangles use rect_take, rect_row, rect_decode, rect_balances,
+  rect_extend, rect_widen, rect_states
+from Rattle.statistics.specs.Tables use table_walk
+from Rattle.statistics.crate.proofs.TableSpace use one-index
+from Rattle.statistics.types use Error
+from RattleGenerated.Prelude use Err, Ok, Result, Option, Some, None, length
+from RattleSep.Proofs.Ieee.Numbers use digits_div, digits_mod
+from native.Bool use eqb, ltb
+from native.Nat use div-add-mod', mul-le-mul_right, pow-suc
+from std.Bool use true, cond
+from std.List use List, [], ◌∷◌, ◌++◌, append_assoc, append-nil
+from std.Path use ap, refl, sym, subst, ◌∙◌, ◌≡◌
+
+abbrev Row : Type 0
+Row = List ℕ
+abbrev Grid : Type 0
+Grid = List Row
+abbrev Taken : Type 0
+Taken = Row × Row × ℕ
+
+-- A cell consumes its own column only. The final row must use every balance.
+abbrev pub Sum : Row → ℕ
+Sum [] = 0
+Sum (c ∷ cols) = c + Sum cols
+
+abbrev pub Fits : Row → Row → Type 0
+Fits [] [] = Unit {0}
+Fits [] (_ ∷ _) = ⊥
+Fits (_ ∷ _) [] = ⊥
+Fits (x ∷ xs) (c ∷ cols) = (x ≤ c) × Fits xs cols
+
+abbrev pub remaining : Row → Row → Row
+remaining [] cols = []
+remaining (_ ∷ _) [] = []
+remaining (x ∷ xs) (c ∷ cols) = (c - x) ∷ remaining xs cols
+
+abbrev pub Margins : Row → Row → Grid → Type 0
+Margins [] cols grid = ⊥
+Margins (_ ∷ _) cols [] = ⊥
+Margins (r ∷ []) cols (xs ∷ rest) = (xs ≡ cols) × (Sum xs ≡ r) × (rest ≡ [])
+Margins (r ∷ s ∷ rows) cols (xs ∷ rest) =
+  (Sum xs ≡ r) × Fits xs cols × Margins (s ∷ rows) (remaining xs cols) rest
+
+-- The rightmost cell of a row and the whole last row use no digits.
+abbrev pack : Row → ℕ → ℕ → ℕ
+pack [] base suffix = suffix
+pack (x ∷ []) base suffix = suffix
+pack (x ∷ y ∷ xs) base suffix = pack (y ∷ xs) base suffix * base + x
+
+abbrev pub code : Grid → ℕ
+code [] = 0
+code (xs ∷ []) = 0
+code (xs ∷ ys ∷ rest) = pack xs (Sum xs + 1) (code (ys ∷ rest))
+
+abbrev pub volume : Row → ℕ → ℕ
+volume [] width = 1
+volume (r ∷ []) width = 1
+volume (r ∷ s ∷ rows) width = volume (s ∷ rows) width * (r + 1) ^ width
+
+-- The checked preflight counts exactly the Cartesian product.
+extend-count : (width total start n : ℕ) → start ≤ 65536
+  → rect_extend width total start ≡ Ok n
+  → (n ≡ start * (total + 1) ^ width) × (n ≤ 65536)
+extend-count zero total start n small ok = (grind only ok, grind only (ok, small))
+extend-count (suc width) total start n small ok =
+  let next = start * (total + 1) in
+  let tail = extend-count width total next n (grind only ok) (grind only ok) in
+  (rw (pow-suc (total + 1) width) (omega only tail.0), tail.1)
+
+through : {A B : Type 0} (x : Result A Error) (f : A → Result B Error) (out : B) (P : Type 0)
+  → with_result x f ≡ Ok out → ((v : A) → x ≡ Ok v → f v ≡ Ok out → P) → P
+through (Err _) f out P ok go = absurd (grind only ok)
+through (Ok x) f out P ok go = go x refl ok
+
+pub preflight : (rows : Row) (width start n : ℕ) → start ≤ 65536
+  → rect_states rows width start ≡ Ok n → (n ≡ start * volume rows width) × (n ≤ 65536)
+preflight [] width start n small ok = (grind only ok, grind only (small, ok))
+preflight (r ∷ []) width start n small ok = (grind only ok, grind only (small, ok))
+preflight (r ∷ s ∷ rows) width start n small ok =
+  through (rect_widen width r start) (rect_states (s ∷ rows) width) n
+    ((n ≡ start * volume (r ∷ s ∷ rows) width) × (n ≤ 65536)) (grind only ok) λ next wide rest.
+    let part = extend-count width r start next small (grind only wide) in
+    let count = preflight (s ∷ rows) width next n part.1 rest in
+    (rw (count.0, part.0) omega, count.1)
+
+-- A successful row decode consumes exactly one row total and subtracts
+-- each digit from the corresponding column. The remaining code is unique.
+row-sound : (cols : Row) (base q need : ℕ) (done left : Row) (out : Taken)
+  → rect_take cols base q need done left ≡ Some out
+  → (xs : Row) × (Sum xs ≡ need) × Fits xs cols × (out.0 ≡ done ++ xs)
+    × (out.1 ≡ left ++ remaining xs cols) × (q ≡ pack xs base out.2)
+row-sound [] base q need done left out ok =
+  ([], grind only ok, tt, grind only (ok, append-nil), grind only (ok, append-nil), grind only ok)
+row-sound (c ∷ []) base q need done left out ok =
+  ([ need ], grind, (grind only ok, tt), grind only ok, grind only ok, grind only ok)
+row-sound (c ∷ d ∷ cols) base q need done left out ok =
+  let x = q % base in
+  let small : x ≤ need = grind only ok in
+  let next = row-sound (d ∷ cols) base (q / base) (need - x) (done ++ [ x ])
+      (left ++ [ c - x ]) out (grind only ok) in
+  let nonempty : (x : ℕ) × (xs : Row) × (next.0 ≡ x ∷ xs) = head-of next.0 d cols next.2 in
+  let encoded : pack (x ∷ next.0) base out.2 ≡ pack next.0 base out.2 * base + x =
+        rw nonempty.2 in
+  (x ∷ next.0, omega only (small, next.1), (grind only ok, next.2),
+    next.3 ∙ append_assoc done [ x ] next.0,
+    next.4 ∙ append_assoc left [ c - x ] (remaining next.0 (d ∷ cols)),
+    rw (encoded, ← next.5) (omega only (div-add-mod' q base)))
+  where
+    head-of : (xs : Row) (d : ℕ) (cols : Row) → Fits xs (d ∷ cols)
+      → (x : ℕ) × (tail : Row) × (xs ≡ x ∷ tail)
+    head-of [] d cols never = absurd never
+    head-of (x ∷ xs) d cols fit = (x, xs, refl)
+
+balanced : (cols : Row) (need : ℕ) → rect_balances cols need ≡ eqb (Sum cols) need
+balanced [] need = grind
+balanced (c ∷ cols) need = grind only (balanced cols (need - c))
+
+pass : {A B : Type 0} (x : Option A) (f : A → Option B) (out : B) (P : Type 0)
+  → (elim x [ None ↦ None | Some v ↦ f v ]) ≡ Some out
+  → ((v : A) → x ≡ Some v → f v ≡ Some out → P) → P
+pass None f out P ok go = absurd (grind only ok)
+pass (Some v) f out P ok go = go v refl ok
+
+sound : (rows cols : Row) (q : ℕ) (done out : Grid)
+  → rect_decode rows cols q done ≡ Some out
+  → (grid : Grid) × Margins rows cols grid × (out ≡ done ++ grid) × (q ≡ code grid)
+sound [] cols q done out ok = absurd (grind only ok)
+sound (r ∷ []) cols q done out ok =
+  ([ cols ], (refl, grind only (ok, balanced cols r), refl), grind only ok, grind only ok)
+sound (r ∷ s ∷ rows) cols q done out ok =
+  pass (rect_row cols r q) (λ next. rect_decode (s ∷ rows) next.1 next.2 (done ++ [ next.0 ]))
+      out ((grid : Grid) × Margins (r ∷ s ∷ rows) cols grid × (out ≡ done ++ grid) × (q ≡ code grid))
+      (grind only ok) λ row here rest.
+    let taken = row-sound cols (r + 1) q r [] [] row (grind only here) in
+    let tail = sound (s ∷ rows) row.1 row.2 (done ++ [ row.0 ]) out rest in
+    let fills : Margins (s ∷ rows) (remaining taken.0 cols) tail.0 =
+      subst (λ cs. Margins (s ∷ rows) cs tail.0) taken.4 tail.1 in
+    let joined = tail.2 ∙ append_assoc done [ row.0 ] tail.0 in
+    (taken.0 ∷ tail.0, (taken.1, taken.2, fills),
+      rw (← taken.3) joined,
+      rw (prepend taken.0 tail.0 (s ∷ rows) row.1 tail.1, taken.1, ← tail.3) taken.5)
+  where
+    prepend : (xs : Row) (grid : Grid) (rows cols : Row)
+      → Margins rows cols grid → code (xs ∷ grid) ≡ pack xs (Sum xs + 1) (code grid)
+    prepend xs [] [] cols never = absurd never
+    prepend xs [] (_ ∷ _) cols never = absurd never
+    prepend xs (_ ∷ _) rows cols valid = refl
+
+pub preserves-margins : (rows cols : Row) (q : ℕ) (grid : Grid)
+  → rect_decode rows cols q [] ≡ Some grid → Margins rows cols grid × (q ≡ code grid)
+preserves-margins rows cols q grid ok =
+  let got = sound rows cols q [] grid ok in
+  (subst (Margins rows cols) (sym got.2) got.1, rw got.2 got.3)
+
+pub unique : (rows cols : Row) (i j : ℕ) (grid : Grid)
+  → rect_decode rows cols i [] ≡ Some grid → rect_decode rows cols j [] ≡ Some grid → i ≡ j
+unique rows cols i j grid a b =
+  (preserves-margins rows cols i grid a).1 ∙ sym (preserves-margins rows cols j grid b).1
+
+-- Pack a feasible row, starting at its rightmost free cell. A digit is
+-- smaller than its base because the entire remaining row is smaller.
+row-complete : (xs cols : Row) (base suffix : ℕ) (done left : Row)
+  → Fits xs cols → Sum xs < base
+  → rect_take cols base (pack xs base suffix) (Sum xs) done left
+      ≡ Some (done ++ xs, left ++ remaining xs cols, suffix)
+row-complete [] [] base suffix done left fit small = grind only append-nil
+row-complete [] (_ ∷ _) base suffix done left never small = absurd never
+row-complete (_ ∷ _) [] base suffix done left never small = absurd never
+row-complete (x ∷ []) (c ∷ []) base suffix done left fit small = grind only fit.0
+row-complete (x ∷ []) (c ∷ d ∷ cols) base suffix done left fit small = absurd fit.1
+row-complete (x ∷ y ∷ xs) (c ∷ []) base suffix done left fit small = absurd fit.1
+row-complete (x ∷ y ∷ xs) (c ∷ d ∷ cols) base suffix done left fit small =
+  let q = pack (y ∷ xs) base suffix in
+  let digit : x < base = omega only small in
+  let tail = row-complete (y ∷ xs) (d ∷ cols) base suffix
+       (done ++ [ x ]) (left ++ [ c - x ]) fit.1 (omega only small) in
+  grind only (fit.0, digits_div q digit, digits_mod q digit, append_assoc, tail)
+
+width-kept : (xs cols : Row) → Fits xs cols
+  → (length xs ≡ length cols) × (length (remaining xs cols) ≡ length cols)
+width-kept [] [] fit = (refl, refl)
+width-kept [] (_ ∷ _) never = absurd never
+width-kept (_ ∷ _) [] never = absurd never
+width-kept (x ∷ xs) (c ∷ cols) fit =
+  let next = width-kept xs cols fit.1 in
+  (ap suc next.0, ap suc next.1)
+
+row-bound : (xs : Row) (base suffix limit : ℕ) → Sum xs < base → suffix < limit
+  → pack xs base suffix < limit * base ^ (length xs - 1)
+row-bound [] base suffix limit small below = grind only below
+row-bound (x ∷ []) base suffix limit small below = grind only below
+row-bound (x ∷ y ∷ xs) base suffix limit small below =
+  let q = pack (y ∷ xs) base suffix in
+  let next = row-bound (y ∷ xs) base suffix limit (omega only small) below in
+  let smaller : length (y ∷ xs) - 1 ≡ length xs = omega in
+  let bound : q + 1 ≤ limit * base ^ (length xs) = grind only (next, smaller) in
+  let more : length (x ∷ y ∷ xs) - 1 ≡ suc (length xs) = omega in
+  rw (more, pow-suc base (length xs)) (omega only (small, mul-le-mul_right base bound))
+
+-- Rows accepted by preflight fit the 255-count cap on each free row.
+abbrev pub Within : Row → Type 0
+Within [] = Unit {0}
+Within (r ∷ []) = Unit {0}
+Within (r ∷ s ∷ rows) = (r ≤ 255) × Within (s ∷ rows)
+
+within : (rows : Row) (width start n : ℕ)
+  → rect_states rows width start ≡ Ok n → Within rows
+within [] width start n ok = tt
+within (r ∷ []) width start n ok = tt
+within (r ∷ s ∷ rows) width start n ok =
+  through (rect_widen width r start) (rect_states (s ∷ rows) width) n (Within (r ∷ s ∷ rows))
+    (grind only ok) λ next wide rest. (grind only wide, within (s ∷ rows) width next n rest)
+
+complete : (rows cols : Row) (grid done : Grid) → Within rows → Margins rows cols grid
+  → (rect_decode rows cols (code grid) done ≡ Some (done ++ grid))
+    × (code grid < volume rows (length cols - 1))
+complete [] cols grid done valid never = absurd never
+complete (_ ∷ _) cols [] done valid never = absurd never
+complete (r ∷ []) cols (xs ∷ rest) done valid fit =
+  (grind only (fit.0, fit.1, fit.2, balanced cols r), rw fit.2 omega)
+complete (r ∷ s ∷ rows) cols (xs ∷ []) done valid fit = absurd fit.2
+complete (r ∷ s ∷ rows) cols (xs ∷ ys ∷ grid) done valid fit =
+  let next = remaining xs cols in
+  let q = code (ys ∷ grid) in
+  let later = complete (s ∷ rows) next (ys ∷ grid) (done ++ [ xs ]) valid.1 fit.2 in
+  let dims = width-kept xs cols fit.1 in
+  let small : Sum xs < Sum xs + 1 = omega in
+  let take = row-complete xs cols (Sum xs + 1) q [] [] fit.1 small in
+  let step : rect_row cols r (pack xs (Sum xs + 1) q) ≡ Some (xs, next, q) =
+        grind only (fit.0, valid.0, take) in
+  let below : q < volume (s ∷ rows) (length cols - 1) = rw dims.1 at later.1 in
+  let bound = row-bound xs (Sum xs + 1) q (volume (s ∷ rows) (length cols - 1)) small below in
+  (grind only (step, later.0, append_assoc), rw (← fit.0) (rw dims.0 at bound))
+
+-- On a successful preflight every feasible table has a code in the
+-- enumerated interval. By uniqueness, testing that code counts exactly
+-- this table. Use the same walk as the production probability sum.
+pub in-range : (rows cols : Row) (grid : Grid) (n : ℕ)
+  → rect_states rows (length cols - 1) 1 ≡ Ok n → Margins rows cols grid
+  → (code grid < n) × (rect_decode rows cols (code grid) [] ≡ Some grid)
+in-range rows cols grid n planned feasible =
+  let width = length cols - 1 in
+  let size = preflight rows width 1 n omega planned in
+  let result = complete rows cols grid [] (within rows width 1 n planned) feasible in
+  (omega only (result.1, size.0), result.0)
+
+pub occurs-once : (rows cols : Row) (grid : Grid) (n : ℕ)
+  → rect_states rows (length cols - 1) 1 ≡ Ok n → Margins rows cols grid
+  → table_walk (λ i count. Ok (count + cond (eqb i (code grid)) 1 0)) n 0 ≡ Ok 1
+occurs-once rows cols grid n planned feasible =
+  let step : ℕ → ℕ → Result ℕ Error = λ i count. Ok (count + cond (eqb i (code grid)) 1 0) in
+  let present = in-range rows cols grid n planned feasible in
+  let hits = one-index step (code grid) 1 (λ i count. refl) n 0 in
+  grind only (hits, present.0)

@@ -1,0 +1,8 @@
+//! Compare three clinics across three recorded outcomes.
+use statistics::exact::fisher_table;
+
+fn main() {
+    let test = fisher_table(&[&[2, 0, 0], &[0, 2, 0], &[0, 0, 2]]).unwrap();
+    println!("{} tables, two-sided p = {} / {} = {}", test.tables, test.tail, test.total, test.p);
+    assert_eq!((test.tables, test.tail, test.total), (21, 6, 90));
+}

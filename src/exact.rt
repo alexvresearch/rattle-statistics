@@ -5,6 +5,7 @@ use crate::describe::moments;
 use crate::hypothesis::{told, Outcome};
 use crate::number::{float, float_wide, floor_wide, minus, over, plus, times};
 use crate::random::Random;
+pub use crate::rectangle::fisher_table;
 use crate::special::share;
 use crate::{all_finite, Alternative, Error, Moments};
 
@@ -560,7 +561,7 @@ pub struct FisherTable {
 }
 
 // C(n,k) from C(n,0). Keep the smaller side of the split.
-fn ways(n: u64, k: u64) -> Result<u64, Error>
+pub(crate) fn ways(n: u64, k: u64) -> Result<u64, Error>
     requires { k ≤ n }
     ensures { result ≡ specs.table_ways n k }
 {
@@ -577,7 +578,7 @@ fn ways(n: u64, k: u64) -> Result<u64, Error>
 }
 
 type Columns = (u64, u64, u64);
-type Tally = (u64, u64, u64);
+pub(crate) type Tally = (u64, u64, u64);
 
 fn table_weight(cols: Columns, x: u64, y: u64, z: u64) -> Result<u64, Error>
     requires first { x ≤ cols.0 }
@@ -593,7 +594,7 @@ fn table_weight(cols: Columns, x: u64, y: u64, z: u64) -> Result<u64, Error>
     Ok(weight)
 }
 
-fn include_table(done: Tally, weight: u64, seen: u64) -> Result<Tally, Error>
+pub(crate) fn include_table(done: Tally, weight: u64, seen: u64) -> Result<Tally, Error>
     ensures { result ≡ specs.include_table seen weight done }
 {
     let Some(tables) = done.0.checked_add(1) else { return Err(Error::CountOverflow); };

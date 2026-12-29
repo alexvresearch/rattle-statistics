@@ -18,6 +18,7 @@ pub mod Ranking
 pub mod Samples
 pub mod Special
 pub mod Tables
+pub mod Rectangles
 pub from Rattle.statistics.specs.Counting use *
 pub from Rattle.statistics.specs.Describing use *
 pub from Rattle.statistics.specs.Distributions use *
@@ -38,3 +39,4 @@ pub from Rattle.statistics.specs.Ranking use *
 pub from Rattle.statistics.specs.Samples use *
 pub from Rattle.statistics.specs.Special use *
 pub from Rattle.statistics.specs.Tables use *
+pub from Rattle.statistics.specs.Rectangles use *

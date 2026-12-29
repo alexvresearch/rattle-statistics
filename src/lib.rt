@@ -16,6 +16,7 @@ mod multivariate;
 pub mod intervals;
 pub mod normality;
 mod number;
+mod rectangle;
 pub mod panel;
 pub mod planning;
 mod random;

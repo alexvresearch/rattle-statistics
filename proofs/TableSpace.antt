@@ -11,7 +11,7 @@ from std.Bool use cond
 from std.Path use ◌≡◌, ap, ◌∙◌
 
 -- If exactly one index contributes, a walk picks it up once if in range.
-one-index : (step : ℕ → ℕ → Result ℕ Error) (target amount : ℕ)
+pub one-index : (step : ℕ → ℕ → Result ℕ Error) (target amount : ℕ)
   → ((i n : ℕ) → step i n ≡ Ok (n + cond (eqb i target) amount 0))
   → (limit start : ℕ)
   → table_walk step limit start ≡ Ok (start + cond (ltb target limit) amount 0)

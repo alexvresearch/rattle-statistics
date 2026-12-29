@@ -93,6 +93,7 @@ The new route saves between 1.92 and 8.48 minutes
 | [triangular.rt](examples/triangular.rt) | Forecast repair time from two bounds and the most likely duration (unreleased on main) |
 | [kendall.rt](examples/kendall.rt) | Measure agreement between judges with tied scores or test untied rankings exactly (unreleased on main) |
 | [fisher_2x3.rt](examples/fisher_2x3.rt) | Compare damage rates across three shipping methods with fixed totals (unreleased on main) |
+| [fisher_table.rt](examples/fisher_table.rt) | Compare three groups across three outcomes by counting tables with the same margins (unreleased on main) |
 | [permutation_mean.rt](examples/permutation_mean.rt) | Compare milk-first guesses in Fisher’s tea-tasting experiment by enumerating 70 assignments (unreleased on main) |
 | [sampled.rt](examples/sampled.rt) | Compare two groups of 40 visitors with 9,999 random assignments (unreleased on main) |
 | [sign_flip.rt](examples/sign_flip.rt) | Exact test of mean time saved on paired tasks, including ties and zeros (unreleased on main) |

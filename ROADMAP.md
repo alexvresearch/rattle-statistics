@@ -27,7 +27,7 @@ reference for what a statistics library covers.
 | Shapiro–Wilk (unreleased on main) | W and a lower-tail probability | 3 to 5000 observations, approximate above 3 |
 | Anderson–Darling (unreleased on main) | Fitted normal with five approximate critical values | 20 to 1024 observations |
 | Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
-| Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher supports 2 × 2 tables. Unreleased main also supports [2 × 3 and 3 × 2](examples/fisher_2x3.rt) with up to 255 observations per group and checked integer weights |
+| Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher supports 2 × 2 tables. Unreleased main also supports [2 × 3 and 3 × 2](examples/fisher_2x3.rt) with checked integer weights. [Small rectangular tables](API.md#fisher-test-for-small-rectangular-tables-unreleased-on-main) allow 2 to 16 rows and columns, up to 255 observations per row and 65,536 candidate states. |
 | Multiple tests (unreleased on main) | Bonferroni, Holm and Benjamini-Hochberg adjusted p-values | One family at a time |
 | Bootstrap callbacks (unreleased on main) | Percentile intervals for measurements, pairs and typed rows | Rows must be copyable and scores finite |
 | Intervals | Mean, difference, variance, proportion, correlation, bootstrap of the mean | |

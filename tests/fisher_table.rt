@@ -1,0 +1,47 @@
+//! Labelled-slot references in fisher_table_reference.py.
+use statistics::exact::{fisher_2x3, fisher_exact_test, fisher_table};
+use statistics::{Alternative, Error};
+
+fn check(rows: &[&[u64]], tables: u64, tail: u64, total: u64) {
+    let result = fisher_table(rows).unwrap();
+    assert_eq!((result.tables, result.tail, result.total), (tables, tail, total));
+    assert_eq!(result.p, tail as f64 / total as f64);
+}
+
+fn main() {
+    check(&[&[2, 0, 0], &[0, 2, 0], &[0, 0, 2]], 21, 6, 90);
+    check(&[&[2, 1, 0], &[0, 2, 1], &[1, 0, 2]], 55, 492, 1680);
+    check(&[&[0, 0, 2], &[1, 2, 0], &[1, 0, 0]], 15, 18, 90);
+    check(&[&[2, 1, 0, 0], &[0, 0, 1, 2]], 10, 36, 180);
+    check(&[&[0, 0, 0], &[0, 2, 0], &[0, 0, 2]], 3, 2, 6);
+    check(&[&[0, 0, 0], &[0, 0, 0]], 1, 1, 1);
+
+    let transposed = fisher_table(&[&[2, 0], &[1, 0], &[0, 1], &[0, 2]]).unwrap();
+    assert_eq!(transposed.tables, 10);
+    assert_eq!(transposed.p, 0.2);
+    let three = fisher_2x3((5, 1, 0), (0, 2, 4)).unwrap();
+    let general = fisher_table(&[&[5, 1, 0], &[0, 2, 4]]).unwrap();
+    assert_eq!(general.p, three.p);
+    let two = fisher_exact_test((6, 2), (1, 4), Alternative::TwoSided).unwrap();
+    assert!((fisher_table(&[&[6, 2], &[1, 4]]).unwrap().p - two.p).abs() < 1e-12);
+
+    assert!(matches!(fisher_table(&[]), Err(Error::InvalidParameter)));
+    assert!(matches!(fisher_table(&[&[1, 2]]), Err(Error::InvalidParameter)));
+    assert!(matches!(fisher_table(&[&[1], &[2]]), Err(Error::InvalidParameter)));
+    assert!(matches!(fisher_table(&[&[1, 2], &[2]]), Err(Error::LengthMismatch)));
+    let wide = [0u64; 17];
+    assert!(matches!(fisher_table(&[&wide, &wide]), Err(Error::InvalidParameter)));
+    let empty: &[u64] = &[0, 0];
+    assert!(matches!(fisher_table(&[empty; 17]), Err(Error::InvalidParameter)));
+    assert!(matches!(fisher_table(&[&[255, 1], &[0, 0]]), Err(Error::InvalidParameter)));
+    assert!(matches!(fisher_table(&[&[0, 0], &[u64::MAX, 1]]), Err(Error::InvalidParameter)));
+
+    // 16^4 is exactly the planning cap. Increasing a free row exceeds it.
+    check(&[&[15, 0, 0], &[15, 0, 0], &[0, 0, 0]], 1, 1, 1);
+    assert!(matches!(fisher_table(&[&[16, 0, 0], &[15, 0, 0], &[0, 0, 0]]), Err(Error::InvalidParameter)));
+    // Preflight must reject excessive work before evaluating observed weights.
+    assert!(matches!(fisher_table(&[&[50, 50, 0, 0], &[0, 0, 0, 0]]), Err(Error::InvalidParameter)));
+    assert!(matches!(fisher_table(&[&[50, 50], &[0, 0]]), Err(Error::CountOverflow)));
+    assert!(matches!(fisher_table(&[&[17, 17], &[17, 17]]), Err(Error::CountOverflow)));
+    println!("ok rectangular fixed-margin tables and rejected work");
+}

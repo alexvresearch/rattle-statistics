@@ -1,0 +1,203 @@
+//! Fisher inference for bounded rectangular tables.
+use crate::exact::{FisherTable, Tally, include_table, ways};
+use crate::number::{float_wide, over};
+use crate::Error;
+
+ghost { from std.Path use ◌≡◌ };
+ghost { from std.List use [] };
+
+type Row = Vec<u64>;
+type Grid = Vec<Row>;
+
+fn row_total(row: &[u64]) -> Result<u64, Error>
+    ensures { result ≡ specs.rect_total row.now 0 }
+{
+    let mut total = 0u64;
+    for cell in row {
+        total = total.saturating_add(*cell);
+        if total > 255 { return Err(Error::InvalidParameter); }
+    }
+    Ok(total)
+}
+
+fn add_counts(cols: &[u64], row: &[u64]) -> Result<Row, Error>
+    ensures { result ≡ specs.rect_add cols.now row.now [] }
+{
+    let mut cols = cols;
+    let mut row = row;
+    let mut done = Vec::new();
+    while let (Some((col, more)), Some((cell, rest))) = (cols.split_first(), row.split_first()) {
+        let Some(next) = col.checked_add(*cell) else { return Err(Error::CountOverflow); };
+        done.push(next);
+        cols = more;
+        row = rest;
+    }
+    Ok(done)
+}
+
+fn margins(first: &[u64], rest: &[&[u64]]) -> Result<(Row, Row), Error>
+    ensures { result ≡ specs.rect_margins first.now rest.now }
+{
+    let mut rows = Vec::new();
+    rows.push(row_total(first)?);
+    let mut cols = first.to_vec();
+    for row in rest {
+        if row.len() != first.len() { return Err(Error::LengthMismatch); }
+        rows.push(row_total(row)?);
+        cols = add_counts(&cols, row)?;
+    }
+    Ok((rows, cols))
+}
+
+// Each free cell takes a digit from zero through the row total.
+fn widen(width: usize, total: u64, start: u64) -> Result<u64, Error>
+    ensures { result ≡ specs.rect_widen width total start }
+{
+    if total > 255 { return Err(Error::InvalidParameter); }
+    let mut states = start;
+    let mut left = width;
+    while left > 0 {
+        let Some(next) = states.checked_mul(total + 1) else { return Err(Error::InvalidParameter); };
+        if next > 65536 { return Err(Error::InvalidParameter); }
+        states = next;
+        left -= 1;
+    }
+    Ok(states)
+}
+
+fn state_count(rows: &[u64], width: usize) -> Result<u64, Error>
+    ensures { result ≡ specs.rect_states rows.now width 1 }
+{
+    let mut rows = rows;
+    let mut states = 1u64;
+    while let Some((total, rest)) = rows.split_first() {
+        if rest.is_empty() { break; }
+        states = widen(width, *total, states)?;
+        rows = rest;
+    }
+    Ok(states)
+}
+
+// Each free cell consumes a digit. The last cell consumes the row balance.
+fn take_row(cols: &[u64], total: u64, code: u64) -> Option<(Row, Row, u64)>
+    ensures { result ≡ specs.rect_row cols.now total code }
+{
+    if total > 255 { return None; }
+    let mut code = code;
+    let mut cols = cols;
+    let mut balance = total;
+    let mut row = Vec::new();
+    let mut remain = Vec::new();
+    while let Some((col, rest)) = cols.split_first() {
+        let cell = if rest.is_empty() { balance } else { code % (total + 1) };
+        if cell > *col || cell > balance { return None; }
+        row.push(cell);
+        remain.push(*col - cell);
+        balance -= cell;
+        if !rest.is_empty() { code /= total + 1; }
+        cols = rest;
+    }
+    if balance != 0 { return None; }
+    Some((row, remain, code))
+}
+
+fn balances(cols: &[u64], need: u64) -> bool
+    ensures { result ≡ specs.rect_balances cols.now need }
+{
+    let mut need = need;
+    for col in cols {
+        if *col > need { return false; }
+        need -= *col;
+    }
+    need == 0
+}
+
+// The last row is exactly the remaining column capacities.
+fn decode(rows: &[u64], cols: &[u64], code: u64) -> Option<Grid>
+    ensures { result ≡ specs.rect_decode rows.now cols.now code [] }
+{
+    let mut rows = rows;
+    let mut remain = cols.to_vec();
+    let mut code = code;
+    let mut done = Vec::new();
+    while let Some((total, rest)) = rows.split_first() {
+        if rest.is_empty() {
+            if code != 0 || !balances(&remain, *total) { return None; }
+            done.push(remain);
+            return Some(done);
+        }
+        let Some((row, next, tail)) = take_row(&remain, *total, code) else { return None; };
+        done.push(row);
+        remain = next;
+        code = tail;
+        rows = rest;
+    }
+    None
+}
+
+// Multiply by the number of ways to interleave each new column's labels
+// with those already placed in this row.
+fn row_weight(row: &[u64], start: u64) -> Result<u64, Error>
+    ensures { result ≡ specs.rect_weight row.now 0 start }
+{
+    let mut size = 0u64;
+    let mut weight = start;
+    for cell in row {
+        let Some(n) = size.checked_add(*cell) else { return Err(Error::CountOverflow); };
+        let count = ways(n, *cell)?;
+        let Some(next) = weight.checked_mul(count) else { return Err(Error::CountOverflow); };
+        size = n;
+        weight = next;
+    }
+    Ok(weight)
+}
+
+fn observed_weight(table: &[&[u64]]) -> Result<u64, Error>
+    ensures { result ≡ specs.rect_observed table.now 1 }
+{
+    let mut weight = 1u64;
+    for row in table { weight = row_weight(row, weight)?; }
+    Ok(weight)
+}
+
+fn candidate_weight(table: &[Row]) -> Result<u64, Error>
+    ensures { result ≡ specs.rect_candidate table.now 1 }
+{
+    let mut weight = 1u64;
+    for row in table { weight = row_weight(row, weight)?; }
+    Ok(weight)
+}
+
+fn count_state(rows: &[u64], cols: &[u64], seen: u64, code: u64, done: Tally) -> Result<Tally, Error>
+    ensures { result ≡ specs.rect_state rows.now cols.now seen code done }
+{
+    let Some(table) = decode(rows, cols, code) else { return Ok(done); };
+    include_table(done, candidate_weight(&table)?, seen)
+}
+
+fn enumerate(rows: &[u64], cols: &[u64], seen: u64, states: u64) -> Result<Tally, Error>
+    ensures { result ≡ specs.rect_enumerate rows.now cols.now seen states }
+{
+    let mut done = (0u64, 0u64, 0u64);
+    let mut left = states;
+    while left > 0 {
+        left -= 1;
+        done = count_state(rows, cols, seen, left, done)?;
+    }
+    Ok(done)
+}
+
+/// Two-sided Fisher test for 2 to 16 rows and columns, at most 255 observations
+/// per row and 65,536 free-cell states. Supply each row as a slice of counts.
+pub fn fisher_table(table: &[&[u64]]) -> Result<FisherTable, Error>
+    ensures { result ≡ specs.fisher_table table.now }
+{
+    if table.len() < 2 || table.len() > 16 { return Err(Error::InvalidParameter); }
+    let Some((first, rest)) = table.split_first() else { return Err(Error::InvalidParameter); };
+    if first.len() < 2 || first.len() > 16 { return Err(Error::InvalidParameter); }
+    let (rows, cols) = margins(first, rest)?;
+    let states = state_count(&rows, first.len() - 1)?;
+    let seen = observed_weight(table)?;
+    let (tables, tail, total) = enumerate(&rows, &cols, seen, states)?;
+    Ok(FisherTable { tables, tail, total, p: over(float_wide(tail), float_wide(total)) })
+}
