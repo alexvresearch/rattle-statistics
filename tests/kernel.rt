@@ -1,0 +1,58 @@
+use statistics::{Error, GaussianKernel, Smooth};
+
+fn main() {
+    // The duplicated sample must receive two votes. See kernel_reference.py.
+    let kernel = GaussianKernel::new(&[&[2.0, 1.0], &[1.0, 3.0]]).unwrap();
+    let data: &[&[f64]] = &[&[0.0, 0.0], &[1.0, -1.0], &[1.0, -1.0], &[2.0, 3.0], &[-2.0, 1.0]];
+    let grid: &[&[f64]] = &[
+        &[-1.0, -2.0], &[-1.0, 0.0], &[-1.0, 3.0],
+        &[0.0, -2.0], &[0.0, 0.0], &[0.0, 3.0],
+        &[2.0, -2.0], &[2.0, 0.0], &[2.0, 3.0],
+    ];
+    let expected = [
+        0.01862888953061206, 0.023277579214018563, 0.009052962362325891,
+        0.0279147085610199, 0.03307942590653527, 0.011314525158340217,
+        0.015101352386186637, 0.027775210748562137, 0.018762424392003214,
+    ];
+    let all = kernel.densities(data, grid).unwrap();
+    assert_eq!(all.len(), grid.len());
+    for i in 0usize..9 {
+        assert!((all[i] - expected[i]).abs() < 1e-14);
+        assert_eq!(kernel.densities(data, &[grid[i]]).unwrap()[0], all[i]);
+    }
+    let first = kernel.densities(data, &grid[0..4]).unwrap();
+    let last = kernel.densities(data, &grid[4..9]).unwrap();
+    assert_eq!(first.as_slice(), &all[0..4]);
+    assert_eq!(last.as_slice(), &all[4..9]);
+    assert_eq!(kernel.densities(data, &[]).unwrap().len(), 0);
+
+    let one = GaussianKernel::new(&[&[0.25]]).unwrap();
+    let scalar = Smooth::with_width(&[-1.0, 0.0, 2.0], 0.5).unwrap();
+    let sample: &[&[f64]] = &[&[-1.0], &[0.0], &[2.0]];
+    for x in [-5.0, -1.0, 0.0, 1.0, 2.5, 100.0] {
+        let density = one.densities(sample, &[&[x]]).unwrap()[0];
+        assert!((density - scalar.density(x)).abs() < 1e-14);
+    }
+    assert_eq!(one.densities(sample, &[&[100.0]]).unwrap()[0], 0.0);
+
+    assert!(matches!(GaussianKernel::new(&[&[1.0, 1.0], &[1.0, 1.0]]), Err(Error::InvalidParameter)));
+    assert!(matches!(GaussianKernel::new(&[&[1.0, 0.5], &[0.0, 1.0]]), Err(Error::InvalidParameter)));
+    assert!(matches!(GaussianKernel::new(&[&[0.0]]), Err(Error::InvalidParameter)));
+    assert!(matches!(GaussianKernel::new(&[&[f64::NAN]]), Err(Error::NonFinite)));
+    assert!(matches!(GaussianKernel::new(&[]), Err(Error::Undefined)));
+    assert_eq!(one.densities(&[], &[&[0.0]]), Err(Error::Undefined));
+    assert_eq!(one.densities(data, &[&[0.0]]), Err(Error::LengthMismatch));
+    assert_eq!(one.densities(sample, grid), Err(Error::LengthMismatch));
+    assert_eq!(one.densities(&[&[f64::INFINITY]], &[]), Err(Error::NonFinite));
+    assert_eq!(one.densities(sample, &[&[0.0], &[f64::NAN]]), Err(Error::NonFinite));
+    assert_eq!(one.densities(&[&[-1e308]], &[&[1e308]]), Err(Error::Overflow));
+    // An individual peak overflows, but division by two before exponentiation
+    // leaves a representable average. The second contribution underflows.
+    let narrow = GaussianKernel::new(&[&[5e-310, 0.0], &[0.0, 5e-310]]).unwrap();
+    let peak = narrow.densities(&[&[0.0, 0.0], &[1e-152, 0.0]], &[&[0.0, 0.0]]).unwrap();
+    assert!((peak[0] / 1e308 - 1.5915494309189535).abs() < 1e-12);
+    let tiny = GaussianKernel::new(&[&[1e-300, 0.0, 0.0], &[0.0, 1e-300, 0.0], &[0.0, 0.0, 1e-300]]).unwrap();
+    let zero: &[&[f64]] = &[&[0.0, 0.0, 0.0]];
+    assert_eq!(tiny.densities(zero, zero), Err(Error::Overflow));
+    println!("ok Gaussian kernel query blocks, scalar agreement and correlated grid");
+}

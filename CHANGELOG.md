@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Evaluate blocks of joint density estimates with `GaussianKernel` and a
+  supplied covariance bandwidth, reusing the factor across queries.
+
 - Evaluate joint log densities and draw correlated vectors with
   `MultivariateNormal` from a covariance matrix or a Cholesky factor.
 

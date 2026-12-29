@@ -1,5 +1,6 @@
 pub mod TableSpace
 pub mod MatrixShape
+pub mod KernelShape
 pub mod Panel
 pub mod Planning
 pub mod Fitting

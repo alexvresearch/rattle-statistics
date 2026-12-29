@@ -786,3 +786,31 @@ exact-table_grid = record {
     specs.table_walk (specs.table_strip now.cols now.row now.seen) now.x now.done
       ≡ specs.table_grid now.cols now.row now.seen;
 }
+
+abbrev pub kernel-displacement : goal.kernel-displacement-given {0}
+kernel-displacement = record {
+  loop-x-measure = λ now. length now.x-iterator;
+  loop-x = λ now. specs.displacement now.x-iterator now.observation.now now.delta
+    ≡ specs.displacement now.point.now now.observation.now [];
+}
+
+abbrev pub kernel-update : goal.kernel-update-given {0}
+kernel-update = record {
+  loop-point-measure = λ now. length now.point-iterator;
+  loop-point = λ now. specs.kernel_points now.law.now now.observation.now now.point-iterator now.totals.now now.done
+    ≡ specs.kernel_update now.law.now now.observation.now now.points.now now.totals.now;
+}
+
+abbrev pub kernel-average : goal.kernel-average-given {0}
+kernel-average = record {
+  loop-total-measure = λ now. length now.total-iterator;
+  loop-total = λ now. specs.kernel_average now.total-iterator now.divisor now.values
+    ≡ specs.kernel_average now.totals.now (specs.ln_of (specs.whole now.n)) [];
+}
+
+abbrev pub kernel-impl-GaussianKernel-densities : goal.kernel-impl-GaussianKernel-densities-given {0}
+kernel-impl-GaussianKernel-densities = record {
+  loop-observation-measure = λ now. length now.observation-iterator;
+  loop-observation = λ now. specs.kernel_fold now.self.now.law now.observation-iterator now.points.now (length now.observations.now) now.totals
+    ≡ specs.kernel_block now.self.now now.observations.now now.points.now;
+}

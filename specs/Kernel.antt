@@ -1,0 +1,87 @@
+from Prim.Native.Nat use ℕ
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.specs.Multivariate use coordinate, gaussian_build, gaussian_log
+from Rattle.statistics.specs.Numbers use whole, gap_of, sum_of, ln_of, ln_1p_of, exp_of
+from Rattle.statistics.specs.Samples use all_finite, checked
+from Rattle.statistics.types use Error, kernel-GaussianKernel, multivariate-MultivariateNormal
+from RattleGenerated.Prelude use Err, Ok, Result, length
+from RattleIeee.Float use Float, inf
+from RattleIeee.Compare use lt
+from RattleOwnership.References use RefValue
+from native.Bool use eqb
+from native.List use replicate
+from std.Bool use cond, false, true
+from std.List use List, [], ◌∷◌, ◌++◌
+
+abbrev Vector : Type 0
+Vector = List Float
+
+abbrev Table : Type 0
+Table = List (RefValue Vector)
+
+abbrev Law : Type 0
+Law = multivariate-MultivariateNormal
+
+abbrev pub displacement : Vector → Vector → Vector → Result Vector Error
+displacement [] observation delta = Ok delta
+displacement (x ∷ xs) observation delta =
+  with_result (coordinate observation (length delta)) (λ y.
+    with_result (checked (gap_of x y)) (λ gap. displacement xs observation (delta ++ [ gap ])))
+
+abbrev pub log_add : Float → Float → Float
+log_add a b = cond (lt a b)
+  (sum_of b (ln_1p_of (exp_of (gap_of a b))))
+  (sum_of a (ln_1p_of (exp_of (gap_of b a))))
+
+abbrev pub contribution : Law → Vector → Vector → Float → Result Float Error
+contribution law point observation previous =
+  cond (eqb (length point) (length law.axes))
+    (cond (all_finite point)
+      (with_result (displacement point observation []) (λ delta.
+        with_result (gaussian_log law delta) (λ term. Ok (log_add previous term))))
+      (Err Error.NonFinite))
+    (Err Error.LengthMismatch)
+
+-- A point reads its own preceding total at the position of the next output.
+abbrev pub kernel_next : Law → Vector → Vector → Vector → ℕ → Result Float Error
+kernel_next law observation point totals index =
+  with_result (coordinate totals index) (contribution law point observation)
+
+abbrev pub kernel_points : Law → Vector → Table → Vector → Vector → Result Vector Error
+kernel_points law observation [] totals done = Ok done
+kernel_points law observation (point ∷ points) totals done =
+  with_result (kernel_next law observation point.now totals (length done)) (λ value.
+    kernel_points law observation points totals (done ++ [ value ]))
+
+abbrev pub kernel_update : Law → Vector → Table → Vector → Result Vector Error
+kernel_update law observation points totals =
+  cond (eqb (length observation) (length law.axes))
+    (cond (all_finite observation)
+      (kernel_points law observation points totals [])
+      (Err Error.NonFinite))
+    (Err Error.LengthMismatch)
+
+abbrev pub kernel_average : Vector → Float → Vector → Result Vector Error
+kernel_average [] divisor values = Ok values
+kernel_average (total ∷ rest) divisor values =
+  with_result (checked (exp_of (gap_of total divisor))) (λ density.
+    kernel_average rest divisor (values ++ [ density ]))
+
+abbrev pub kernel_new : Table → Result kernel-GaussianKernel Error
+kernel_new bandwidth =
+  with_result (gaussian_build (replicate (length bandwidth) (whole 0)) bandwidth false)
+    (λ law. Ok (record { law = law; }))
+
+-- One complete block update per observation, including repeated rows.
+abbrev pub kernel_fold : Law → Table → Table → ℕ → Vector → Result Vector Error
+kernel_fold law [] points n totals = kernel_average totals (ln_of (whole n)) []
+kernel_fold law (row ∷ rest) points n totals =
+  with_result (kernel_update law row.now points totals) (kernel_fold law rest points n)
+
+abbrev pub kernel_start : ℕ → Vector
+kernel_start n = replicate n (inf true)
+
+abbrev pub kernel_block : kernel-GaussianKernel → Table → Table → Result Vector Error
+kernel_block kernel observations points =
+  cond (eqb (length observations) 0) (Err Error.Undefined)
+    (kernel_fold kernel.law observations points (length observations) (kernel_start (length points)))

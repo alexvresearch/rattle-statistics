@@ -1,0 +1,68 @@
+-- One total per query at each observation boundary, and one density
+-- per query after division. The sample count never sets the block width.
+mod KernelShape where
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.statistics.crate.proofs.MatrixShape use snoc, step
+from Rattle.statistics.specs.Kernel use kernel_next, kernel_points, kernel_update, kernel_fold, kernel_block, kernel_start, kernel_average
+from Rattle.statistics.specs.Samples use checked
+from Rattle.statistics.specs.Numbers use gap_of, exp_of, ln_of, whole
+from Rattle.statistics.types use kernel-GaussianKernel, multivariate-MultivariateNormal
+from RattleGenerated.Prelude use Ok, length
+from RattleIeee.Float use Float
+from RattleOwnership.References use RefValue
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌
+
+abbrev Vector : Type 0
+Vector = List Float
+
+abbrev Table : Type 0
+Table = List (RefValue Vector)
+
+abbrev Law : Type 0
+Law = multivariate-MultivariateNormal
+
+points-width : (law : Law) (row : Vector) (points : Table) (totals done out : Vector)
+  → kernel_points law row points totals done ≡ Ok out
+  → length out ≡ length done + length points
+points-width law row [] totals done out ok = grind only ok
+points-width law row (p ∷ ps) totals done out ok =
+  step (kernel_next law row p.now totals (length done))
+    (λ value. kernel_points law row ps totals (done ++ [ value ])) out
+    (length out ≡ length done + length (p ∷ ps)) ok λ value added rest.
+    omega only (points-width law row ps totals (done ++ [ value ]) out rest, snoc done value)
+
+pub update-width : (law : Law) (row : Vector) (points : Table) (totals out : Vector)
+  → kernel_update law row points totals ≡ Ok out → length out ≡ length points
+update-width law row points totals out ok =
+  let built : kernel_points law row points totals [] ≡ Ok out = grind only ok in
+  omega only (points-width law row points totals [] out built)
+
+average-width : (totals : Vector) (divisor : Float) (done out : Vector)
+  → kernel_average totals divisor done ≡ Ok out → length out ≡ length done + length totals
+average-width [] divisor done out ok = grind only ok
+average-width (x ∷ xs) divisor done out ok =
+  step (checked (exp_of (gap_of x divisor))) (λ d. kernel_average xs divisor (done ++ [ d ])) out
+    (length out ≡ length done + length (x ∷ xs)) ok λ d added rest.
+    omega only (average-width xs divisor (done ++ [ d ]) out rest, snoc done d)
+
+fold-width : (law : Law) (rows points : Table) (n : ℕ) (totals out : Vector)
+  → length totals ≡ length points → kernel_fold law rows points n totals ≡ Ok out
+  → length out ≡ length points
+fold-width law [] points n totals out same ok =
+  omega only (same, average-width totals (ln_of (whole n)) [] out ok)
+fold-width law (row ∷ rows) points n totals out same ok =
+  step (kernel_update law row.now points totals) (kernel_fold law rows points n) out
+    (length out ≡ length points) ok λ next added rest.
+    fold-width law rows points n next out (update-width law row.now points totals next added) rest
+
+pub block-width : (kernel : kernel-GaussianKernel) (rows points : Table) (out : Vector)
+  → kernel_block kernel rows points ≡ Ok out → length out ≡ length points
+block-width kernel [] points out ok = grind only ok
+block-width kernel (row ∷ rows) points out ok =
+  let totals = kernel_start (length points) in
+  let n = length (row ∷ rows) in
+  let built : kernel_fold kernel.law (row ∷ rows) points n totals ≡ Ok out = grind only ok in
+  step (kernel_update kernel.law row.now points totals) (kernel_fold kernel.law rows points n) out
+    (length out ≡ length points) built λ next added rest.
+    fold-width kernel.law rows points n next out (update-width kernel.law row.now points totals next added) rest

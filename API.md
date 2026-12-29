@@ -339,6 +339,49 @@ Holm's correction in the order the sites were requested.
 `Smooth::new(values)` and `Smooth::with_width(values, width)` make a smooth curve, with
 `density(x)`, `below(x)` and `width()`.
 
+## Gaussian kernel density for vectors (unreleased on main)
+
+Use `statistics::GaussianKernel` to estimate a joint density from complete
+observations. Supply the **covariance** of each smoothing kernel. In one
+dimension, a width of 0.5 means a bandwidth matrix of `[[0.25]]`.
+
+```rust
+use statistics::GaussianKernel;
+
+let kernel = GaussianKernel::new(&[&[2.0, 1.0], &[1.0, 3.0]]).unwrap();
+let observations: &[&[f64]] = &[&[0.0, 0.0], &[1.0, -1.0], &[1.0, -1.0], &[2.0, 3.0], &[-2.0, 1.0]];
+let values = kernel.densities(observations, &[&[0.0, 0.0], &[2.0, 3.0]]).unwrap();
+assert!((values[0] - 0.03307942590653527).abs() < 1e-14);
+assert!((values[1] - 0.018762424392003214).abs() < 1e-14);
+```
+
+`new` checks and factors the supplied bandwidth once using the same
+symmetry and positive pivot requirements as `MultivariateNormal::new`.
+Choose the bandwidth externally. `densities` borrows the observations
+and a block of queries. Each observation contributes once to each query
+in input order, including duplicates. The result follows query order.
+Use successive slices of a large grid to bound memory. Changing the block
+size preserves the order of operations for each query.
+
+For n observations, d coordinates and B queries in one call, factorization
+takes O(d³) work and stores O(d²) numbers. Evaluation takes O(n B d²) work
+for nonempty blocks. The running totals, replacement totals, one displacement
+and one forward solve use O(B + d) extra storage including the result.
+There is no n × B table. An empty block still validates the observations.
+
+The calculation accumulates log densities with log-sum-exp, then subtracts
+log(n) before exponentiating. A density can round to zero in the tails.
+`Error::Overflow` reports non-finite displacements, log densities or final
+densities. An empty sample gives `Undefined`, inconsistent row widths give
+`LengthMismatch` and non-finite inputs give `NonFinite`. A failed block
+returns no partial results.
+
+The [tests](tests/kernel.rt) compare one dimension with `Smooth` and a
+correlated grid with a [65-digit calculation](tests/kernel_reference.py)
+using a two-by-two inverse. Both fixtures use absolute tolerance 1e-14.
+The contracts specify the binary64 fold and its output length. The test
+tolerance applies to these fixtures.
+
 ## Sample size for two means (unreleased on main)
 
 `planning::MeanTest::new(difference: f64, variance: f64, alpha: f64)` returns

@@ -29,7 +29,7 @@ reference for what a statistics library covers.
 | Multiple tests (unreleased on main) | Bonferroni, Holm and Benjamini-Hochberg adjusted p-values | One family at a time |
 | Bootstrap callbacks (unreleased on main) | Percentile intervals for measurements, pairs and typed rows | Rows must be copyable and scores finite |
 | Intervals | Mean, difference, variance, proportion, correlation, bootstrap of the mean | |
-| Density | One small normal curve for each value | One dimension |
+| Density | Scalar smoothing and, on unreleased main, multivariate Gaussian kernels on query blocks | Supply the bandwidth covariance for vector data |
 | Random numbers | Every distribution, permutations, choices, resamples | Not for secrets |
 
 ## Next

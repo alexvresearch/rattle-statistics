@@ -20,7 +20,7 @@ pub struct MultivariateNormal {
     axes: Vec<Axis>,
 }
 
-fn coordinate(values: &[f64], i: usize) -> Result<f64, Error>
+pub(crate) fn coordinate(values: &[f64], i: usize) -> Result<f64, Error>
     ensures { result ≡ specs.coordinate values.now i }
 {
     if i >= values.len() { return Err(Error::LengthMismatch); }

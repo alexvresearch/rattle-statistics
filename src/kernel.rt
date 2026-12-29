@@ -1,0 +1,93 @@
+//! Gaussian smoothing on query blocks, using one covariance factor.
+
+use crate::{all_finite, Error, MultivariateNormal};
+use crate::multivariate::coordinate;
+use crate::number::{exp, float, ln, ln_1p, minus, plus};
+
+ghost { from std.Path use ◌≡◌ };
+ghost { from std.List use [] };
+
+#[derive(Drop)]
+pub struct GaussianKernel {
+    law: MultivariateNormal,
+}
+
+fn displacement(point: &[f64], observation: &[f64]) -> Result<Vec<f64>, Error>
+    ensures { result ≡ specs.displacement point.now observation.now [] }
+{
+    let mut delta = Vec::with_capacity(point.len());
+    for x in point {
+        let y = coordinate(observation, delta.len())?;
+        let gap = minus(*x, y);
+        if !gap.is_finite() { return Err(Error::Overflow); }
+        delta.push(gap);
+    }
+    Ok(delta)
+}
+
+// Keep the running total in log space. The exponential has a nonpositive
+// argument, including on the first update from negative infinity.
+fn log_add(a: f64, b: f64) -> f64
+    ensures { result ≡ specs.log_add a b }
+{
+    if a < b { plus(b, ln_1p(exp(minus(a, b)))) }
+    else { plus(a, ln_1p(exp(minus(b, a)))) }
+}
+
+fn contribution(law: &MultivariateNormal, point: &[f64], observation: &[f64], previous: f64) -> Result<f64, Error>
+    ensures { result ≡ specs.contribution law.now point.now observation.now previous }
+{
+    if point.len() != law.dimension() { return Err(Error::LengthMismatch); }
+    if !all_finite(point) { return Err(Error::NonFinite); }
+    let delta = displacement(point, observation)?;
+    Ok(log_add(previous, law.log_density(&delta)?))
+}
+
+fn update(law: &MultivariateNormal, observation: &[f64], points: &[&[f64]], totals: &[f64]) -> Result<Vec<f64>, Error>
+    ensures { result ≡ specs.kernel_update law.now observation.now points.now totals.now }
+{
+    if observation.len() != law.dimension() { return Err(Error::LengthMismatch); }
+    if !all_finite(observation) { return Err(Error::NonFinite); }
+    let mut done = Vec::with_capacity(points.len());
+    for point in points {
+        let previous = coordinate(totals, done.len())?;
+        done.push(contribution(law, *point, observation, previous)?);
+    }
+    Ok(done)
+}
+
+fn average(totals: &[f64], n: usize) -> Result<Vec<f64>, Error>
+    ensures { result ≡ specs.kernel_average totals.now (specs.ln_of (specs.whole n)) [] }
+{
+    let divisor = ln(float(n));
+    let mut values = Vec::with_capacity(totals.len());
+    for total in totals {
+        let density = exp(minus(*total, divisor));
+        if !density.is_finite() { return Err(Error::Overflow); }
+        values.push(density);
+    }
+    Ok(values)
+}
+
+impl GaussianKernel {
+    /// Supply covariance, so a one-dimensional width h takes [[h*h]].
+    pub fn new(bandwidth: &[&[f64]]) -> Result<Self, Error>
+        ensures { result ≡ specs.kernel_new bandwidth.now }
+    {
+        let origin = vec![0.0f64; bandwidth.len()];
+        Ok(Self { law: MultivariateNormal::new(&origin, bandwidth)? })
+    }
+
+    /// One equally weighted kernel at each observation. Each query retains
+    /// its own running total and visits observations in their supplied order.
+    pub fn densities(&self, observations: &[&[f64]], points: &[&[f64]]) -> Result<Vec<f64>, Error>
+        ensures { result ≡ specs.kernel_block self.now observations.now points.now }
+    {
+        if observations.is_empty() { return Err(Error::Undefined); }
+        let mut totals = vec![f64::NEG_INFINITY; points.len()];
+        for observation in observations {
+            totals = update(&self.law, *observation, points, &totals)?;
+        }
+        average(&totals, observations.len())
+    }
+}

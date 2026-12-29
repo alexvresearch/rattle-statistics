@@ -24,7 +24,7 @@ abbrev pub Widths : Rows → ℕ → Type 0
 Widths [] k = k ≡ k
 Widths (r ∷ rs) k = (length r ≡ length (r ∷ rs) + k) × Widths rs k
 
-snoc : {A : Type 0} (xs : List A) (x : A) → length (xs ++ [ x ]) ≡ suc (length xs)
+pub snoc : {A : Type 0} (xs : List A) (x : A) → length (xs ++ [ x ]) ≡ suc (length xs)
 snoc [] x = refl
 snoc (y ∷ ys) x = ap suc (snoc ys x)
 
@@ -34,7 +34,7 @@ extend (x ∷ xs) r k before size =
   (omega only (before.0, snoc xs r), extend xs r k before.1 size)
 
 -- On a successful fold the next element was accepted.
-step : {A B : Type 0} (input : Result A Error) (f : A → Result B Error) (out : B) (P : Type 0)
+pub step : {A B : Type 0} (input : Result A Error) (f : A → Result B Error) (out : B) (P : Type 0)
   → with_result input f ≡ Ok out → ((x : A) → input ≡ Ok x → f x ≡ Ok out → P) → P
 step (Err e) f out P ok use_step = grind only ok
 step (Ok x) f out P ok use_step = use_step x refl ok

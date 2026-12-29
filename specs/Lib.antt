@@ -6,6 +6,7 @@ pub mod Fitting
 pub mod Hypotheses
 pub mod Integrals
 pub mod Intervals
+pub mod Kernel
 pub mod Matrix
 pub mod Multivariate
 pub mod Numbers
@@ -23,6 +24,7 @@ pub from Rattle.statistics.specs.Exact use *
 pub from Rattle.statistics.specs.Fitting use *
 pub from Rattle.statistics.specs.Integrals use *
 pub from Rattle.statistics.specs.Intervals use *
+pub from Rattle.statistics.specs.Kernel use *
 pub from Rattle.statistics.specs.Matrix use *
 pub from Rattle.statistics.specs.Multivariate use *
 pub from Rattle.statistics.specs.Hypotheses use *
