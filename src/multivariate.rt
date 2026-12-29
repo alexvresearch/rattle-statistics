@@ -1,0 +1,197 @@
+//! A normal vector with a reusable lower triangular factor.
+
+use crate::{all_finite, Error, Random};
+use crate::number::{float, ln, minus, over, plus, root, times};
+
+ghost { from std.Path use ◌≡◌ };
+ghost { from std.List use [] };
+ghost { from native.List use length };
+ghost { from std.Bool use true, false };
+
+#[derive(Drop)]
+struct Axis {
+    center: f64,
+    weights: Vec<f64>,
+    diagonal: f64,
+}
+
+#[derive(Drop)]
+pub struct MultivariateNormal {
+    axes: Vec<Axis>,
+}
+
+fn coordinate(values: &[f64], i: usize) -> Result<f64, Error>
+    ensures { result ≡ specs.coordinate values.now i }
+{
+    if i >= values.len() { return Err(Error::LengthMismatch); }
+    Ok(values[i])
+}
+
+fn reflected(rows: &[&[f64]], i: usize, j: usize) -> Result<f64, Error>
+    ensures { result ≡ specs.reflected rows.now i j }
+{
+    if j >= rows.len() { return Err(Error::LengthMismatch); }
+    coordinate(rows[j], i)
+}
+
+// The left operand is the part strictly below the diagonal. Ignore all
+// later coordinates of the right operand when multiplying a complete draw.
+fn prefix_dot(weights: &[f64], values: &[f64]) -> f64
+    ensures { result ≡ specs.prefix_dot weights.now values.now (specs.whole 0) }
+{
+    let mut w = weights;
+    let mut v = values;
+    let mut sum = 0.0f64;
+    while let (Some((x, xs)), Some((y, ys))) = (w.split_first(), v.split_first()) {
+        sum = plus(sum, times(*x, *y));
+        w = xs;
+        v = ys;
+    }
+    sum
+}
+
+fn coefficient(row: &[f64], rows: &[&[f64]], i: usize, factor: bool, earlier: &Axis, weights: &[f64]) -> Result<f64, Error>
+    ensures { result ≡ specs.coefficient row.now rows.now i factor earlier.now weights.now }
+{
+    let j = weights.len();
+    let x = coordinate(row, j)?;
+    let y = reflected(rows, i, j)?;
+    if factor {
+        if y != 0.0 { return Err(Error::InvalidParameter); }
+        return Ok(x);
+    }
+    if x != y { return Err(Error::InvalidParameter); }
+    let value = over(minus(x, prefix_dot(&earlier.weights, weights)), earlier.diagonal);
+    if !value.is_finite() { return Err(Error::Overflow); }
+    Ok(value)
+}
+
+fn coefficients(row: &[f64], rows: &[&[f64]], i: usize, factor: bool, prior: &[Axis]) -> Result<Vec<f64>, Error>
+    ensures { result ≡ specs.coefficients row.now rows.now i factor prior.now [] }
+{
+    let mut weights = Vec::with_capacity(prior.len());
+    for earlier in prior {
+        let value = coefficient(row, rows, i, factor, earlier, &weights)?;
+        weights.push(value);
+    }
+    Ok(weights)
+}
+
+fn axis(mean: &[f64], row: &[f64], rows: &[&[f64]], factor: bool, prior: &[Axis]) -> Result<Axis, Error>
+    ensures { result ≡ specs.gaussian_axis mean.now row.now rows.now factor prior.now }
+{
+    if row.len() != mean.len() { return Err(Error::LengthMismatch); }
+    if !all_finite(row) { return Err(Error::NonFinite); }
+    let i = prior.len();
+    let center = coordinate(mean, i)?;
+    let input = coordinate(row, i)?;
+    let weights = coefficients(row, rows, i, factor, prior)?;
+    let pivot = if factor { input } else { minus(input, prefix_dot(&weights, &weights)) };
+    if !pivot.is_finite() { return Err(Error::Overflow); }
+    if !(pivot > 0.0) { return Err(Error::InvalidParameter); }
+    // A zero pivot can round slightly above zero after division by a
+    // non-exact square root. Reject unresolved residuals at the input scale.
+    if !factor && pivot <= times(times(1.7763568394002505e-15, float(mean.len())), input) {
+        return Err(Error::InvalidParameter);
+    }
+    let diagonal = if factor { pivot } else { root(pivot) };
+    Ok(Axis { center, weights, diagonal })
+}
+
+fn build(mean: &[f64], rows: &[&[f64]], factor: bool) -> Result<MultivariateNormal, Error>
+    ensures { result ≡ specs.gaussian_build mean.now rows.now factor }
+{
+    if mean.len() != rows.len() { return Err(Error::LengthMismatch); }
+    if mean.is_empty() { return Err(Error::Undefined); }
+    if !all_finite(mean) { return Err(Error::NonFinite); }
+    let mut axes = Vec::with_capacity(mean.len());
+    for row in rows {
+        let next = axis(mean, *row, rows, factor, &axes)?;
+        axes.push(next);
+    }
+    Ok(MultivariateNormal { axes })
+}
+
+// Divide first when opposite signs make the difference overflow.
+fn standardized(axis: &Axis, value: f64, earlier: &[f64]) -> f64
+    ensures { result ≡ specs.standardized axis.now value earlier.now }
+{
+    let shift = prefix_dot(&axis.weights, earlier);
+    let delta = minus(value, axis.center);
+    let adjusted = minus(delta, shift);
+    if adjusted.is_finite() { return over(adjusted, axis.diagonal); }
+    minus(minus(over(value, axis.diagonal), over(axis.center, axis.diagonal)), over(shift, axis.diagonal))
+}
+
+fn normals(axes: &[Axis], random: &mut Random) -> Vec<f64>
+    ensures { (result, random.new) ≡ specs.normals axes.now [] random.old }
+{
+    let mut values = Vec::with_capacity(axes.len());
+    for axis in axes {
+        values.push(random.normal());
+    }
+    values
+}
+
+fn transform(axes: &[Axis], values: &[f64]) -> Result<Vec<f64>, Error>
+    ensures { result ≡ specs.transform axes.now values.now [] }
+{
+    let mut done = Vec::with_capacity(axes.len());
+    for axis in axes {
+        let z = coordinate(values, done.len())?;
+        let offset = plus(prefix_dot(&axis.weights, values), times(axis.diagonal, z));
+        let value = plus(axis.center, offset);
+        if !value.is_finite() { return Err(Error::Overflow); }
+        done.push(value);
+    }
+    Ok(done)
+}
+
+impl MultivariateNormal {
+    /// A nonempty mean and a symmetric positive definite covariance matrix.
+    pub fn new(mean: &[f64], covariance: &[&[f64]]) -> Result<Self, Error>
+        ensures { result ≡ specs.gaussian_build mean.now covariance.now false }
+    {
+        build(mean, covariance, false)
+    }
+
+    /// Reuse a square Cholesky factor with explicit zeros above the diagonal.
+    pub fn from_cholesky(mean: &[f64], lower: &[&[f64]]) -> Result<Self, Error>
+        ensures { result ≡ specs.gaussian_build mean.now lower.now true }
+    {
+        build(mean, lower, true)
+    }
+
+    pub fn dimension(&self) -> usize
+        ensures { result ≡ length self.now.axes }
+    {
+        self.axes.len()
+    }
+
+    /// Forward substitution and a sum of log diagonal terms, without forming
+    /// an inverse or a determinant.
+    pub fn log_density(&self, point: &[f64]) -> Result<f64, Error>
+        ensures { result ≡ specs.gaussian_log self.now point.now }
+    {
+        if point.len() != self.dimension() { return Err(Error::LengthMismatch); }
+        if !all_finite(point) { return Err(Error::NonFinite); }
+        let mut done = Vec::with_capacity(point.len());
+        let mut total = 0.0f64;
+        for axis in &self.axes {
+            let z = standardized(axis, coordinate(point, done.len())?, &done);
+            let penalty = times(times(0.5, z), z);
+            total = minus(minus(minus(total, 0.9189385332046727), ln(axis.diagonal)), penalty);
+            done.push(z);
+        }
+        if !total.is_finite() { return Err(Error::Overflow); }
+        Ok(total)
+    }
+
+    /// Consume one standard normal per axis, even when the transform overflows.
+    pub fn draw(&self, random: &mut Random) -> Result<Vec<f64>, Error>
+        ensures { (result, random.new) ≡ specs.gaussian_draw self.now random.old }
+    {
+        let values = normals(&self.axes, random);
+        transform(&self.axes, &values)
+    }
+}

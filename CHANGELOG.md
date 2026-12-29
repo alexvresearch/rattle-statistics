@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Evaluate joint log densities and draw correlated vectors with
+  `MultivariateNormal` from a covariance matrix or a Cholesky factor.
+
 - Merge nullable batches by signed group key with `panel::merge_columns` and
   adjust correlation tests in request order with `panel::holm_correlations`.
 

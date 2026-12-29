@@ -721,3 +721,45 @@ panel-correlation_ps = record {
   loop-group = λ now. specs.correlation_ps now.group-iterator now.alternative now.done
     ≡ specs.correlation_ps now.groups.now now.alternative [];
 }
+
+abbrev pub multivariate-prefix_dot : goal.multivariate-prefix_dot-given {0}
+multivariate-prefix_dot = record {
+  loop-x-measure = λ now. length now.w;
+  loop-x = λ now. specs.prefix_dot now.w.now now.v.now now.sum
+    ≡ specs.prefix_dot now.weights.now now.values.now zero;
+}
+
+abbrev pub multivariate-coefficients : goal.multivariate-coefficients-given {0}
+multivariate-coefficients = record {
+  loop-earlier-measure = λ now. length now.earlier-iterator;
+  loop-earlier = λ now. specs.coefficients now.row.now now.rows.now now.i now.factor now.earlier-iterator now.weights
+    ≡ specs.coefficients now.row.now now.rows.now now.i now.factor now.prior.now [];
+}
+
+abbrev pub multivariate-build : goal.multivariate-build-given {0}
+multivariate-build = record {
+  loop-row-measure = λ now. length now.row-iterator;
+  loop-row = λ now. specs.gaussian_rows now.mean.now now.rows.now now.factor now.row-iterator now.axes
+    ≡ specs.gaussian_build now.mean.now now.rows.now now.factor;
+}
+
+abbrev pub multivariate-normals : goal.multivariate-normals-given {0}
+multivariate-normals = record {
+  loop-axis-measure = λ now. length now.axis-iterator;
+  loop-axis = λ now. specs.normals now.axis-iterator now.values now.random.old
+    ≡ specs.normals now.axes.now [] now.args.random.old;
+}
+
+abbrev pub multivariate-transform : goal.multivariate-transform-given {0}
+multivariate-transform = record {
+  loop-axis-measure = λ now. length now.axis-iterator;
+  loop-axis = λ now. specs.transform now.axis-iterator now.values.now now.done
+    ≡ specs.transform now.axes.now now.values.now [];
+}
+
+abbrev pub multivariate-impl-MultivariateNormal-log_density : goal.multivariate-impl-MultivariateNormal-log_density-given {0}
+multivariate-impl-MultivariateNormal-log_density = record {
+  loop-axis-measure = λ now. length now.axis-iterator;
+  loop-axis = λ now. specs.gaussian_terms now.axis-iterator now.point.now now.done now.total
+    ≡ specs.gaussian_log now.self.now now.point.now;
+}

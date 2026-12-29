@@ -226,6 +226,54 @@ The [matrix test](tests/covariance.rt) compares all nine entries of a
 three-variable example with separate paired summaries, using an absolute
 tolerance of 1e-12 for both divisors.
 
+## Multivariate normal (unreleased on main)
+
+Use `statistics::MultivariateNormal` for complete, correlated measurements.
+Supply the mean vector and both halves of a covariance matrix in the same
+variable order. Keep the law to reuse its factor across points or draws.
+
+```rust
+use statistics::{MultivariateNormal, Random};
+
+let law = MultivariateNormal::new(&[5.0, -3.0], &[&[4.0, 2.0], &[2.0, 10.0]]).unwrap();
+let score = law.log_density(&[7.0, -8.0]).unwrap();
+assert!((score + 6.129636535637401).abs() < 1e-14);
+let mut random = Random::new(42);
+let draw = law.draw(&mut random).unwrap();
+assert_eq!(draw.len(), law.dimension());
+```
+
+`new(mean, covariance)` checks exact symmetry and factors the matrix once.
+`from_cholesky(mean, lower)` accepts a square lower triangle with explicit
+zeros above the diagonal and positive diagonal entries. That factor defines
+the covariance L Lᵀ. The caller is responsible for any prior factorization.
+See the [Linear Algebra example](examples/linear-algebra/README.md) to merge
+complete rows, select a divisor and reuse an external factor.
+
+`log_density(point)` solves L z = point − mean by forward substitution.
+For each axis i it subtracts log(√(2π)), log(Lᵢᵢ) and zᵢ²/2 from a running
+total starting at zero. `draw(random)` generates one standard normal for
+each axis in order, then returns mean + L z. An overflowing draw consumes
+the full vector. The law uses O(d²) storage for d variables. Factorization
+costs O(d³) work, and reusing a factor, scoring or drawing costs O(d²).
+
+| Condition | Error |
+| --- | --- |
+| Empty mean and matrix | `Undefined` |
+| Incompatible mean, row, matrix or point length | `LengthMismatch` |
+| Non-finite input | `NonFinite` |
+| Asymmetry, invalid triangle or unresolved pivot | `InvalidParameter` |
+| Non-finite arithmetic result | `Overflow` |
+
+Checks stop at the first error in row order. For a supplied covariance,
+a pivot must exceed zero and 8 × 2⁻⁵² × d times its input diagonal.
+This guard can reject very ill-conditioned positive definite matrices.
+A binary64 factorization cannot certify exact positive definiteness.
+The contracts fix the calculation and generator state. The
+[numerical tests](tests/multivariate.rt) compare one-dimensional densities,
+correlated log densities and seeded draws, including scales where forming
+a determinant would overflow.
+
 ## Paired observations by group (unreleased on main)
 
 `panel::pairs(rows, group, missing)` returns `Result<PairedMoments, Error>`.

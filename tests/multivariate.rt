@@ -1,0 +1,81 @@
+use statistics::{Distribution, Error, MultivariateNormal, Random};
+
+fn main() {
+    // Cholesky [[2,0],[1,3]], whitened coordinates [1,-2].
+    let law = MultivariateNormal::new(&[5.0, -3.0], &[&[4.0, 2.0], &[2.0, 10.0]]).unwrap();
+    assert_eq!(law.dimension(), 2);
+    let log_p = law.log_density(&[7.0, -8.0]).unwrap();
+    assert!((log_p + 6.129636535637401).abs() < 1e-14);
+    let factor = MultivariateNormal::from_cholesky(&[5.0, -3.0], &[&[2.0, 0.0], &[1.0, 3.0]]).unwrap();
+    assert_eq!(factor.log_density(&[7.0, -8.0]), Ok(log_p));
+    let mut a = Random::new(123);
+    let mut b = Random::new(123);
+    let mut reference = Random::new(123);
+    for _ in 0usize..32 {
+        let z0 = reference.normal();
+        let z1 = reference.normal();
+        let draw = law.draw(&mut a).unwrap();
+        assert_eq!(draw.len(), 2);
+        assert_eq!(draw[0], 5.0 + 2.0 * z0);
+        assert_eq!(draw[1], -3.0 + (z0 + 3.0 * z1));
+        assert_eq!(factor.draw(&mut b).unwrap(), draw);
+        assert_eq!(a, reference);
+        assert_eq!(b, reference);
+    }
+
+    let one = MultivariateNormal::new(&[-2.0], &[&[9.0]]).unwrap();
+    let scalar = Distribution::normal(-2.0, 3.0).unwrap();
+    for x in [-4.0, -2.0, 0.0, 20.0] {
+        assert!((one.log_density(&[x]).unwrap().exp() - scalar.density(x)).abs() < 1e-14);
+    }
+    assert_eq!(one.draw(&mut a).unwrap()[0], scalar.draw(&mut b));
+    assert_eq!(a, b);
+
+    let mean = [0.0, 0.0];
+    assert!(matches!(MultivariateNormal::new(&[], &[]), Err(Error::Undefined)));
+    assert!(matches!(MultivariateNormal::new(&mean, &[&[1.0]]), Err(Error::LengthMismatch)));
+    assert!(matches!(MultivariateNormal::new(&mean, &[&[1.0, 0.0], &[1.0]]), Err(Error::LengthMismatch)));
+    assert!(matches!(MultivariateNormal::new(&mean, &[&[1.0, 0.1], &[0.0, 1.0]]), Err(Error::InvalidParameter)));
+    assert!(matches!(MultivariateNormal::new(&mean, &[&[1.0, 1.0], &[1.0, 1.0]]), Err(Error::InvalidParameter)));
+    assert!(matches!(MultivariateNormal::new(&mean, &[&[1.0, 2.0], &[2.0, 1.0]]), Err(Error::InvalidParameter)));
+    // A square root rounded up can leave a tiny positive residual on a singular matrix.
+    assert!(matches!(MultivariateNormal::new(&mean, &[&[2.0, 2.0], &[2.0, 2.0]]), Err(Error::InvalidParameter)));
+    assert!(matches!(MultivariateNormal::new(&[f64::NAN], &[&[1.0]]), Err(Error::NonFinite)));
+    assert!(matches!(MultivariateNormal::new(&[0.0], &[&[f64::INFINITY]]), Err(Error::NonFinite)));
+    assert!(matches!(MultivariateNormal::from_cholesky(&mean, &[&[1.0, 0.5], &[0.0, 1.0]]), Err(Error::InvalidParameter)));
+    assert!(matches!(MultivariateNormal::from_cholesky(&[0.0], &[&[0.0]]), Err(Error::InvalidParameter)));
+    assert!(matches!(MultivariateNormal::from_cholesky(&[0.0], &[&[-1.0]]), Err(Error::InvalidParameter)));
+    assert_eq!(law.log_density(&[0.0]), Err(Error::LengthMismatch));
+    assert_eq!(law.log_density(&[0.0, f64::NAN]), Err(Error::NonFinite));
+    assert_eq!(one.log_density(&[1e300]), Err(Error::Overflow));
+
+    // Three axes exercise both terms of the dot product on the last row.
+    let three = MultivariateNormal::new(&[0.0, 0.0, 0.0], &[&[1.0, 2.0, -1.0], &[2.0, 5.0, 1.0], &[-1.0, 1.0, 14.0]]).unwrap();
+    let direct = MultivariateNormal::from_cholesky(&[0.0, 0.0, 0.0], &[&[1.0, 0.0, 0.0], &[2.0, 1.0, 0.0], &[-1.0, 3.0, 2.0]]).unwrap();
+    assert_eq!(three.log_density(&[1.0, 4.0, 3.0]), direct.log_density(&[1.0, 4.0, 3.0]));
+    assert_eq!(three.draw(&mut a), direct.draw(&mut b));
+
+    // The determinant would overflow, but the log density stays finite.
+    let large = MultivariateNormal::new(&mean, &[&[1e300, 0.0], &[0.0, 1e300]]).unwrap();
+    assert!((large.log_density(&mean).unwrap() + 692.613404964623).abs() < 1e-12);
+    let opposite = MultivariateNormal::from_cholesky(&[-1e308], &[&[1e308]]).unwrap();
+    assert!((opposite.log_density(&[1e308]).unwrap() + 712.1151471753708).abs() < 1e-12);
+
+    // Find a seed with a first draw large enough to overflow the transform.
+    let extreme = MultivariateNormal::from_cholesky(&mean, &[&[1.7e308, 0.0], &[0.0, 1.0]]).unwrap();
+    let mut overflow = false;
+    for seed in 0u64..64 {
+        let mut actual = Random::new(seed);
+        let mut expected = Random::new(seed);
+        let z = expected.normal();
+        let _ = expected.normal();
+        if z.abs() > 1.1 {
+            assert_eq!(extreme.draw(&mut actual), Err(Error::Overflow));
+            assert_eq!(actual, expected);
+            overflow = true;
+            break;
+        }
+    }
+    assert!(overflow);
+    println!("ok multivariate normal factorization, log density and seeded draws");
+}

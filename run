@@ -28,7 +28,7 @@ case "${1-example}" in
     build-workload) compile benches/workload.rt build-workload ;;
     example) compile examples/quickstart.rt ;;
     test)
-        for name in main special distributions integrals triangular counts fit gamma_fit weibull_fit panel planning bootstrap_by paired_bootstrap wilcoxon sign_flip sampled kendall permutation_mean mann_whitney contrasts hypotheses describe covariance; do compile "tests/$name.rt"; done
+        for name in main special distributions integrals triangular counts fit gamma_fit weibull_fit panel planning bootstrap_by paired_bootstrap wilcoxon sign_flip sampled kendall permutation_mean mann_whitney contrasts hypotheses describe covariance multivariate; do compile "tests/$name.rt"; done
         ;;
     prove)
         if [ -n "${RATTLE_SOURCE-}" ]; then

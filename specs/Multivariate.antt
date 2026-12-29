@@ -1,0 +1,133 @@
+from Prim.Native.Nat use ℕ
+from Rattle.statistics.specs.Hypotheses use with_result
+from Rattle.statistics.specs.Numbers use whole, product_of, ratio_of, sum_of, gap_of, root_of, ln_of
+from Rattle.statistics.specs.Samples use all_finite, checked, is_finite
+from Rattle.statistics.specs.Randoms use normal_from, Random
+from Rattle.statistics.types use Error, multivariate-Axis, multivariate-MultivariateNormal
+from RattleGenerated.Prelude use Err, Ok, Result, Some, None, length
+from RattleIeee.Bits use of_bits
+from RattleIeee.Float use Float, binary64
+from RattleIeee.Compare use lt, le, eq
+from RattleOwnership.References use RefValue
+from native.Bool use eqb, leb
+from native.List use get_elem?
+from std.Bool use Bool, cond, not, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
+
+abbrev Vector : Type 0
+Vector = List Float
+
+abbrev Table : Type 0
+Table = List (RefValue Vector)
+
+abbrev Axis : Type 0
+Axis = multivariate-Axis
+
+abbrev Law : Type 0
+Law = multivariate-MultivariateNormal
+
+abbrev pub coordinate : Vector → ℕ → Result Float Error
+coordinate values i =
+  cond (leb (length values) i) (Err Error.LengthMismatch)
+    (elim (get_elem? values i) [ Some x ↦ Ok x | None ↦ Err Error.LengthMismatch ])
+
+abbrev pub reflected : Table → ℕ → ℕ → Result Float Error
+reflected rows i j =
+  cond (leb (length rows) j) (Err Error.LengthMismatch)
+    (elim (get_elem? rows j) [ Some row ↦ coordinate row.now i | None ↦ Err Error.LengthMismatch ])
+
+abbrev pub prefix_dot : Vector → Vector → Float → Float
+prefix_dot [] v sum = sum
+prefix_dot (x ∷ xs) [] sum = sum
+prefix_dot (x ∷ xs) (y ∷ ys) sum = prefix_dot xs ys (sum_of sum (product_of x y))
+
+-- Check the reflected cell before accepting a factor entry or computing
+-- the next Cholesky coefficient from the previously completed rows.
+abbrev pub coefficient : Vector → Table → ℕ → Bool → Axis → Vector → Result Float Error
+coefficient row rows i factor earlier weights =
+  with_result (coordinate row (length weights)) (λ x.
+    with_result (reflected rows i (length weights)) (λ y.
+      cond factor (cond (eq y (whole 0)) (Ok x) (Err Error.InvalidParameter))
+        (cond (eq x y)
+          (checked (ratio_of (gap_of x (prefix_dot earlier.weights weights (whole 0))) earlier.diagonal))
+          (Err Error.InvalidParameter))))
+
+abbrev pub coefficients : Vector → Table → ℕ → Bool → List Axis → Vector → Result Vector Error
+coefficients row rows i factor [] weights = Ok weights
+coefficients row rows i factor (a ∷ rest) weights =
+  with_result (coefficient row rows i factor a weights) (λ value.
+    coefficients row rows i factor rest (weights ++ [ value ]))
+
+abbrev pub gaussian_axis : Vector → Vector → Table → Bool → List Axis → Result Axis Error
+gaussian_axis mean row rows factor prior =
+  let i = length prior in
+  cond (eqb (length row) (length mean))
+    (cond (all_finite row)
+      (with_result (coordinate mean i) (λ center.
+        with_result (coordinate row i) (λ input.
+          with_result (coefficients row rows i factor prior []) (λ weights.
+            let pivot = cond factor input (gap_of input (prefix_dot weights weights (whole 0))) in
+            cond (is_finite pivot)
+              (cond (lt (whole 0) pivot)
+                (cond (not factor && le pivot (product_of (product_of (of_bits binary64 4386506037058863104) (whole (length mean))) input))
+                  (Err Error.InvalidParameter)
+                  (Ok (record { center = center; weights = weights; diagonal = cond factor pivot (root_of pivot); })))
+                (Err Error.InvalidParameter))
+              (Err Error.Overflow)))))
+      (Err Error.NonFinite))
+    (Err Error.LengthMismatch)
+
+abbrev pub gaussian_rows : Vector → Table → Bool → Table → List Axis → Result Law Error
+gaussian_rows mean rows factor [] axes = Ok (record { axes = axes; })
+gaussian_rows mean rows factor (row ∷ rest) axes =
+  with_result (gaussian_axis mean row.now rows factor axes) (λ next.
+    gaussian_rows mean rows factor rest (axes ++ [ next ]))
+
+abbrev pub gaussian_build : Vector → Table → Bool → Result Law Error
+gaussian_build mean rows factor =
+  cond (eqb (length mean) (length rows))
+    (cond (eqb (length mean) 0) (Err Error.Undefined)
+      (cond (all_finite mean) (gaussian_rows mean rows factor rows []) (Err Error.NonFinite)))
+    (Err Error.LengthMismatch)
+
+abbrev pub standardized : Axis → Float → Vector → Float
+standardized axis value earlier =
+  let shift = prefix_dot axis.weights earlier (whole 0) in
+  let adjusted = gap_of (gap_of value axis.center) shift in
+  let d = axis.diagonal in
+  cond (is_finite adjusted) (ratio_of adjusted d)
+    (gap_of (gap_of (ratio_of value d) (ratio_of axis.center d)) (ratio_of shift d))
+
+-- Forward substitution. Each step subtracts log(sqrt(2π)), log Lii and zi²/2.
+abbrev pub gaussian_terms : List Axis → Vector → Vector → Float → Result Float Error
+gaussian_terms [] point done total = checked total
+gaussian_terms (axis ∷ rest) point done total =
+  with_result (coordinate point (length done)) (λ value.
+    let z = standardized axis value done in
+    let penalty = product_of (product_of (of_bits binary64 4602678819172646912) z) z in
+    let base = gap_of total (of_bits binary64 4606452282016710324) in
+    gaussian_terms rest point (done ++ [ z ]) (gap_of (gap_of base (ln_of axis.diagonal)) penalty))
+
+abbrev pub gaussian_log : Law → Vector → Result Float Error
+gaussian_log law point =
+  cond (eqb (length point) (length law.axes))
+    (cond (all_finite point) (gaussian_terms law.axes point [] (whole 0)) (Err Error.NonFinite))
+    (Err Error.LengthMismatch)
+
+-- Draw every innovation before the affine transform, including on overflow.
+abbrev pub normals : List Axis → Vector → Random → Vector × Random
+normals [] values r = (values, r)
+normals (axis ∷ rest) values r =
+  let z = normal_from r in normals rest (values ++ [ z.0 ]) z.1
+
+abbrev pub transform : List Axis → Vector → Vector → Result Vector Error
+transform [] values done = Ok done
+transform (axis ∷ rest) values done =
+  with_result (coordinate values (length done)) (λ z.
+    let offset = sum_of (prefix_dot axis.weights values (whole 0)) (product_of axis.diagonal z) in
+    let value = sum_of axis.center offset in
+    cond (is_finite value) (transform rest values (done ++ [ value ])) (Err Error.Overflow))
+
+abbrev pub gaussian_draw : Law → Random → Result Vector Error × Random
+gaussian_draw law r =
+  let z = normals law.axes [] r in (transform law.axes z.0 [], z.1)

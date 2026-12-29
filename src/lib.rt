@@ -11,6 +11,7 @@ pub mod fit;
 pub mod hypothesis;
 mod integral;
 mod matrix;
+mod multivariate;
 pub mod intervals;
 mod number;
 pub mod panel;
@@ -27,6 +28,7 @@ pub use density::Smooth;
 pub use distribution::Distribution;
 pub use hypothesis::Outcome;
 pub use matrix::Covariance;
+pub use multivariate::MultivariateNormal;
 pub use random::Random;
 pub use special::{beta_regularized, erf, erfc, gamma_regularized, ln_gamma};
 

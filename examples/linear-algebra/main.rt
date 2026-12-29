@@ -1,0 +1,37 @@
+// Four complete rows give population covariance [[1,1],[1,2]].
+use linear_algebra::{Cholesky, Matrix};
+use statistics::{Covariance, MultivariateNormal, Random};
+
+fn main() {
+    let first = Covariance::from_row(&[1.0, 2.0]).unwrap().push(&[1.0, 0.0]).unwrap();
+    let second = Covariance::from_row(&[-1.0, 0.0]).unwrap().push(&[-1.0, -2.0]).unwrap();
+    let all = first.merge(&second).unwrap();
+    let d = all.dimension();
+    let mut entries = Vec::new();
+    for i in 0usize..d {
+        for j in 0usize..d {
+            entries.push(all.covariance(i, j, 0).unwrap().unwrap());
+        }
+    }
+    let matrix = Matrix::new(d, d, entries).unwrap();
+    let factor = Cholesky::new(&matrix).unwrap();
+    assert_eq!(factor.data(), &[1.0, 0.0, 1.0, 1.0]);
+    let answer = factor.solve(&[3.0, 5.0]).unwrap();
+    assert_eq!(answer[0], 1.0);
+    assert_eq!(answer[1], 2.0);
+
+    // Both triangles come from the same checked covariance summaries.
+    let cells = factor.data();
+    let mean = [0.0, 0.0];
+    let law = MultivariateNormal::from_cholesky(&mean, &[&cells[0..2], &cells[2..4]]).unwrap();
+    // The whitened coordinates are [1, 1].
+    let score = law.log_density(&[1.0, 2.0]).unwrap();
+    assert!((score + 2.8378770664093453).abs() < 1e-14);
+    let mut random = Random::new(42);
+    let draw = law.draw(&mut random).unwrap();
+    let mut reference = Random::new(42);
+    let x = reference.normal();
+    assert_eq!(draw[0], x);
+    assert_eq!(draw[1], x + reference.normal());
+    println!("ok covariance, Cholesky, log density and joint draw");
+}
