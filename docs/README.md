@@ -22,6 +22,9 @@ infinity give `Error::NonFinite`.
 
 ## Work with a distribution
 
+See [Distribution limits and cutoffs](distributions.md) for parameter ranges,
+tail conventions, inverse searches and errors.
+
 ```rust
 let height = Distribution::normal(170.0, 8.0).unwrap();
 let tall = height.above(190.0);                 // 0.0062

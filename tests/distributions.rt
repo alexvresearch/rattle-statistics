@@ -33,6 +33,7 @@ fn law(name: &str, a: f64, b: f64) -> Distribution {
 }
 
 fn main() {
+    boundaries();
     let mut worst = 0.0f64;
     for &(name, a, b, x, density, below, above) in reference::LAWS {
         let law = law(name, a, b);
@@ -96,4 +97,33 @@ fn main() {
         assert_eq!(bad, Err(Error::InvalidParameter));
     }
     println!("ok ends and refusals");
+}
+
+fn boundaries() {
+    let cap = 1e9;
+    for law in [
+        Distribution::gamma(cap, 1.0), Distribution::beta(cap, cap),
+        Distribution::student(cap), Distribution::chi_squared(cap),
+        Distribution::fisher(cap, cap), Distribution::pareto(cap, 1.0),
+        Distribution::weibull(cap, 1.0),
+    ] { law.unwrap(); }
+    let over = cap + 1.0;
+    for law in [
+        Distribution::gamma(over, 1.0), Distribution::beta(over, 1.0),
+        Distribution::beta(1.0, over), Distribution::student(over),
+        Distribution::chi_squared(over), Distribution::fisher(over, 1.0),
+        Distribution::fisher(1.0, over), Distribution::pareto(over, 1.0),
+        Distribution::weibull(over, 1.0), Distribution::uniform(-1e308, 1e308),
+    ] { assert_eq!(law, Err(Error::InvalidParameter)); }
+
+    let normal = Distribution::normal(0.0, 1.0).unwrap();
+    assert_eq!(normal.quantile_above(0.0), Ok(f64::INFINITY));
+    assert_eq!(normal.quantile_above(1.0), Ok(f64::NEG_INFINITY));
+    // Q(20) = erfc(20 / sqrt(2)) / 2. Subtracting the CDF loses it.
+    let tail = 2.7536241186062337e-89;
+    assert_eq!(normal.below(20.0), 1.0);
+    assert!(off(normal.above(20.0), tail) < 1e-12);
+    assert!(off(normal.quantile_above(tail).unwrap(), 20.0) < 1e-12);
+    assert!(off(normal.quantile(tail).unwrap(), -20.0) < 1e-12);
+    println!("ok shape limits and small normal tails");
 }

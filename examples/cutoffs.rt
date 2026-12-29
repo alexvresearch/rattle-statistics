@@ -1,0 +1,16 @@
+//! Choose an upper alarm threshold and size a spare-parts bin.
+use statistics::{Counts, Distribution};
+
+fn main() {
+    let noise = Distribution::normal(0.0, 1.0).unwrap();
+    let alarm = noise.quantile_above(1e-20).unwrap();
+    assert!((noise.above(alarm) / 1e-20 - 1.0).abs() < 1e-12);
+    println!("Noise exceeds {alarm} with probability 1e-20.");
+
+    let demand = Counts::poisson(4.0).unwrap();
+    let stock = demand.quantile(0.95).unwrap();
+    assert_eq!(stock, 8);
+    assert!(demand.at_most(stock - 1) < 0.95 && demand.at_most(stock) >= 0.95);
+    println!("Stock {stock} parts. Probability of running out before filling demand is {}.",
+        demand.at_least(stock + 1));
+}
