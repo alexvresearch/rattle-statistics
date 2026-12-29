@@ -23,7 +23,26 @@ fn check_collection(values: &[f64]) {
     assert_eq!(collected.std_dev(0), sample.std_dev(0));
 }
 
+fn stream_position() {
+    let mut draws = Random::new(42);
+    let mut reference = draws.clone();
+    assert_eq!(draws.below(0), 0);
+    reference.next();
+    assert_eq!(draws, reference);
+    draws.normal();
+    reference.next();
+    reference.next();
+    assert_eq!(draws, reference);
+    draws.exponential();
+    reference.next();
+    assert_eq!(draws, reference);
+    draws.uniform();
+    reference.next();
+    assert_eq!(draws, reference);
+}
+
 fn main() {
+    stream_position();
     check_collection(&[]);
     check_collection(&[-0.0, f64::from_bits(1), f64::MIN_POSITIVE, -1.0, 1.0]);
     check_collection(&[9007199254740992.0, 1.0, -9007199254740992.0, 3.0, -0.25]);
@@ -51,6 +70,10 @@ fn main() {
     assert_eq!(weighted_mean(&[1.0], &[-1.0]), Err(Error::InvalidParameter));
     assert_eq!(weighted_mean(&[1.0], &[0.0]), Err(Error::Undefined));
     assert_eq!(weighted_mean(&[1.0], &[]), Err(Error::LengthMismatch));
+    assert_eq!(weighted_mean(&[f64::NAN], &[]), Err(Error::LengthMismatch));
+    assert_eq!(weighted_mean(&[f64::NAN], &[-1.0]), Err(Error::NonFinite));
+    assert_eq!(weighted_mean(&[0.0, 1.0], &[-1.0, f64::INFINITY]), Err(Error::NonFinite));
+    assert_eq!(weighted_mean(&[], &[]), Err(Error::Undefined));
     near("geometric mean", geometric_mean(&[2.0, 8.0, 4.0]).unwrap().unwrap(), 4.0);
     near("harmonic mean", harmonic_mean(&[40.0, 60.0]).unwrap().unwrap(), 48.0);
     assert_eq!(geometric_mean(&[2.0, 0.0]), Err(Error::InvalidParameter));

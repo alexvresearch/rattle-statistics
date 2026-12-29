@@ -1,0 +1,39 @@
+//! Initialize eight weights for a layer with four inputs and two outputs.
+//! The caller decides which axis changes fastest when loading the flat vector.
+use statistics::Random;
+
+fn weights(random: &mut Random, count: usize) -> Vec<f64> {
+    let mut values = Vec::with_capacity(count);
+    for _ in 0..count {
+        values.push(2.0 * random.uniform() - 1.0);
+    }
+    values
+}
+
+fn check(seed: u64, expected: [u64; 8], next: u64) {
+    let mut random = Random::new(seed);
+    let initial = weights(&mut random, 8);
+    for i in 0..8 { assert_eq!(initial[i].to_bits(), expected[i]); }
+    assert_eq!(random.next(), next);
+
+    // An empty request leaves the stream in place. A chunk boundary must not
+    // restart the generator or change the sequence of initial values.
+    let mut stream = Random::new(seed);
+    let mut parts = weights(&mut stream, 3);
+    assert!(weights(&mut stream, 0).is_empty());
+    parts.extend(weights(&mut stream, 5));
+    assert_eq!(parts, initial);
+    assert_eq!(stream.next(), next);
+    println!("seed {seed}  weights {initial:?}");
+}
+
+fn main() {
+    check(0, [
+        0xbfd674514f5b7a70, 0xbfce2590c23c7f30, 0xbfd1f8103709b2c4, 0xbfef44501cf1106a,
+        0xbf835fb1450b5a80, 0xbfeeaf0f222a03de, 0x3fe6dd2431d6ad40, 0x3fe61cd0f99192f2,
+    ], 5439680534584881407);
+    check(42, [
+        0x3fe41d9353d11d9a, 0xbfd730df45d44868, 0x3feef81f3ec3093a, 0x3fd9becfb0066c18,
+        0x3fe2c8c70e1d211a, 0x3fc68d9f004e50d8, 0xbfe7fa39c0377974, 0x3fcae94e070ed8c8,
+    ], 3831705504650218695);
+}

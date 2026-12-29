@@ -1,6 +1,6 @@
 # How the summaries are calculated
 
-[Guide](README.md) · [API reference](../API.md)
+[Guide](README.md) · [API reference](../API.md) · [Seeded initial weights](#seeded-initial-weights)
 
 The details of `Moments`, `Quantiles`, `Binomial`, `SignTest` and `PairedMoments`:
 which method each uses, in which order it rounds, and when it gives an error.
@@ -17,6 +17,55 @@ A non-finite reading returns `Error::NonFinite`. A combined count above
 `usize::MAX` returns `Error::CountOverflow`. A non-finite answer returns
 `Error::Overflow`. You can still ask for a standard deviation when the variance
 overflows because the square root precedes the conversion back to the original units.
+
+### Check which input failed
+
+`describe::moments(values)` visits the slice in order. It returns the same
+summary as starting empty and calling `push` on each reading. The
+[slice checks](../tests/describe.rt) compare the public answers after both
+paths, including cancellation and changes in scale.
+
+| Input | Result |
+| --- | --- |
+| Empty or constant sample | The empty mean is `Ok(None)`. A constant sample has zero variance whenever the divisor is positive. |
+| Either coordinate of a paired sample constant | Correlation is `Ok(None)`. Zero correlation is a separate, defined answer. |
+| Nonfinite reading added to a full summary | `NonFinite` takes priority over `CountOverflow`. The [count fixture](../tests/main.rt) reaches the maximum by merging summaries. |
+| Unequal value and weight lengths | `describe::weighted_mean` reports `LengthMismatch` before reading the values. |
+| Equal lengths and invalid entries | A nonfinite entry in either slice takes priority over a negative weight. A finite negative weight gives `InvalidParameter`. All zero weights or two empty slices give `Undefined`. |
+
+Counts remain exact up to `usize::MAX`. Arithmetic with those counts uses
+binary64, which can round integers above 2⁵³. Use moderate scales for
+`weighted_mean`. Its direct products and running sums can overflow even
+when each input is finite.
+
+### Seeded initial weights
+
+Run `./run examples/weights.rt` to check a producer of eight weights for
+four inputs and two outputs. The [consumer](../examples/weights.rt) uses
+the public [v0.1.0](https://github.com/alexvresearch/rattle-statistics/tree/df6f78923bb270592dfd53e42cbf41d0f355a1c5)
+API. It gives the caller a flat sequence. Choose the tensor shape and axis
+order when loading it.
+
+Each weight is `2 * uniform() - 1`, in the interval [−1, 1). The example
+checks all eight binary64 bit patterns, including when a caller requests
+chunks of three, zero and five values. Keep the generator between chunks.
+
+| Seed | First three weights, rounded | Next raw word after eight weights |
+| ---: | --- | ---: |
+| 0 | −0.350849, −0.235521, −0.280766 | 5439680534584881407 |
+| 42 | 0.628610, −0.362358, 0.967788 | 3831705504650218695 |
+
+The [generator](../src/random.rt) initializes xoshiro256++ with SplitMix64.
+`uniform()`, `exponential()` and `below(limit)` each consume one raw word,
+even for `below(0)`. A call to `normal()` consumes two. Cloning a generator
+copies its position, so both copies produce the same subsequent values.
+
+### Choose the right tail
+
+For a discrete demand forecast, `Counts::at_least(k)` and
+`Counts::at_most(k)` both include k. Use `at_least(k + 1)` for demand above
+k when the addition fits. A continuous law's `above(x)` already gives the
+strict upper tail.
 
 ## Median and percentiles
 
