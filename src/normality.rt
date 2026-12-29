@@ -1,7 +1,8 @@
 //! Goodness of fit after estimating both normal parameters from the sample.
 use crate::describe::moments;
 use crate::distribution::Shape;
-use crate::number::{float, keep, ln, minus, over, plus, read, root, times};
+use crate::special::share;
+use crate::number::{asin, exp, float, keep, ln, minus, over, plus, read, root, times};
 use crate::{finite, Error, Moments, Quantiles};
 
 ghost { from std.Path use ◌≡◌ };
@@ -74,4 +75,140 @@ pub fn anderson_darling(values: &[f64]) -> Result<AndersonDarling, Error>
     if values.len() > 1024 { return Err(Error::CountOverflow); }
     let sample = Quantiles::new(values)?;
     fitted(&sample.sorted)
+}
+
+/// Shapiro–Wilk W and the lower-tail probability under normal sampling.
+#[derive(Clone, Copy, Debug, Drop, PartialEq)]
+pub struct ShapiroWilk {
+    pub statistic: f64,
+    pub p: f64,
+}
+
+// Signed differences for the outer pairs and inner products for the rest.
+#[derive(Clone, Copy, Drop)]
+struct Projection {
+    outer: f64,
+    next: f64,
+    norm2: f64,
+    dot: f64,
+}
+
+// Upper normal quantile at the Blom plotting position for this tail rank.
+fn score(rank: f64, n: f64) -> f64
+    ensures { result ≡ specs.sw_score rank n }
+{
+    Shape::Normal.upper(over(minus(rank, 0.375), plus(n, 0.25)))
+}
+
+fn include(state: Projection, n: f64, i: f64, x: f64) -> Projection
+    ensures { result ≡ specs.sw_include state n i x }
+{
+    let opposite = minus(plus(n, 1.0), i);
+    let rank = if i < opposite { i } else { opposite };
+    let signed = if i < opposite { minus(0.0, x) } else { x };
+    if rank == 1.0 {
+        return Projection { outer: plus(state.outer, signed), next: state.next, norm2: state.norm2, dot: state.dot };
+    }
+    if rank == 2.0 && (n >= 6.0 || n == 3.0) {
+        return Projection { outer: state.outer, next: plus(state.next, signed), norm2: state.norm2, dot: state.dot };
+    }
+    let q = score(rank, n);
+    Projection { outer: state.outer, next: state.next,
+        norm2: plus(state.norm2, times(q, q)), dot: plus(state.dot, times(q, signed)) }
+}
+
+fn project(sorted: &[f64], fit: Moments, n: f64) -> Projection
+    ensures { result ≡ specs.sw_project fit n sorted.now (specs.whole 1) specs.sw_empty }
+{
+    let mut i = 1.0f64;
+    let mut state = Projection { outer: 0.0, next: 0.0, norm2: 0.0, dot: 0.0 };
+    for value in sorted {
+        let distance = minus(over(*value, keep(fit.scale)), keep(fit.origin));
+        state = include(state, n, i, distance);
+        i = plus(i, 1.0);
+    }
+    state
+}
+
+fn cubic(x: f64, a: f64, b: f64, c: f64, d: f64) -> f64
+    ensures { result ≡ specs.sw_cubic x a b c d }
+{
+    plus(a, times(x, plus(b, times(x, plus(c, times(d, x))))))
+}
+
+// Royston’s correction changes one or two pairs. The remaining scores
+// share a common multiplier chosen for a unit-length weight vector.
+fn projection_sum(state: Projection, n: f64) -> f64
+    ensures { result ≡ specs.sw_sum state n }
+{
+    let q = score(1.0, n);
+    let r = if n >= 6.0 { score(2.0, n) } else { 0.0 };
+    let norm = root(plus(state.norm2, times(2.0, plus(times(q, q), times(r, r)))));
+    let y = over(1.0, root(n));
+    let c = cubic(y, -0.147981, -2.07119, 4.434685, -2.706056);
+    let a = plus(over(q, norm), times(y, plus(0.221157, times(y, c))));
+    let d = cubic(y, -0.293762, -1.752461, 5.682633, -3.582633);
+    let b = if n >= 6.0 { plus(over(r, norm), times(y, plus(0.042981, times(y, d)))) } else { 0.0 };
+    let remaining = minus(1.0, times(2.0, plus(times(a, a), times(b, b))));
+    let body = times(state.dot, root(over(remaining, state.norm2)));
+    plus(plus(times(a, state.outer), times(b, state.next)), body)
+}
+
+// For gaps a and b, the sine is |a-b| / (2 sqrt(a²+ab+b²)).
+// The middle entry is measured from the first observation.
+fn three(state: Projection, squares: f64) -> ShapiroWilk
+    ensures { result ≡ specs.sw_three state squares }
+{
+    let sine = over(minus(times(2.0, state.next), state.outer).abs(), root(times(6.0, squares)));
+    if sine >= 0.5 { return ShapiroWilk { statistic: 0.75, p: 0.0 }; }
+    let p = minus(1.0, times(1.909859317102744, asin(sine)));
+    ShapiroWilk { statistic: minus(1.0, times(sine, sine)), p }
+}
+
+fn sw_probability(n: f64, w: f64) -> f64
+    ensures { result ≡ specs.sw_probability n w }
+{
+    if w >= 1.0 { return 1.0; }
+    let v = ln(minus(1.0, w));
+    if n <= 11.0 {
+        let distance = minus(minus(times(0.459, n), 2.273), v);
+        if distance <= 0.0 { return 0.0; }
+        let center = cubic(n, 0.544, -0.39978, 0.025054, -0.0006714);
+        let scale = exp(cubic(n, 1.3822, -0.77857, 0.062767, -0.0020322));
+        let z = over(minus(minus(0.0, ln(distance)), center), scale);
+        return Shape::Normal.tails(z).1;
+    }
+    let u = ln(n);
+    let center = cubic(u, -1.5861, -0.31082, -0.083751, 0.0038915);
+    let scale = exp(plus(-0.4803, times(u, plus(-0.082676, times(u, 0.0030302)))));
+    Shape::Normal.tails(over(minus(v, center), scale)).1
+}
+
+fn sw_sorted(sorted: &[f64]) -> Result<ShapiroWilk, Error>
+    ensures { result ≡ specs.sw_sorted sorted.now }
+{
+    let fit = moments(sorted)?;
+    let squares = keep(fit.squares);
+    if !(squares > 0.0) { return Err(Error::Undefined); }
+    let n = float(sorted.len());
+    let state = project(sorted, fit, n);
+    if n == 3.0 { return Ok(three(state, squares)); }
+    let contrast = projection_sum(state, n);
+    let raw = over(times(contrast, contrast), squares);
+    if !raw.is_finite() { return Err(Error::Overflow); }
+    let statistic = share(raw);
+    let p = sw_probability(n, statistic);
+    if !p.is_finite() { return Err(Error::Overflow); }
+    Ok(ShapiroWilk { statistic, p })
+}
+
+/// Test 3 through 5000 observations. The p-value uses the analytic null
+/// formula at three observations and Royston’s approximation above three.
+pub fn shapiro_wilk(values: &[f64]) -> Result<ShapiroWilk, Error>
+    ensures { specs.Shapiro values.now result }
+{
+    if values.len() < 3 { return Err(Error::Undefined); }
+    if values.len() > 5000 { return Err(Error::CountOverflow); }
+    let sample = Quantiles::new(values)?;
+    sw_sorted(&sample.sorted)
 }

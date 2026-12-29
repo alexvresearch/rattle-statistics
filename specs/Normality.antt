@@ -1,16 +1,18 @@
--- Anderson–Darling for an estimated normal law.
+-- Ordered statistics for normality tests.
+from Rattle.core.specs.Numbers.F64 use abs
+from Rattle.statistics.specs.Special use share
 from Rattle.statistics.specs.Describing use collected
-from Rattle.statistics.specs.Distributions use tails
+from Rattle.statistics.specs.Distributions use tails, upper
 from Rattle.statistics.specs.Hypotheses use with_result
-from Rattle.statistics.specs.Numbers use gap_of, ln_of, number, product_of, ratio_of, root_of, sum_of, whole
+from Rattle.statistics.specs.Numbers use asin_of, exp_of, gap_of, ln_of, number, product_of, ratio_of, root_of, sum_of, whole
 from Rattle.statistics.specs.Samples use Sample, empty, is_finite
-from Rattle.statistics.types use Error, Moments, Quantiles, distribution-Shape, normality-AndersonDarling
+from Rattle.statistics.types use Error, Moments, Quantiles, distribution-Shape, normality-AndersonDarling, normality-Projection, normality-ShapiroWilk
 from RattleGenerated.Prelude use Err, Ok, Result, length
 from RattleIeee.Bits use of_bits
-from RattleIeee.Compare use lt
+from RattleIeee.Compare use eq, le, lt
 from RattleIeee.Float use Float, binary64
 from native.Bool use ltb
-from std.Bool use cond
+from std.Bool use cond, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
 
@@ -62,4 +64,102 @@ Anderson values out =
       ((sample : Result Quantiles Error) × Sample values sample × elim sample [
           Err e ↦ out ≡ Err e
         | Ok it ↦ out ≡ ad_fitted it.sorted
+        ]))
+
+-- Shapiro–Wilk for complete samples. A mirrored rank selects the same
+-- positive normal score at either end and opposite signs for its two values.
+abbrev sw_zero : Float
+sw_zero = whole 0
+
+abbrev pub sw_score : Float → Float → Float
+sw_score rank n =
+  upper distribution-Shape.Normal (ratio_of (gap_of rank (of_bits binary64 4600427019358961664)) (sum_of n (of_bits binary64 4598175219545276416)))
+
+abbrev pub sw_empty : normality-Projection
+sw_empty = record { outer = sw_zero; next = sw_zero; norm2 = sw_zero; dot = sw_zero; }
+
+abbrev pub sw_include : normality-Projection → Float → Float → Float → normality-Projection
+sw_include state n i x =
+  let opposite = gap_of (sum_of n one) i in
+  let rank = cond (lt i opposite) i opposite in
+  let signed = cond (lt i opposite) (gap_of sw_zero x) x in
+  let q = sw_score rank n in
+  cond (eq rank one)
+    (record { outer = sum_of state.outer signed; next = state.next; norm2 = state.norm2; dot = state.dot; })
+    (cond (eq rank two && (le (of_bits binary64 4618441417868443648) n || eq n (of_bits binary64 4613937818241073152)))
+      (record { outer = state.outer; next = sum_of state.next signed; norm2 = state.norm2; dot = state.dot; })
+      (record { outer = state.outer; next = state.next;
+                norm2 = sum_of state.norm2 (product_of q q); dot = sum_of state.dot (product_of q signed); }))
+
+unfoldable pub sw_project : Moments → Float → List Float → Float → normality-Projection → normality-Projection
+sw_project fit n [] i state = state
+sw_project fit n (x ∷ rest) i state =
+  let distance = gap_of (ratio_of x fit.scale) fit.origin in
+  sw_project fit n rest (sum_of i one) (sw_include state n i distance)
+
+abbrev pub sw_cubic : Float → Float → Float → Float → Float → Float
+sw_cubic x a b c d =
+  sum_of a (product_of x (sum_of b (product_of x (sum_of c (product_of d x)))))
+
+-- Correct the first pair of weights, and the second pair from n = 6.
+-- The inner scores take the part of the unit squared norm left over.
+abbrev pub sw_sum : normality-Projection → Float → Float
+sw_sum state n =
+  let q = sw_score one n in
+  let r = cond (le (of_bits binary64 4618441417868443648) n) (sw_score two n) sw_zero in
+  let norm = root_of (sum_of state.norm2 (product_of two (sum_of (product_of q q) (product_of r r)))) in
+  let y = ratio_of one (root_of n) in
+  let c = sw_cubic y (of_bits binary64 13817871634556974539) (of_bits binary64 13835218360910899965) (of_bits binary64 4616679029855764286) (of_bits binary64 13836647952051415063) in
+  let a = sum_of (ratio_of q norm) (product_of y (sum_of (of_bits binary64 4597136040952858438) (product_of y c))) in
+  let d = sw_cubic y (of_bits binary64 13822335602507624175) (of_bits binary64 13833943238734004047) (of_bits binary64 4618084094392708725) (of_bits binary64 13838621827976695837) in
+  let b = cond (le (of_bits binary64 4618441417868443648) n) (sum_of (ratio_of r norm) (product_of y (sum_of (of_bits binary64 4586355035934482793) (product_of y d)))) sw_zero in
+  let remaining = gap_of one (product_of two (sum_of (product_of a a) (product_of b b))) in
+  let body = product_of state.dot (root_of (ratio_of remaining state.norm2)) in
+  sum_of (sum_of (product_of a state.outer) (product_of b state.next)) body
+
+abbrev pub sw_three : normality-Projection → Float → normality-ShapiroWilk
+sw_three state squares =
+  let sine = ratio_of (abs (gap_of (product_of two state.next) state.outer)) (root_of (product_of (of_bits binary64 4618441417868443648) squares)) in
+  cond (le (of_bits binary64 4602678819172646912) sine)
+    (record { statistic = (of_bits binary64 4604930618986332160); p = sw_zero; })
+    (record { statistic = gap_of one (product_of sine sine); p = gap_of one (product_of (of_bits binary64 4611280060881480900) (asin_of sine)); })
+
+abbrev pub sw_probability : Float → Float → Float
+sw_probability n w =
+  let v = ln_of (gap_of one w) in
+  let distance = gap_of (gap_of (product_of (of_bits binary64 4601940228833758151) n) (of_bits binary64 4612300759776523977)) v in
+  let small_center = sw_cubic n (of_bits binary64 4603075135939855516) (of_bits binary64 13824245453008802436) (of_bits binary64 4582878545252528922) (of_bits binary64 13782703832111891560) in
+  let small_scale = exp_of (sw_cubic n (of_bits binary64 4608903694577598412) (of_bits binary64 13828559991523815918) (of_bits binary64 4589187259668143551) (of_bits binary64 13790204393544412325)) in
+  let small_z = ratio_of (gap_of (gap_of sw_zero (ln_of distance)) small_center) small_scale in
+  let u = ln_of n in
+  let center = sw_cubic u (of_bits binary64 13833194015396395064) (of_bits binary64 13822642892117398918) (of_bits binary64 13814071353076211239) (of_bits binary64 4571119610596667538) in
+  let scale = exp_of (sum_of (of_bits binary64 13825695972376785925) (product_of u (sum_of (of_bits binary64 13813993891162620466) (product_of u (of_bits binary64 4569133588012831783))))) in
+  cond (le one w) one
+    (cond (le n (of_bits binary64 4622382067542392832))
+      (cond (le distance sw_zero) sw_zero (tails distribution-Shape.Normal small_z).1)
+      (tails distribution-Shape.Normal (ratio_of (gap_of v center) scale)).1)
+
+abbrev pub sw_sorted : List Float → Result normality-ShapiroWilk Error
+sw_sorted sorted =
+  with_result (collected sorted empty) (λ fit.
+    let n = whole (length sorted) in
+    let state = sw_project fit n sorted one sw_empty in
+    let contrast = sw_sum state n in
+    let raw = ratio_of (product_of contrast contrast) fit.squares in
+    let w = share raw in
+    let p = sw_probability n w in
+    cond (lt sw_zero fit.squares)
+      (cond (eq n (of_bits binary64 4613937818241073152)) (Ok (sw_three state fit.squares))
+        (cond (is_finite raw && is_finite p)
+          (Ok (record { statistic = w; p = p; }))
+          (Err Error.Overflow)))
+      (Err Error.Undefined))
+
+abbrev pub Shapiro : List Float → Result normality-ShapiroWilk Error → Type 0
+Shapiro values out =
+  cond (ltb (length values) 3) (out ≡ Err Error.Undefined)
+    (cond (ltb 5000 (length values)) (out ≡ Err Error.CountOverflow)
+      ((sample : Result Quantiles Error) × Sample values sample × elim sample [
+          Err e ↦ out ≡ Err e
+        | Ok it ↦ out ≡ sw_sorted it.sorted
         ]))

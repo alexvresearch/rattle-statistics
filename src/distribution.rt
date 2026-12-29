@@ -527,7 +527,7 @@ impl Shape {
     }
 
     /// The place with this part above it, of at most a half.
-    fn upper(self, tail: f64) -> f64
+    pub(crate) fn upper(self, tail: f64) -> f64
         ensures { result ≡ specs.upper self tail }
     {
         match self {

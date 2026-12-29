@@ -678,6 +678,47 @@ The [route example](examples/wilcoxon.rt) shows a one-sided test.
 `describe::normality_test(values)` is Jarque and Bera's, for large samples. `SignTest` counts wins
 and losses with `push(x, y)` and `merge(other)`, and `p_value(side)` tests them.
 
+### Shapiro–Wilk normality test (unreleased on main)
+
+`normality::shapiro_wilk(values: &[f64])` returns
+`Result<normality::ShapiroWilk, Error>`. Use independent, complete
+observations. Choose the significance level before examining the data.
+Small W indicates departure from normality.
+
+```rust
+let test = statistics::normality::shapiro_wilk(values)?;
+let reject_at_five_percent = test.p < 0.05;
+```
+
+The function sorts a copy. Its `statistic` is the squared contrast of the
+ordered observations with antisymmetric weights, divided by the sum of
+squared deviations from the sample mean. It works in scaled units. Ties
+stay in the sample, though coarse rounding affects the continuous null
+calibration. The `p` field estimates the chance of a W this small or
+smaller under a normal law.
+
+| Sample size | Weights and calibration |
+| --- | --- |
+| 3 | Analytic W and exact null formula, subject to floating-point rounding |
+| 4–11 | Approximate weights and a normal approximation to −ln(0.459n − 2.273 − ln(1 − W)) |
+| 12–5000 | Approximate weights and a normal approximation to ln(1 − W) |
+
+For n ≥ 4 the implementation uses [Royston's AS R94](https://doi.org/10.2307/2986146)
+calibration with the [coefficients used by SciPy](https://github.com/scipy/scipy/blob/v1.15.3/scipy/stats/_ansari_swilk_statistics.pyx#L222-L233).
+The normal scores use ranks (i − 3/8)/(n + 1/4). Correct the outermost
+pair of weights and, from n = 6, the next pair. Rescale the remaining
+weights so the squared norm is one. The p-value tends to 1 as W reaches
+1. Very small probabilities can round to zero. The
+[R manual](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/shapiro.test.html)
+notes that the approximation is intended for decisions at p below 0.1.
+
+Fewer than three observations give `Undefined`, more than 5000 give
+`CountOverflow`. Within range a NaN or infinity gives `NonFinite` and a
+constant sample gives `Undefined`. A nonfinite squared contrast ratio or
+approximate probability gives `Overflow`. The specifications cover the
+ordered calculation and errors. [SciPy fixtures](tests/shapiro_reference.py)
+check agreement separately, including two samples on either side of 5%.
+
 ### Anderson–Darling normality test (unreleased on main)
 
 `normality::anderson_darling(values: &[f64])` returns

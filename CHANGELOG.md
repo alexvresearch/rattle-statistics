@@ -2,6 +2,9 @@
 
 ## Unreleased on main
 
+- Test normality for 3 to 5000 observations with `normality::shapiro_wilk`
+  and read the lower-tail probability alongside W.
+
 - Test a fitted normal distribution with `normality::anderson_darling` and
   compare A² against five sample-size adjusted critical values.
 

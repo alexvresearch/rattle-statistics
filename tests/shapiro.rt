@@ -1,0 +1,53 @@
+//! Compare W and its lower-tail probability with shapiro_reference.py.
+use statistics::normality::shapiro_wilk;
+use statistics::Error;
+
+fn check(values: &[f64], w: f64, p: f64) -> f64 {
+    let test = shapiro_wilk(values).unwrap();
+    assert!((test.statistic - w).abs() < 2e-10);
+    assert!(test.p >= 0.0 && test.p <= 1.0);
+    let tolerance = if p == 0.0 { 2e-14 } else { 2e-7 * p };
+    assert!((test.p - p).abs() < tolerance);
+    test.p
+}
+
+fn main() {
+    check(&[2.0, 0.0, 1.0], 1.0, 1.0);
+    check(&[4.0, 0.0, 1.0], 0.9230769230769234, 0.4632628749338005);
+    check(&[0.0, 1.0, 1.0], 0.75, 0.0);
+    check(&[4.0, 2.0, 1.0, 1.0], 0.8274266723338496, 0.16119061421876757);
+    check(&[1.0, 0.0, 0.0, 0.0, 0.0], 0.5521816830869035, 0.00013097817585188055);
+    check(&[2.0, -1.0, 1.0, 0.0, -2.0, 4.0], 0.9825867831928734, 0.9636699100359487);
+    check(&[-2.0, -1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0, 2.0],
+          0.9956059522534844, 0.9999405396073087);
+
+    let mut sample = [0.0; 12];
+    for i in 0..11 { sample[i] = i as f64; }
+    sample[11] = 21.04;
+    assert!(check(&sample, 0.8608900937866681, 0.050158544151598296) > 0.05);
+    sample[11] = 21.05;
+    assert!(check(&sample, 0.8607043579117787, 0.04989031056893623) < 0.05);
+    sample[11] = 25.0;
+    for unit in [1.0, 1e306, f64::from_bits(1)] {
+        let mut scaled = [0.0; 12];
+        for i in 0..12 { scaled[i] = -sample[i] * unit; }
+        check(&scaled, 0.7914180990155423, 0.007496050579189532);
+    }
+
+    // Each distinct value differs by only one unit in the last place.
+    let mut tied = [9007199254740992.0; 20];
+    for i in 12..20 { tied[i] = 9007199254740994.0; }
+    check(&tied, 0.6264505029197153, 5.604097478075181e-6);
+
+    let mut large = Vec::new();
+    for i in 0..5000 { large.push(i as f64); }
+    check(&large, 0.954906019899316, 9.412681508425445e-37);
+    large.push(5000.0);
+    assert_eq!(shapiro_wilk(&large), Err(Error::CountOverflow));
+    assert_eq!(shapiro_wilk(&[0.0, 1.0]), Err(Error::Undefined));
+    assert_eq!(shapiro_wilk(&[-0.0, 0.0, 0.0]), Err(Error::Undefined));
+    assert_eq!(shapiro_wilk(&[3.0; 12]), Err(Error::Undefined));
+    for bad in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        assert_eq!(shapiro_wilk(&[0.0, bad, 1.0]), Err(Error::NonFinite));
+    }
+}
