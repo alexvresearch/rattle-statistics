@@ -10,6 +10,7 @@ into it. To use your own build of the compiler instead, set
 | Command | What it checks |
 | --- | --- |
 | `./run test` | [Distributions](tests/distributions.rt) and [special functions](tests/special.rt) against exact values, [tests and intervals](tests/hypotheses.rt) against exact fractions and in 2,000 random trials, and the rest |
+| `./run test-optimized` | Run the same tests with `-O3` and check their assertions. |
 | `./run prove` | The proofs of the whole library |
 | `./run check` | Tests, examples and proofs |
 | `./run benches/speed.rt` | [Times of common tasks](benches/README.md) |
