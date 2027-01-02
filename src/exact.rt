@@ -353,6 +353,19 @@ fn mean_gap(a: &Moments, b: &Moments) -> Result<f64, Error>
     Ok(diff)
 }
 
+// Separately rounded group means can split equal gaps. Compare the
+// shortfall with 100 binary64 epsilons relative to the observed gap.
+fn permutation_extreme(value: f64, observed: f64, side: Alternative) -> bool
+    ensures { result ≡ specs.permutation_extreme value observed side }
+{
+    let tolerance = times(observed.abs(), 2.220446049250313e-14);
+    match side {
+        Alternative::Less => minus(value, observed) <= tolerance,
+        Alternative::Greater => minus(observed, value) <= tolerance,
+        Alternative::TwoSided => minus(observed.abs(), value.abs()) <= tolerance,
+    }
+}
+
 fn extreme_splits(rows: &[Split], n: usize, m: usize, observed: f64, side: Alternative) -> Result<f64, Error>
     ensures { result ≡ specs.extreme_splits rows.now n m observed side (specs.whole 0) }
 {
@@ -360,7 +373,7 @@ fn extreme_splits(rows: &[Split], n: usize, m: usize, observed: f64, side: Alter
     for row in rows {
         if row.0.count() != n || row.1.count() != m { return Err(Error::LengthMismatch); }
         let value = mean_gap(&row.0, &row.1)?;
-        if as_extreme(value, observed, side) { count = plus(count, 1.0); }
+        if permutation_extreme(value, observed, side) { count = plus(count, 1.0); }
     }
     Ok(count)
 }
@@ -519,7 +532,7 @@ fn count_deals(pooled: &[f64], n: usize, rounds: usize, observed: f64, side: Alt
     let mut left = rounds;
     while left > 0 {
         let (a, b) = dealt(pooled, n, random)?;
-        if as_extreme(mean_gap(&a, &b)?, observed, side) { count = plus(count, 1.0); }
+        if permutation_extreme(mean_gap(&a, &b)?, observed, side) { count = plus(count, 1.0); }
         left -= 1;
     }
     Ok(count)

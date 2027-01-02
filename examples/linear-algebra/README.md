@@ -1,6 +1,6 @@
 # From paired measurements to a joint normal law
 
-This unreleased example merges two batches of two measurements. The four
+This example merges two batches of two measurements. The four
 rows have zero mean and population covariance `[[1, 1], [1, 2]]`. Run it
 from the Statistics checkout with a local copy of
 [Linear Algebra](https://github.com/alexvresearch/rattle-linear-algebra/tree/76855ed7baf02e1182f51e366c855270e6f026d5).

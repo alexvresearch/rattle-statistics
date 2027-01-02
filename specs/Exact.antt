@@ -250,6 +250,17 @@ mean_gap a b =
     let diff = gap_of left right in
     cond (is_finite diff) (Ok diff) (Err Error.Overflow)))
 
+abbrev permutation_slack : Float → Float
+permutation_slack observed = product_of (abs observed) (of_bits binary64 4402550110731370496)
+
+abbrev pub permutation_extreme : Float → Float → Alternative → Bool
+permutation_extreme value observed Alternative.Less =
+  le (gap_of value observed) (permutation_slack observed)
+permutation_extreme value observed Alternative.Greater =
+  le (gap_of observed value) (permutation_slack observed)
+permutation_extreme value observed Alternative.TwoSided =
+  le (gap_of (abs observed) (abs value)) (permutation_slack observed)
+
 -- Include only complete assignments. Any size mismatch is an error.
 abbrev pub extreme_splits : Splits → ℕ → ℕ → Float → Alternative → Float → Result Float Error
 extreme_splits [] n m observed side count = Ok count
@@ -258,7 +269,7 @@ extreme_splits (row ∷ rows) n m observed side count =
     (cond (eqb row.1.n m)
       (with_result (mean_gap row.0 row.1) (λ diff.
         extreme_splits rows n m observed side
-          (cond (as_extreme diff observed side) (sum_of count (whole 1)) count)))
+          (cond (permutation_extreme diff observed side) (sum_of count (whole 1)) count)))
       (Err Error.LengthMismatch))
     (Err Error.LengthMismatch)
 
@@ -394,7 +405,8 @@ count_deals (suc left) pooled n observed side count r =
       Err e ↦ (Err e, drawn.1)
     | Ok split ↦ elim (mean_gap split.0 split.1) as (λ _. Counted) [
           Err e ↦ (Err e, drawn.1)
-        | Ok value ↦ count_deals left pooled n observed side (tally value observed side count) drawn.1
+        | Ok value ↦ count_deals left pooled n observed side
+            (cond (permutation_extreme value observed side) (sum_of count (whole 1)) count) drawn.1
         ]
     ]
 

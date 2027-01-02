@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1
+
+- Fix understated p-values when equal mean differences round differently in
+  `exact::permutation_mean` and `exact::sampled_permutation_mean`. Both tests
+  now include ties within 100 times binary64 machine epsilon relative to
+  the observed difference. Users of 0.2.0 should rerun these tests.
+- Check every split of the regression data through eight observations
+  against integer tail counts, including unequal group sizes.
+
 ## 0.2.0
 
 - Compare small rectangular count tables with `exact::fisher_table`.

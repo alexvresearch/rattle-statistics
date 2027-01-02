@@ -16,7 +16,7 @@
 **rattle-statistics** answers questions about samples, in
 [Rattle](https://github.com/anthropics/rattle).
 
-- **15 continuous distributions on main (14 in 0.1.0) and 5 of counts**, with densities, both tails, quantiles and draws
+- **18 continuous distributions and 5 count distributions**, with densities, both tails, quantiles and draws
 - **Summaries** that you can merge: mean, variance, covariance, correlation and a fitted line
 - **Tests**: t, F, chi-squared, analysis of variance, rank tests, Kolmogorov-Smirnov, and exact tests for counts
 - **Intervals** for means, differences, variances, proportions and correlations, and a bootstrap
@@ -28,7 +28,9 @@ the exact floating-point operations and their order. The tests also compare the
 original distributions with exact values from 130-digit arithmetic. Densities and tails
 are at most 3e-14 off there.
 
-[Version 0.2.0](CHANGELOG.md) includes the features marked as available on main.
+[Version 0.2.1](CHANGELOG.md) fixes missed ties in exact and sampled
+permutation tests of two means. If you ran these tests with 0.2.0, recompute
+the p-values. They could be too small.
 
 ## Quick start
 
@@ -36,7 +38,7 @@ You need Docker with Linux x86-64 and AVX2. On Apple silicon it runs under
 translation. You can also [use a compiler that you built](docs/install.md#use-a-compiler-that-you-built).
 
 ```sh
-git clone --branch v0.2.0 https://github.com/alexvresearch/rattle-statistics.git
+git clone --branch v0.2.1 https://github.com/alexvresearch/rattle-statistics.git
 cd rattle-statistics
 ./run
 ```

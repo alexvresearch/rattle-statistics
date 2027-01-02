@@ -35,7 +35,7 @@ Use `above(x)` instead of `1.0 - below(x)`. It keeps its digits when it is tiny:
 for a standard normal, `above(20.0)` is 2.75e-89. In the same way,
 `quantile_above(1e-20)` works where `quantile(1.0 - 1e-20)` can't.
 
-On main, try the [repair forecast](../examples/triangular.rt) when you
+Try the [repair forecast](../examples/triangular.rt) when you
 can specify bounds and a most likely value. With a minimum of two hours,
 a peak at four and a maximum of ten, `Distribution::triangular(2., 4., 10.)`
 puts the chance of exceeding seven hours at 18.75%. The 90th percentile
@@ -46,7 +46,7 @@ Counts work alike, with `exactly`, `at_most` and `at_least`. All of them include
 the count itself. `Binomial` is an older type that adds up weights one by one.
 `Counts::binomial` is much faster when there are many trials.
 
-On main, you can also [fit a distribution](../API.md#maximum-likelihood-fits-unreleased-on-main).
+You can also [fit a distribution](../API.md#maximum-likelihood-fits).
 For independent waits of 0, 1 and 5 minutes, the estimated event rate is
 three events in six minutes. The chance of waiting over two minutes is about 37%.
 
@@ -66,7 +66,7 @@ The [gamma fit](../examples/gamma_fit.rt) on the same data gives shape
 Both fits assume all intervals ended in a failure. Ongoing intervals require
 a method that accounts for censoring.
 
-## Limits, angles and extremes (unreleased on main)
+## Limits, angles and extremes
 
 A bag filled to 500 g with a deviation of 6 g leaves the factory only if it
 weighs at least 495 g. `Distribution::truncated_normal(500., 6., 495., f64::INFINITY)`
@@ -74,7 +74,7 @@ is the law of those that do. The [example](../examples/limits.rt) also uses
 `Distribution::von_mises` for the direction of the wind and
 `Distribution::gumbel` for the worst flood of a year.
 
-## Plan a two-arm experiment (unreleased on main)
+## Plan a two-arm experiment
 
 How many plants would a follow-up to
 [PlantGrowth](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/PlantGrowth.html)
@@ -106,8 +106,8 @@ That is `p`. A small one speaks against luck, but it isn't the chance that you a
 | Does a sample come from this distribution? | `distribution_test` |
 | Is a probability different from a number? | `binomial_test` |
 | Do two groups succeed equally often? | `fisher_exact_test` |
-| Do three groups have the same success rate? | [`exact::fisher_2x3`](../examples/fisher_2x3.rt) on unreleased main |
-| Are the row and column labels associated in a small table with fixed margins? | [`exact::fisher_table`](../examples/fisher_table.rt) on unreleased main |
+| Do three groups have the same success rate? | [`exact::fisher_2x3`](../examples/fisher_2x3.rt) |
+| Are the row and column labels associated in a small table with fixed margins? | [`exact::fisher_table`](../examples/fisher_table.rt) |
 | Do the rows of a table of counts differ? | `independence_test` |
 | Do counts fit what was expected? | `fit_test` |
 
@@ -119,13 +119,13 @@ totals, 18 tables are possible. They have different probabilities. Of
 likely than the observed one. The two-sided p-value is 6/924.
 
 Run `./run examples/fisher_2x3.rt` from the project root. See the
-[count limits](../API.md#fisher-test-for-two-rows-and-three-columns-unreleased-on-main)
+[count limits](../API.md#fisher-test-for-two-rows-and-three-columns)
 before applying the test to larger groups.
 
 For a 3 × 3 example run `./run examples/fisher_table.rt`. Each clinic has
 two observations, all in the same outcome category. The test compares this
 pattern with every table having the same row and column totals. See the
-[search limits](../API.md#fisher-test-for-small-rectangular-tables-unreleased-on-main)
+[search limits](../API.md#fisher-test-for-small-rectangular-tables)
 before choosing the test.
 
 The t tests suppose that the means are close to normal, which holds for
@@ -140,7 +140,7 @@ rankings, 14 of the 120 possible relative orders show at least this much
 agreement. This one-sided test requires untied data. Use `ranks::kendall_test`
 for more than eight rows or for ties.
 
-On main, [`exact::permutation_mean`](../examples/permutation_mean.rt) compares
+[`exact::permutation_mean`](../examples/permutation_mean.rt) compares
 two independent groups of up to 16 observations in total. Use it when
 all assignments with those group sizes are equally likely under the null.
 Equal means alone are insufficient. In the
@@ -149,7 +149,7 @@ the taster guessed milk first on three of four milk-first cups and one of
 four tea-first cups. Of the 70 ways to label four cups as milk first, 17
 give a difference at least as large as the observed 0.5.
 
-On main, [`exact::sign_flip_mean`](../examples/sign_flip.rt) tests the mean
+[`exact::sign_flip_mean`](../examples/sign_flip.rt) tests the mean
 of up to 16 differences when either measurement in each pair could equally
 have received the treatment. Keep tied differences and zeros in the sample.
 
@@ -168,7 +168,7 @@ For `fit_test` and `independence_test`, expect five or more in each cell.
 Choose the direction before you look. `Alternative::Greater` asks whether the
 first is larger, and `TwoSided` takes both directions.
 
-### Compare group means after ANOVA (unreleased on main)
+### Compare group means after ANOVA
 
 The [PlantGrowth example](../examples/contrasts.rt) compares a control
 and two treatments. For independent normal observations with equal
@@ -181,7 +181,7 @@ interval for treatment 1 minus treatment 2 is [−1.577, −0.153], with
 Holm p = 0.0134. Both comparisons against the control include zero
 in their intervals.
 
-### Several tests at once (unreleased on main)
+### Several tests at once
 
 Choose the family in advance. Include every raw p-value, even when only
 one result looks interesting. Compare the adjusted values to the same
@@ -212,7 +212,7 @@ let means = bootstrap(&minutes, 10_000, &mut Random::new(1)).unwrap();
 let range = means.central_interval(1, 40).unwrap();         // 2.5% off each side
 ```
 
-On main, use [`bootstrap_by`](../examples/bootstrap_by.rt) to estimate a
+Use [`bootstrap_by`](../examples/bootstrap_by.rt) to estimate a
 median instead. For matched measurements, [`paired_bootstrap`](../examples/paired_bootstrap.rt)
 keeps both values together on every draw. Use `bootstrap_rows` for other
 copyable records.

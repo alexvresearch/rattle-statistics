@@ -6,7 +6,7 @@ that covers 95% of demand under a Poisson law with mean 4. Seven parts cover
 about 94.89% of orders and eight cover 97.86%.
 
 The example uses the [v0.1.0 API](https://github.com/alexvresearch/rattle-statistics/tree/df6f78923bb270592dfd53e42cbf41d0f355a1c5).
-The four rows marked **main** require an unreleased checkout.
+The four rows marked **0.2.0** require that version or later.
 
 ## Choose a continuous law
 
@@ -26,10 +26,10 @@ is a number in `(0, 1e9]`, including fractional values.
 | `beta(a, b)` | Both are shapes | [0, 1] |
 | `student(freedom)` | Freedom is a shape | All real values |
 | `chi_squared(freedom)`, `fisher(above, below)` | Each degree-of-freedom parameter is a shape | [0, ∞) |
-| **main** `triangular(low, mode, high)` | Positive finite width, mode may equal either bound or lie between | [low, high] |
-| **main** `gumbel(mode, scale)` | Models maxima | All real values |
-| **main** `truncated_normal(mean, deviation, low, high)` | Ordered limits, finite nonempty search interval and positive finite scaled mass. Infinite limits allowed | [low, high] |
-| **main** `von_mises(center, concentration)` | Nonnegative finite concentration. Zero gives a uniform angle | One turn from center − π to center + π in radians, without wrapping |
+| **0.2.0** `triangular(low, mode, high)` | Positive finite width, mode may equal either bound or lie between | [low, high] |
+| **0.2.0** `gumbel(mode, scale)` | Models maxima | All real values |
+| **0.2.0** `truncated_normal(mean, deviation, low, high)` | Ordered limits, finite nonempty search interval and positive finite scaled mass. Infinite limits allowed | [low, high] |
+| **0.2.0** `von_mises(center, concentration)` | Nonnegative finite concentration. Zero gives a uniform angle | One turn from center − π to center + π in radians, without wrapping |
 
 ### Tails and inverses
 

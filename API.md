@@ -13,16 +13,16 @@ Shapes and degrees of freedom go up to 1e9.
 | --- | --- |
 | `Distribution::normal(mean, deviation)` | The bell curve. |
 | `log_normal(mean, deviation)` | Its logarithm is normal, with this mean and deviation. |
-| `triangular(low, mode, high)` (unreleased on main) | Bounded density with a straight line on each side of the peak. |
+| `triangular(low, mode, high)` | Bounded density with a straight line on each side of the peak. |
 | `uniform(low, high)` | Equal chances everywhere in between. |
 | `exponential(rate)` | The wait for an event that happens so often per unit of time. |
 | `gamma(shape, scale)`, `chi_squared(freedom)` | Sums of waits, sums of squares. |
 | `beta(a, b)` | A probability, between 0 and 1. |
 | `student(freedom)`, `fisher(above, below)` | Of the t and the F statistic. |
 | `weibull(shape, scale)`, `pareto(shape, least)` | Lifetimes, and sizes with a heavy tail. |
-| `truncated_normal(mean, deviation, low, high)` (unreleased on main) | The bell curve, kept between two limits. |
-| `von_mises(center, concentration)` (unreleased on main) | An angle in radians. |
-| `gumbel(mode, scale)` (unreleased on main) | The largest of many values. |
+| `truncated_normal(mean, deviation, low, high)` | The bell curve, kept between two limits. |
+| `von_mises(center, concentration)` | An angle in radians. |
+| `gumbel(mode, scale)` | The largest of many values. |
 | `cauchy(center, scale)`, `logistic(center, scale)`, `laplace(center, scale)` | Bells with heavier tails. |
 
 | Method | Result |
@@ -33,7 +33,7 @@ Shapes and degrees of freedom go up to 1e9.
 | `mean()`, `variance()`, `deviation()` | `None` if there is none. |
 | `draw(random)`, `sample(count, random)` | One number, or many. |
 
-### Triangular forecasts (unreleased on main)
+### Triangular forecasts
 
 `Distribution::triangular(low, mode, high)` requires finite parameters,
 a positive finite width `high - low`, and `low <= mode <= high`. An
@@ -50,7 +50,7 @@ to one `Random::uniform()` value. The mean is the average of all three
 parameters. With f equal to the mass below the mode, the variance is
 width² × (1 − f + f²) / 18.
 
-### Limits, angles and extremes (unreleased on main)
+### Limits, angles and extremes
 
 `truncated_normal` takes the mean and deviation from before the cut.
 `mean()` and `variance()` are those of what is left. Either limit can be
@@ -89,7 +89,7 @@ For a minimum, negate the values.
 | `quantile(p)` | The smallest count with `at_most` of `p` or more. `p` is below 1. |
 | `mean()`, `variance()`, `draw(random)` | |
 
-## Maximum likelihood fits (unreleased on main)
+## Maximum likelihood fits
 
 Each function takes a slice of independent observations (`&[f64]`) and returns
 a `Result` containing a law you can query or sample. The three fits below use
@@ -187,7 +187,7 @@ above. Nearly constant observations can require a shape beyond the cap
 
 [How they are calculated](docs/summaries.md)
 
-## Covariance matrices (unreleased on main)
+## Covariance matrices
 
 Use `statistics::Covariance` when each observation measures the same variables
 in the same order. Start with a complete row, add rows with `push`, and merge
@@ -226,7 +226,7 @@ The [matrix test](tests/covariance.rt) compares all nine entries of a
 three-variable example with separate paired summaries, using an absolute
 tolerance of 1e-12 for both divisors.
 
-## Multivariate normal (unreleased on main)
+## Multivariate normal
 
 Use `statistics::MultivariateNormal` for complete, correlated measurements.
 Supply the mean vector and both halves of a covariance matrix in the same
@@ -274,7 +274,7 @@ The contracts fix the calculation and generator state. The
 correlated log densities and seeded draws, including scales where forming
 a determinant would overflow.
 
-## Paired observations by group (unreleased on main)
+## Paired observations by group
 
 `panel::pairs(rows, group, missing)` returns `Result<PairedMoments, Error>`.
 Supply a slice of `panel::Row` with a `usize` group key and two `Option<f64>`
@@ -339,7 +339,7 @@ Holm's correction in the order the sites were requested.
 `Smooth::new(values)` and `Smooth::with_width(values, width)` make a smooth curve, with
 `density(x)`, `below(x)` and `width()`.
 
-## Gaussian kernel density for vectors (unreleased on main)
+## Gaussian kernel density for vectors
 
 Use `statistics::GaussianKernel` to estimate a joint density from complete
 observations. Supply the **covariance** of each smoothing kernel. In one
@@ -382,7 +382,7 @@ using a two-by-two inverse. Both fixtures use absolute tolerance 1e-14.
 The contracts specify the binary64 fold and its output length. The test
 tolerance applies to these fixtures.
 
-## Sample size for two means (unreleased on main)
+## Sample size for two means
 
 `planning::MeanTest::new(difference: f64, variance: f64, alpha: f64)` returns
 `Result<MeanTest, Error>`. Plan one fixed-size, two-sided z test of equal means
@@ -429,8 +429,8 @@ sample is too small or has no spread. `side` is `Alternative::Greater`, `Less` o
 | `rank_sum_test(a, b, side)` | Mann-Whitney's U of `a` with a normal approximation. |
 | `signed_rank_test(differences, side)` | Wilcoxon's positive rank sum with a normal approximation. Omits zeros and averages tied ranks. |
 | `rank_anova(groups)` | Kruskal-Wallis's H. |
-| `kendall_test(x, y, side)` (unreleased on main) | Kendall’s coefficient with a normal approximation that allows ties. |
-| `kendall_tau_b(x, y)` (unreleased on main) | Kendall’s coefficient with ties, without a p-value. |
+| `kendall_test(x, y, side)` | Kendall’s coefficient with a normal approximation that allows ties. |
+| `kendall_tau_b(x, y)` | Kendall’s coefficient with ties, without a p-value. |
 | `rank_correlation_test(x, y, side)` | Spearman's correlation. |
 | `same_distribution_test(a, b)`, `distribution_test(values, law)` | The widest gap, by Kolmogorov and Smirnov. |
 | `ranks(values)`, `rank_correlation(x, y)` | No test: the ranks, and the correlation alone. |
@@ -446,14 +446,14 @@ up to a threshold counts exactly the values at or below it.
 | `binomial_test(successes, trials, probability, side)` | The successes. |
 | `poisson_test(seen, expected, side)` | The events seen. |
 | `fisher_exact_test((a, b), (c, d), side)` | The first cell. |
-| `permutation_mean(a, b, side)` (unreleased on main) | Difference of means under all assignments with the original sample sizes. |
-| `kendall(x, y, side)` (unreleased on main) | Kendall’s coefficient and exact test for untied rankings. |
-| `sampled_permutation_mean(a, b, rounds, side, random)`, `sampled_sign_flip_mean(differences, rounds, side, random)` (unreleased on main) | The same tests by random assignments, for samples of any size. |
-| `sign_flip_mean(differences, side)` (unreleased on main) | Mean of paired differences under independent sign flips. |
-| `mann_whitney(a, b, side)` (unreleased on main) | Number of pairs with the value from `a` strictly larger. |
-| `wilcoxon(differences, side)` (unreleased on main) | Wilcoxon's positive rank sum with exact sign probabilities. |
+| `permutation_mean(a, b, side)` | Difference of means under all assignments with the original sample sizes. |
+| `kendall(x, y, side)` | Kendall’s coefficient and exact test for untied rankings. |
+| `sampled_permutation_mean(a, b, rounds, side, random)`, `sampled_sign_flip_mean(differences, rounds, side, random)` | The same tests by random assignments, for samples of any size. |
+| `sign_flip_mean(differences, side)` | Mean of paired differences under independent sign flips. |
+| `mann_whitney(a, b, side)` | Number of pairs with the value from `a` strictly larger. |
+| `wilcoxon(differences, side)` | Wilcoxon's positive rank sum with exact sign probabilities. |
 
-### Fisher test for small rectangular tables (unreleased on main)
+### Fisher test for small rectangular tables
 
 `exact::fisher_table(table)` takes a slice of rows (`&[&[u64]]`) and returns
 `Result<FisherTable, Error>`. Use it for a two-sided test of independence
@@ -498,7 +498,7 @@ permutes individual labels for the tiny [test fixtures](tests/fisher_table.rt).
 The [clinic example](examples/fisher_table.rt) has 21 feasible tables and
 a two-sided p-value of 6/90.
 
-### Fisher test for two rows and three columns (unreleased on main)
+### Fisher test for two rows and three columns
 
 `exact::fisher_2x3(first, second)` takes two triples of `u32` counts and
 returns `Result<FisherTable, Error>`. For a 3 × 2 table, pass its columns
@@ -524,7 +524,7 @@ recurrence multiplies before dividing. If any intermediate product or sum
 exceeds `u64::MAX`, the call returns `Error::CountOverflow` even if the final
 ratio would fit.
 
-### Pairwise contrasts after one-way ANOVA (unreleased on main)
+### Pairwise contrasts after one-way ANOVA
 
 `hypothesis::contrasts(groups: &[Moments], alpha: f64)` returns
 `Result<Vec<Contrast>, Error>`. Supply k independent normal groups with
@@ -556,7 +556,7 @@ variation. Unrepresentable variance, statistic or limits give `Overflow`.
 Summary and Student distribution errors propagate, including the limit
 of 1e9 degrees of freedom. Output size is quadratic in the group count.
 
-### Kendall tau-b (unreleased on main)
+### Kendall tau-b
 
 `ranks::kendall_tau_b(x: &[f64], y: &[f64]) -> Result<f64, Error>`
 compares every pair of matched rows once. Let C and D count concordant
@@ -613,8 +613,12 @@ Equal population means alone do not guarantee exchangeability.
 For sizes n and m, each of the C(n + m, n) choices of positions for the
 first group has equal weight. Repeated values retain their separate
 positions. Each group uses `Moments` in pooled order (a followed by b).
-Comparisons use the rounded differences, so very close values can be
-sensitive to rounding.
+Both permutation tests include ties within 100 times binary64 machine
+epsilon times the absolute observed difference (about 2.22e-14 relative).
+For the two-sided test this compares magnitudes. There is no absolute
+tolerance at zero. This rule can group very close, distinct values together.
+Enumeration is exhaustive, but rounding and cancellation can still affect
+the comparison.
 
 - `Less` counts differences at or below the observed difference.
 - `Greater` counts differences at or above it.
@@ -654,12 +658,13 @@ The [layout example](examples/sign_flip.rt) includes both a tie and a zero.
 Use `exact::wilcoxon` for inference on signed ranks when its stricter
 input requirements hold.
 
-### Sampled assignments (unreleased on main)
+### Sampled assignments
 
 `exact::sampled_permutation_mean(a, b, rounds, side, &mut random)` and
 `exact::sampled_sign_flip_mean(differences, rounds, side, &mut random)` are
 the two tests above for samples of any size. They draw `rounds` random
-assignments and don't visit all of them.
+assignments. The sampled permutation test uses the same relative tie
+tolerance as the exhaustive permutation test. Sign flips are unchanged.
 
 ```text
 p = (extreme assignments + 1) / (rounds + 1)
@@ -723,7 +728,7 @@ The [route example](examples/wilcoxon.rt) shows a one-sided test.
 `describe::normality_test(values)` is Jarque and Bera's, for large samples. `SignTest` counts wins
 and losses with `push(x, y)` and `merge(other)`, and `p_value(side)` tests them.
 
-### Shapiro–Wilk normality test (unreleased on main)
+### Shapiro–Wilk normality test
 
 `normality::shapiro_wilk(values: &[f64])` returns
 `Result<normality::ShapiroWilk, Error>`. Use independent, complete
@@ -764,7 +769,7 @@ approximate probability gives `Overflow`. The specifications cover the
 ordered calculation and errors. [SciPy fixtures](tests/shapiro_reference.py)
 check agreement separately, including two samples on either side of 5%.
 
-### Anderson–Darling normality test (unreleased on main)
+### Anderson–Darling normality test
 
 `normality::anderson_darling(values: &[f64])` returns
 `Result<normality::AndersonDarling, Error>`. Use it on independent
@@ -804,7 +809,7 @@ calculation and errors. The [independent fixtures](tests/normality_reference.py)
 check numerical agreement separately, including a pair of samples on
 opposite sides of the 5% threshold.
 
-### Multiple tests in `ranks` (unreleased on main)
+### Multiple tests in `ranks`
 
 Each function takes `&[f64]` and returns `Result<Vec<f64>, Error>`. Pass the raw
 p-values of one family of tests. The output keeps the input order, including
@@ -838,7 +843,7 @@ Each returns an `Interval` with `low` and `high`. The confidence is between 0 an
 
 `bootstrap(values, count, random)` returns the `Quantiles` of so many means of resamples.
 
-### Bootstrap callbacks (unreleased on main)
+### Bootstrap callbacks
 
 All three functions in `intervals` return `Result<Quantiles, Error>`.
 Each replicate draws as many rows as the input has, with replacement.

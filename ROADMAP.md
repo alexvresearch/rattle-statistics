@@ -7,7 +7,7 @@ reference for what a statistics library covers.
 
 | Area | Supported | Limits |
 | --- | --- | --- |
-| Continuous distributions | Normal, log-normal, uniform, exponential, gamma, chi-squared, beta, Student, F, Weibull, Pareto, Cauchy, logistic and Laplace. Unreleased on main: triangular, truncated normal, von Mises and Gumbel | SciPy has about a hundred. Shapes go up to 1e9 |
+| Continuous distributions | Normal, log-normal, uniform, exponential, gamma, chi-squared, beta, Student, F, Weibull, Pareto, Cauchy, logistic and Laplace. Added in 0.2.0: triangular, truncated normal, von Mises and Gumbel | SciPy has about a hundred. Shapes go up to 1e9 |
 | Counts | Binomial, Poisson, geometric, negative binomial, hypergeometric | Means up to 1e9 |
 | Maximum likelihood fits | Normal, exponential, Poisson, gamma and Weibull | Independent observations, equal exposure for counts, fixed zero location for waits and lifetimes |
 | Paired observations by group | Reject or omit incomplete pairs in rows or nullable columns | One scan per integer group key |
@@ -27,11 +27,11 @@ reference for what a statistics library covers.
 | Shapiro–Wilk | W and a lower-tail probability | 3 to 5000 observations, approximate above 3 |
 | Anderson–Darling | Fitted normal with five approximate critical values | 20 to 1024 observations |
 | Tests of order | Ranks, Spearman, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Kolmogorov-Smirnov | Probabilities are approximations for larger samples |
-| Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher supports 2 × 2 tables. Unreleased main also supports [2 × 3 and 3 × 2](examples/fisher_2x3.rt) with checked integer weights. [Small rectangular tables](API.md#fisher-test-for-small-rectangular-tables-unreleased-on-main) allow 2 to 16 rows and columns, up to 255 observations per row and 65,536 candidate states. |
+| Tests of counts | Chi-squared for fit and independence, binomial, Poisson, Fisher, signs | Fisher supports 2 × 2 tables. Version 0.2.0 added support for [2 × 3 and 3 × 2](examples/fisher_2x3.rt) with checked integer weights. [Small rectangular tables](API.md#fisher-test-for-small-rectangular-tables) allow 2 to 16 rows and columns, up to 255 observations per row and 65,536 candidate states. |
 | Multiple tests | Bonferroni, Holm and Benjamini-Hochberg adjusted p-values | One family at a time |
 | Bootstrap callbacks | Percentile intervals for measurements, pairs and typed rows | Rows must be copyable and scores finite |
 | Intervals | Mean, difference, variance, proportion, correlation, bootstrap of the mean | |
-| Density | Scalar smoothing and, on unreleased main, multivariate Gaussian kernels on query blocks | Supply the bandwidth covariance for vector data |
+| Density | Scalar smoothing and multivariate Gaussian kernels on query blocks | Supply the bandwidth covariance for vector data |
 | Random numbers | Every distribution, permutations, choices, resamples | Not for secrets |
 
 ## Next
