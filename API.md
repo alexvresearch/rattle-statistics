@@ -620,6 +620,16 @@ tolerance at zero. This rule can group very close, distinct values together.
 Enumeration is exhaustive, but rounding and cancellation can still affect
 the comparison.
 
+**Measurements in decimal units.** A large common offset can hide a tie.
+The tolerance scales with the observed gap, not the original values.
+For example, the two-sided p-value for `[37.0]` versus `[36.8, 36.8, 36.6]`
+is 1/4 with these binary64 inputs. For `[100.9, 101.3]` versus `[101.7]`
+it is 1/3. In exact decimal arithmetic the results are 2/4 and 2/3.
+If your data are recorded in tenths, reading them as whole counts of tenths
+(for example, 370 versus 368, 368 and 366) preserves those ties in these
+examples. The returned statistic is then in tenths too. This limitation
+also applies to `sampled_permutation_mean`.
+
 - `Less` counts differences at or below the observed difference.
 - `Greater` counts differences at or above it.
 - `TwoSided` counts differences at least as large in absolute value.

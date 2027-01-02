@@ -14,6 +14,13 @@ fn main() {
     let result = permutation_mean(&[1., 1., 1., 0.], &[1., 0., 0., 0.], Greater).unwrap();
     assert_eq!(result.statistic, 0.5);
     assert_eq!(result.p, 17.0 / 70.0);
+    // A common offset can make binary64 decimal gaps disagree with exact tenths.
+    let offset_a = permutation_mean(&[37.0], &[36.8, 36.8, 36.6], TwoSided).unwrap();
+    let offset_b = permutation_mean(&[100.9, 101.3], &[101.7], TwoSided).unwrap();
+    assert_eq!(offset_a.p, 1.0 / 4.0);
+    assert_eq!(offset_b.p, 1.0 / 3.0);
+    assert_eq!(permutation_mean(&[370.], &[368., 368., 366.], TwoSided).unwrap().p, 2.0 / 4.0);
+    assert_eq!(permutation_mean(&[1009., 1013.], &[1017.], TwoSided).unwrap().p, 2.0 / 3.0);
     for n in 2usize..9 { exhaust(n); }
 
     // With unequal sizes the absolute tail need not double the smaller tail.
