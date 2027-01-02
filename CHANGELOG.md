@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased on main
+## 0.2.0
 
 - Compare small rectangular count tables with `exact::fisher_table`.
   It reports the number of feasible tables, checked integer weights and

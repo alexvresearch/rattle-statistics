@@ -28,13 +28,15 @@ the exact floating-point operations and their order. The tests also compare the
 original distributions with exact values from 130-digit arithmetic. Densities and tails
 are at most 3e-14 off there.
 
+[Version 0.2.0](CHANGELOG.md) includes the features marked as available on main.
+
 ## Quick start
 
 You need Docker with Linux x86-64 and AVX2. On Apple silicon it runs under
 translation. You can also [use a compiler that you built](docs/install.md#use-a-compiler-that-you-built).
 
 ```sh
-git clone --branch v0.1.0 https://github.com/alexvresearch/rattle-statistics.git
+git clone --branch v0.2.0 https://github.com/alexvresearch/rattle-statistics.git
 cd rattle-statistics
 ./run
 ```
@@ -82,26 +84,26 @@ The new route saves between 1.92 and 8.48 minutes
 
 | Program | What it shows |
 | --- | --- |
-| [contrasts.rt](examples/contrasts.rt) | Compare all pairs of plant treatments with Holm probabilities and simultaneous intervals (unreleased on main) |
-| [planning.rt](examples/planning.rt) | Plants needed per arm for 90% power in a two-sided z test (unreleased on main) |
+| [contrasts.rt](examples/contrasts.rt) | Compare all pairs of plant treatments with Holm probabilities and simultaneous intervals |
+| [planning.rt](examples/planning.rt) | Plants needed per arm for 90% power in a two-sided z test |
 | [survey.rt](examples/survey.rt) | Which of two pages makes more visitors sign up |
 | [waiting.rt](examples/waiting.rt) | How long a queue gets, by drawing 5,000 hours at random |
-| [mann_whitney.rt](examples/mann_whitney.rt) | Exact comparison of two independent groups of seedlings (unreleased on main) |
-| [gamma_fit.rt](examples/gamma_fit.rt) | Compare gamma and Weibull estimates for the same aircraft service intervals (unreleased on main) |
-| [weibull_fit.rt](examples/weibull_fit.rt) | Estimate the chance of another 100 hours between aircraft equipment failures (unreleased on main) |
-| [limits.rt](examples/limits.rt) | Weigh bags that passed a scale, follow the wind and size a flood wall (unreleased on main) |
-| [triangular.rt](examples/triangular.rt) | Forecast repair time from two bounds and the most likely duration (unreleased on main) |
-| [kendall.rt](examples/kendall.rt) | Measure agreement between judges with tied scores or test untied rankings exactly (unreleased on main) |
-| [fisher_2x3.rt](examples/fisher_2x3.rt) | Compare damage rates across three shipping methods with fixed totals (unreleased on main) |
-| [fisher_table.rt](examples/fisher_table.rt) | Compare three groups across three outcomes by counting tables with the same margins (unreleased on main) |
-| [permutation_mean.rt](examples/permutation_mean.rt) | Compare milk-first guesses in Fisher’s tea-tasting experiment by enumerating 70 assignments (unreleased on main) |
-| [sampled.rt](examples/sampled.rt) | Compare two groups of 40 visitors with 9,999 random assignments (unreleased on main) |
-| [sign_flip.rt](examples/sign_flip.rt) | Exact test of mean time saved on paired tasks, including ties and zeros (unreleased on main) |
-| [wilcoxon.rt](examples/wilcoxon.rt) | Exact signed-rank test of travel time savings (unreleased on main) |
-| [panel.rt](examples/panel.rt) | Correlations by site with missing measurements and Holm-adjusted probabilities (unreleased on main) |
+| [mann_whitney.rt](examples/mann_whitney.rt) | Exact comparison of two independent groups of seedlings |
+| [gamma_fit.rt](examples/gamma_fit.rt) | Compare gamma and Weibull estimates for the same aircraft service intervals |
+| [weibull_fit.rt](examples/weibull_fit.rt) | Estimate the chance of another 100 hours between aircraft equipment failures |
+| [limits.rt](examples/limits.rt) | Weigh bags that passed a scale, follow the wind and size a flood wall |
+| [triangular.rt](examples/triangular.rt) | Forecast repair time from two bounds and the most likely duration |
+| [kendall.rt](examples/kendall.rt) | Measure agreement between judges with tied scores or test untied rankings exactly |
+| [fisher_2x3.rt](examples/fisher_2x3.rt) | Compare damage rates across three shipping methods with fixed totals |
+| [fisher_table.rt](examples/fisher_table.rt) | Compare three groups across three outcomes by counting tables with the same margins |
+| [permutation_mean.rt](examples/permutation_mean.rt) | Compare milk-first guesses in Fisher’s tea-tasting experiment by enumerating 70 assignments |
+| [sampled.rt](examples/sampled.rt) | Compare two groups of 40 visitors with 9,999 random assignments |
+| [sign_flip.rt](examples/sign_flip.rt) | Exact test of mean time saved on paired tasks, including ties and zeros |
+| [wilcoxon.rt](examples/wilcoxon.rt) | Exact signed-rank test of travel time savings |
+| [panel.rt](examples/panel.rt) | Correlations by site with missing measurements and Holm-adjusted probabilities |
 | [groups.rt](examples/groups.rt), [paired.rt](examples/paired.rt), [regression.rt](examples/regression.rt) | Summaries that are kept apart and merged later |
-| [bootstrap_by.rt](examples/bootstrap_by.rt) | Bootstrap interval for the median delivery time (unreleased on main) |
-| [paired_bootstrap.rt](examples/paired_bootstrap.rt) | Bootstrap interval for median minutes saved on matched routes (unreleased on main) |
+| [bootstrap_by.rt](examples/bootstrap_by.rt) | Bootstrap interval for the median delivery time |
+| [paired_bootstrap.rt](examples/paired_bootstrap.rt) | Bootstrap interval for median minutes saved on matched routes |
 | [quantiles.rt](examples/quantiles.rt), [bootstrap.rt](examples/bootstrap.rt) | Medians, percentiles, and an interval from resamples |
 | [binomial.rt](examples/binomial.rt), [sign_test.rt](examples/sign_test.rt) | Exact chances of counts |
 | [dataframe](examples/dataframe/main.rt) | Grouped means and intervals, plus covariance from nullable [DataFrame](https://github.com/alexvresearch/rattle-dataframe) columns on main |
